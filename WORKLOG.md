@@ -4,6 +4,69 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E2: PRD v1.0 e M2.1 (reconhecimento) aprovados; D-E2-1 a D-E2-9 decididas
+
+**Branch:** `e2/ingestion`. Commit `docs(e2): PRD da ingestion e M2.1 (reconhecimento) aprovada`, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** `.gitignore`; `.env` (só o nome da variável, valor oculto); PRD da E2 (o que foi escrito nesta sessão).
+
+Custo real autorizado: US$ 2 (D-E2-4). Gasto da M2.1: US$ 0,0076.
+
+O responsável: “orçamento de 2 dolares. .env adiciona com a credencial. prossiga.”
+
+| Item | Registro |
+|---|---|
+| D-E2-4 (D19) | Decidida com a variante do responsável: US$ 2 para a E2 |
+| D-E2-3 | Decidida com a variante do responsável: credencial no `.env` da raiz (já existia e está no `.gitignore`); o `ingest` a copia para o ambiente quando a variável falta (§5.2) |
+| D-E2-1, 2, 5 a 9 | Decididas como proposta (“prossiga” depois do pedido de aprovação com as propostas) |
+| M2.1 | 20 `event`s sintéticos; `effort` `low`: 61/61 `excerpts` literais na 1.ª resposta, 3,05 `memory` por `event`, US$ 0,00015 e 1,6 s por `event`; `medium`: 64/64, +19% de saída, sem ganho; *prompt* ajustado (inglês sempre; “The user”) zera os 2 desvios de `title`; achados 9 a 13 |
+| Efeito no PRD | `effort` `low` (§5.4); *prompt* final e formato da nova tentativa (§5.5, refino *M2.1:* a nova tentativa devolve todas as `memory`); nenhuma decisão alterada |
+| Observação | O caminho da nova tentativa não ocorreu com dados reais; fica provado pelo `FakeClient` na M2.3 e observado na M2.5 |
+| PRD mãe | v1.13: situação das etapas, D19 e D20 decididas, anotações em RF-01 e RF-07 |
+
+Próximo: M2.2 (texto, conferência literal e gravação conjunta), delegada a subagente.
+
+---
+
+## 13/12/2026 — E2: PRD Ingestion (rascunho)
+
+**Branch:** `e2/ingestion` criada a partir de `feat/memoria-llm`. Sem commit: o PRD vai para o git
+com a aprovação da M2.1.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skills `prd-etapas` (SKILL.md,
+`modelo-prd-etapa.md`, `modelo-worklog.md`) e `claude-api` (README do Python, saída estruturada);
+`WORKLOG.md` (entrada de encerramento da E1); PRD mãe (§1 a §16); PRD da E1 (trechos sobre a E2,
+riscos); `storage/db.py`, `storage/store.py`, `storage/check.py` (cabeçalho e `CODES`), `cli.py`,
+`config.py`, `pyproject.toml`.
+
+Nenhum custo real: nenhuma chamada à API.
+
+O responsável: “implemente e2”.
+
+### Entregue
+- `docs/PRDs/PRD-E2-ingestion.md` v0.1: objetivo, 8 achados sem custo, escopo, especificação (§5.1
+  a §5.10), rastreabilidade, 5 milestones (M2.1 reconhecimento com custo real; M2.2 texto,
+  conferência e gravação conjunta; M2.3 cliente LLM e extração; M2.4 CLI e documentação; M2.5
+  ensaio real e encerramento), Definition of Done, D-E2-1 a D-E2-9 propostas.
+- PRD mãe v1.12: situação das etapas (“PRD em rascunho”); D19 → D-E2-4, D20 → D-E2-5.
+
+### Medições que sustentam o PRD (`<rascunho>/e2/medir.py`; ambiente virtual descartável para o SDK)
+- Achado 1: 1 `add_event` + 3 `create_head` = 16,8 ms por `event`.
+- Achado 2: `event` sem `trigger` não é acusado pelo `check` (nenhum dos 8 `code`s).
+- Achado 3: `create_head` aceita `trigger` com `excerpts = []`.
+- Achados 4 e 5: `excerpt` com `\r` é aceito pelo armazenamento; NFD não é substring de NFC.
+- Achado 6: `anthropic` 2.20.0, 16 pacotes, 31 MB; `messages.parse`, `output_config`, `max_retries`.
+- Achado 7: Haiku 5.5 a US$ 0,10/0,50 por milhão de *tokens*; ≈ US$ 0,001 por `event` estimado.
+- Achado 8: sem `ANTHROPIC_API_KEY` e sem `ant` nesta máquina.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E2-1 a D-E2-9 (D-E2-4, orçamento, e a credencial configurada são
+  necessárias antes da M2.1).
+- Nenhum código da E2 antes da aprovação (`verificar_portao.py --etapa E2`: ver saída na
+  revisão desta tarefa).
+
+---
+
 ## 13/12/2026 — E1 concluída: M1.8 aprovada, merge e tag `e1-armazenamento`
 
 **Branch:** `e1/armazenamento` → `feat/memoria-llm`.
