@@ -1,0 +1,326 @@
+# PRD E0 — Fundação
+
+| Campo | Valor |
+|---|---|
+| Versão | 1.0 |
+| Data | 12/12/2026 |
+| Responsável | Responsável pelo projeto (nome a confirmar) |
+| PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E0** (§13.1), RNF-01, RNF-02, RNF-03, RNF-08, decisões D16, D23, D24 |
+| Pré-requisitos | PRD mãe aprovado (v1.0, 11/12/2026) |
+| Branch | `e0/fundacao`, criada a partir de `feat/memoria-llm` (tag `e0-fundacao` no commit de merge) |
+| Status | **PRD v1.0 e M0.1 aprovados** (12/12/2026); portão aberto para a M0.2. Antes: **M0.1 entregue, aguardando aprovação** (11/12/2026): achados 9 a 18; repositório intocado; aprovar a M0.1 é aprovar o PRD v0.3. Antes: **Rascunho v0.2** (11/12/2026): D-E0-1 a D-E0-6 decididas como propostas; M0.1 não executada por ordem do responsável |
+
+---
+
+## Sumário
+
+1. Objetivo
+2. Contexto
+3. Escopo
+4. Princípios
+5. Especificação técnica
+6. Rastreabilidade com o PRD mãe
+7. Milestones
+8. Definition of Done
+9. Decisões
+10. Riscos
+
+## 1. Objetivo
+
+Responder à pergunta da E0: **“Consigo rodar o projeto do zero nesta máquina?”**
+
+O repositório tem só o PRD mãe e o WORKLOG. Ao fim deste PRD:
+
+```
+uv sync                         # cria o ambiente a partir do lock, do zero
+uv run ruff check .             # lint limpo
+uv run ruff format --check .    # formatação conferida
+uv run pytest                   # suíte passa, com cobertura
+uv run llm-memory --help        # CLI com ingest, consolidate, check e serve (ainda sem efeito)
+```
+
+1. **criar** o pacote `llm_memory` com a estrutura de pastas do PRD mãe (§9.2);
+2. **fixar** Python, dependências e ferramentas num `uv.lock` reprodutível (D24);
+3. **ler** a configuração de variáveis de ambiente, recusando pasta de dados dentro do
+   repositório (RNF-03, §9.2 do PRD mãe);
+4. **expor** a CLI com os quatro comandos de RF-27 como esqueleto;
+5. **provar** que um clone novo chega à suíte verde só com os comandos acima.
+
+A E0 **não** grava dados, não chama a API e não implementa nenhum comando de verdade. SQLite,
+`head`s e `recovery` são E1; cliente LLM é E2.
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 11/12/2026 | Consequência para este PRD |
+|---|---|---|
+| Repositório | Commit `f4272ca` (PRD mãe v1.0 e WORKLOG) em `feat/memoria-llm`; sem remoto (D23) | Sem push nem CI; evidência é saída de comando local |
+| Código | Nenhum | A E0 cria tudo; não há `<legado>` |
+| Decisões do mãe | D23 (local, sem CI) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) tomadas | Ferramentas definidas; restam versões e detalhes (§9) |
+
+### 2.2 Medições sem custo (11/12/2026)
+
+Comandos locais de leitura (`uv --version`, `uv python list`, `git config`, `reg query`), sem
+instalar nada e sem rede.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **`uv` instalado** | `uv 0.13.7` (03/11/2026) | Base das ferramentas (D24); versão mínima registrada no README |
+| 2 | **Só há Python da Microsoft Store** | Única versão: CPython 3.13.14 em `WindowsApps` | O Python da Store redireciona escritas em `AppData` e muda entre atualizações; proposta de Python gerenciado pelo `uv` (D-E0-1) |
+| 3 | **Nenhum Python 3.12** | `uv python list --only-installed`: só 3.13.14 | `requires-python >= 3.12` não seria testado na versão mínima; D-E0-1 |
+| 4 | **`ruff` e `pytest` ausentes** | `ruff: command not found`; `uv tool list`: nenhuma | Entram como dependências de desenvolvimento no lock, não como ferramentas globais |
+| 5 | **Git converte fim de linha** | `core.autocrlf=true`; aviso "LF will be replaced by CRLF" no primeiro commit | Sem regra, o `ruff format` e o git brigam por fim de linha; `.gitattributes` (D-E0-2) |
+| 6 | **Caminhos longos desativados** | `LongPathsEnabled = 0` (limite de 260 caracteres); raiz do repositório com 59 caracteres | Não afeta a E0; registra para RNF-04 na E1 (nome de arquivo = `title`) |
+| 7 | **SQLite da biblioteca padrão é recente** | `sqlite3.sqlite_version` = 3.50.4 no Python 3.13.14 | Funções JSON e tabelas `STRICT` disponíveis para a E1 sem dependência extra |
+| 8 | **Identidade do git configurada** | `user.name` definido | Commits da etapa sem ajuste de ambiente |
+
+### 2.3 Medições da M0.1 (11/12/2026)
+
+Projeto descartável em `<rascunho>` (fora do repositório); rede usada, sem custo.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 9 | **`uv` instala 3.13 e 3.12 em 6 s** | `uv python install 3.13 3.12`: 2 downloads de 21 MiB, `cpython-3.13.18` e `cpython-3.12.16`, em `%APPDATA%\uv\python` | D-E0-1 confirmada; o Python da Store (3.13.14) fica sem uso |
+| 10 | **`sqlite3` idêntico nas duas versões** | 3.13.18 e 3.12.16: `sqlite_version` = 3.53.1 (a da Store, 3.50.4, era mais antiga: achado 7) | JSON e `STRICT` disponíveis em ambas; E1 sem dependência extra |
+| 11 | **`uv init --package --build-backend uv` gera menos que a §5.1** | Arquivos: `.gitignore`, `.python-version` (`3.13`), `README.md`, `pyproject.toml`, `src/<nome>/__init__.py` | `.gitattributes`, `__main__.py`, subpacotes, `config.py`, `cli.py` e `tests/` são da M0.2/M0.3 |
+| 12 | **O padrão do `uv init` fixa `requires-python = ">=3.13"`** | `pyproject.toml` gerado | A M0.2 escreve `>=3.12` à mão (D-E0-1) |
+| 13 | **O `uv init` copia nome e e-mail do git para `authors`** | `authors = [{ name = …, email = … }]` com o e-mail pessoal do git | A M0.2 **não** inclui `authors` com e-mail (RNF-03: nada pessoal no repositório) |
+| 14 | **`[project.scripts]` do `uv init` aponta para `proj:main`** | `proj = "proj:main"` | A M0.2/M0.3 aponta `llm-memory = "llm_memory.cli:main"` |
+| 15 | **Versões atuais das ferramentas de desenvolvimento** | `ruff 0.17.7`, `pytest 9.2.0`, `pytest-cov 7.1.0` (`uv add --dev`; transitivas: `coverage 7.18.0`, `pluggy 1.7.0`) | `uv add --dev` grava `>=` no grupo `dev`; o lock fixa as versões (§5.2) |
+| 16 | **Versões de `anthropic` e `mcp` (só registro)** | `anthropic 2.20.0`, `mcp 2.3.0` (resolução com `uv pip compile`) | Não entram no lock da E0 (D-E0-5); reavaliar na E2 e na E4 |
+| 17 | **`uv_build` casa com a versão do `uv`** | `requires = ["uv_build>=0.13.7,<0.14.0"]` | README registra `uv >= 0.13.7` |
+| 18 | **Repositório intocado** | `git status`: só PRD, PRD mãe, WORKLOG e `CLAUDE.md` (já existentes) | Critério da M0.1 atendido |
+
+## 3. Escopo
+
+**Dentro**
+- `pyproject.toml`, `uv.lock`, `.python-version`, `.gitignore`, `.gitattributes`.
+- Pacote `src/llm_memory/` com os subpacotes `storage`, `ingestion`, `consolidation`, `read` vazios
+  (só `__init__.py`), e os módulos `config.py` e `cli.py`.
+- Configuração de `ruff` e `pytest` (com cobertura) no `pyproject.toml`.
+- Configuração por variável de ambiente e sua validação.
+- CLI `llm-memory` com `ingest`, `consolidate`, `check` e `serve` como esqueleto.
+- Testes da configuração e da CLI; `README.md` com o uso.
+
+**Fora**
+- `llm.py`, `mcp_server.py` e as dependências `anthropic` e `mcp` (E2 e E4; D-E0-5).
+- Esquema do SQLite, `head`s, `recovery`, normalização de nomes (E1).
+- Remoto, CI e *hooks* de pré-commit (D23; D-E0-6).
+
+## 4. Princípios
+
+1. **Do zero, sempre.** Todo critério vale para um clone novo com `uv sync`; nada depende do
+   ambiente de quem escreveu.
+2. **Nenhuma dependência sem uso.** Pacote entra no lock na etapa que o usa (D-E0-5).
+3. **Dados e segredos fora do repositório.** A configuração recusa pasta de dados dentro dele; a
+   chave da API nunca é lida na E0.
+4. **Esqueleto honesto.** Comando não implementado diz isso e sai com código de erro; nunca finge
+   sucesso.
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```text
+memoria-llm/
+├── .gitattributes        * text=auto eol=lf (D-E0-2)
+├── .gitignore            .venv/, __pycache__/, .coverage, htmlcov/, *.db
+├── .python-version       3.13 (D-E0-1)
+├── pyproject.toml        projeto, script llm-memory, ruff, pytest, cobertura
+├── uv.lock
+├── README.md             instalação, comandos, variáveis de ambiente
+├── src/llm_memory/
+│   ├── __init__.py       __version__
+│   ├── __main__.py       python -m llm_memory
+│   ├── config.py         leitura e validação das variáveis de ambiente
+│   ├── cli.py            argparse; subcomandos esqueleto
+│   ├── storage/__init__.py
+│   ├── ingestion/__init__.py
+│   ├── consolidation/__init__.py
+│   └── read/__init__.py
+└── tests/
+    ├── test_config.py
+    └── test_cli.py
+```
+
+Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e testes próprios.
+
+### 5.2 Ferramentas e `pyproject.toml` — D24, D-E0-1, D-E0-3
+
+- `requires-python = ">=3.12"`; `.python-version` = `3.13`, com Python gerenciado pelo `uv`
+  (`uv python install`), não o da Store (achado 2). *M0.1:* o `uv init` gera `>=3.13` e `authors`
+  com o e-mail do git; a M0.2 escreve `>=3.12` e **omite `authors`** (achados 12 e 13).
+- *Build backend*: `uv_build`; *layout* `src/`.
+- Dependências de produção: nenhuma na E0 (CLI com `argparse`, D-E0-3).
+- Dependências de desenvolvimento (grupo `dev`): `ruff`, `pytest`, `pytest-cov`, com versões
+  fixadas no lock.
+- `ruff`: `target-version = "py312"`, `line-length = 100`, regras `E`, `F`, `I`, `UP`, `B`,
+  `SIM`; `ruff format` como formatador.
+- `pytest`: `testpaths = ["tests"]`, marcador `slow` registrado; `addopts` com
+  `--cov=llm_memory --cov-report=term-missing` e meta de cobertura do pacote ≥ 90%
+  (`--cov-fail-under=90`).
+
+### 5.3 Configuração (`llm_memory.config`) — RNF-01, RNF-03
+
+| Variável | Uso | Regra |
+|---|---|---|
+| `LLM_MEMORY_HOME` | Pasta de dados (`heads/`, `memory.db`) | Obrigatória para comandos que usam dados; caminho absoluto; **fora** do repositório; criada sob demanda só a partir da E1 (D-E0-4) |
+| `ANTHROPIC_API_KEY` | Chave da API | Não lida na E0; o nome fica reservado e documentado (E2) |
+
+- `load()` devolve um objeto imutável (`dataclass(frozen=True)`) com `home: Path`.
+- Recusa, com mensagem que nomeia a variável: ausente, vazia, relativa, igual ou dentro da raiz do
+  repositório (comparação depois de `resolve()`, sem diferenciar maiúsculas e minúsculas no
+  Windows).
+- Nenhum valor de variável aparece em mensagem de erro além do caminho de `LLM_MEMORY_HOME`.
+
+### 5.4 CLI (`llm_memory.cli`) — RF-27 (esqueleto)
+
+- Entrada `llm-memory` (`[project.scripts]`) e `python -m llm_memory`.
+- `--version` imprime `llm_memory.__version__`; `--help` lista os quatro subcomandos.
+- `ingest`, `consolidate`, `check`, `serve`: carregam a configuração (`config.load()`) e, se
+  válida, escrevem em `stderr` "`<comando>`: não implementado (E1–E4)" e saem com código 2.
+- Configuração inválida: mensagem de `config` em `stderr`, código 1.
+- Sem subcomando: ajuda e código 2.
+
+### 5.5 Segurança e robustez
+
+- Nenhum segredo lido, gravado ou registrado na E0.
+- `.gitignore` cobre `*.db` e `.venv/` para impedir dados ou ambiente no repositório.
+
+## 6. Rastreabilidade com o PRD mãe
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| RNF-01 Local, Windows, biblioteca padrão | §5.2, §5.3 | M0.2, M0.3 |
+| RNF-02 Sem custo em teste | §3 (nenhum cliente LLM na E0), §5.2 | M0.2 |
+| RNF-03 Segredos fora do repositório | §5.3, §5.5 | M0.3, M0.4 |
+| RNF-08 Teste nomeado e mutação por regra | §7 | M0.3 |
+| RF-27 CLI (esqueleto) | §5.4 | M0.3 |
+| Critério de saída E0: ambiente recriado do zero e suíte vazia passando com lint limpo | §1, §5.2 | M0.4 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+A aprovação de cada milestone é dada pelo responsável depois de conferir os critérios; um milestone
+intermediário (nem a M0.1 nem o último) que passa em todos eles, sem pendência nem decisão aberta,
+é aprovado por critérios, commitado e seguido do próximo (SKILL.md da skill prd-etapas, §3). Um
+milestone só fecha quando **todos** os seus critérios estão atendidos e as evidências foram
+registradas no WORKLOG/commit.
+
+### M0.1 — Reconhecimento (Python gerenciado, `uv init` e versões das dependências)
+
+Objetivo: confirmar com execução real o que a §2.2 só inferiu. Nenhum código de produção; scripts
+e projetos descartáveis no rascunho da sessão, resultados no WORKLOG. Usa rede (download do Python
+e consulta ao índice de pacotes), sem custo. A aprovação da M0.1 é a aprovação deste PRD: o código
+de produção da etapa começa depois dela.
+
+- [x] **M0.1 aprovado** (12/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [x] **M0.1.1** — `uv python install 3.13 3.12` num projeto descartável: tempo, pasta e versões *6 s; 3.13.18 e 3.12.16 em `%APPDATA%\uv\python` (achado 9)*
+- [x] **M0.1.2** — `uv init --package --build-backend uv` descartável: estrutura gerada comparada à §5.1 *achados 11 a 14, 17*
+- [x] **M0.1.3** — Versões atuais de `ruff`, `pytest` e `pytest-cov` no índice; versões de `anthropic` e `mcp` só registradas (para E2 e E4) *achados 15 e 16*
+- [x] **M0.1.4** — Ajustes registrados neste PRD (§2.3, §5, decisões) *§2.3 e §5.2 (sem `authors`, `requires-python`, script)*
+
+**Critérios de aprovação**
+
+- [x] Python 3.13 e 3.12 gerenciados pelo `uv` rodam `python -c "import sqlite3"` com sucesso. *3.13.18 e 3.12.16: `sqlite3` 3.53.1 (achado 10)*
+- [x] Nenhum arquivo criado no repositório além deste PRD, do PRD mãe e do WORKLOG. *`git status` após a M0.1 (achado 18)*
+
+### M0.2 — Projeto e ferramentas
+
+Objetivo: repositório instalável do zero, com lint, formatação e testes rodando.
+
+- [ ] **M0.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M0.2.1** — `pyproject.toml`, `.python-version`, `uv.lock`, `.gitignore`, `.gitattributes` (§5.1, §5.2)
+- [ ] **M0.2.2** — Pacote `llm_memory` com `__version__`, `__main__.py` e os quatro subpacotes vazios
+- [ ] **M0.2.3** — Teste de fumaça `test_package_imports_all_subpackages`
+
+**Critérios de aprovação**
+
+- [ ] `uv sync` a partir do lock termina sem erro; `uv run ruff check .` e `uv run ruff format --check .` limpos.
+- [ ] `uv run pytest` verde; `git ls-files --eol` mostra `i/lf` em todos os arquivos de texto versionados.
+- [ ] Nenhuma dependência de produção no `pyproject.toml` (D-E0-5).
+
+### M0.3 — Configuração e CLI esqueleto
+
+Objetivo: configuração validada e CLI com os quatro comandos, documentadas no README.
+
+- [ ] **M0.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M0.3.1** — `config.load()` com as regras da §5.3 e testes por regra
+- [ ] **M0.3.2** — CLI da §5.4 e testes por comando e por código de saída
+- [ ] **M0.3.3** — `README.md`: instalação, comandos, variáveis de ambiente, versão mínima do `uv`
+- [ ] **M0.3.4** — Mutação de cada regra da §5.3 e da §5.4 (remover a regra, ver o teste falhar, restaurar), registrada
+
+**Critérios de aprovação**
+
+- [ ] Testes nomeados para: variável ausente, vazia, relativa, igual à raiz do repositório, dentro dele (inclusive com maiúsculas diferentes), válida.
+- [ ] Testes nomeados para: `--version`, `--help`, cada subcomando com configuração válida (código 2) e inválida (código 1), sem subcomando.
+- [ ] Cobertura do pacote ≥ 90%; lint e formatação limpos.
+- [ ] Todas as mutações mortas (relatado pelo subagente, script e saída no rascunho).
+
+### M0.4 — Ensaio do zero e encerramento
+
+Objetivo: provar o critério de saída da E0 num clone novo e encerrar a etapa.
+
+- [ ] **M0.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M0.4.1** — Clone local novo da branch numa pasta do rascunho; só os comandos da §1; saída registrada
+- [ ] **M0.4.2** — Suíte também no Python 3.12 (`uv run --python 3.12 pytest`) (D-E0-1)
+- [ ] **M0.4.3** — Busca de segredos e de dados no repositório e no histórico
+- [ ] **M0.4.4** — PRD mãe (§13.4, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e0-fundacao`
+
+**Critérios de aprovação**
+
+- [ ] No clone novo: `uv sync`, lint, formatação, `pytest` e `llm-memory --help` passam sem nenhum passo manual extra.
+- [ ] Suíte verde em Python 3.13 e 3.12.
+- [ ] `git log --all -p` sem chave de API, sem `*.db` e sem pasta de dados.
+- [ ] Checklist da §8 completo e assinado pelo responsável.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Esforço estimado |
+|---|---|---|
+| M0.1 Reconhecimento | PRD mãe aprovado; D-E0-1 | 0,15 d |
+| M0.2 Projeto e ferramentas | M0.1; D-E0-1, D-E0-2, D-E0-5 | 0,25 d |
+| M0.3 Configuração e CLI | M0.2; D-E0-3, D-E0-4 | 0,4 d |
+| M0.4 Ensaio do zero e encerramento | M0.3 | 0,2 d |
+| **Total** | | **≈ 1 dia útil** (o PRD mãe estimava 1 d) |
+
+## 8. Definition of Done da E0
+
+- [ ] Todos os critérios de M0.1–M0.4 marcados, com evidência.
+- [ ] Clone novo chega à suíte verde só com `uv sync` e `uv run`.
+- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%.
+- [ ] Configuração recusa pasta de dados dentro do repositório.
+- [ ] Nenhuma credencial no código, na configuração, em log ou no histórico git.
+- [ ] README suficiente para iniciar a E1 sem contexto adicional.
+- [ ] Merge e tag realizados; PRD mãe atualizado.
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E0-1 | Qual Python usar, já que só existe o da Microsoft Store e nenhum 3.12 (achados 2 e 3)? | M0.1 | **Proposta**: Python gerenciado pelo `uv`, 3.13 em `.python-version`; `requires-python >= 3.12` e a suíte também em 3.12 no ensaio final (M0.4.2). O da Store fica sem uso no projeto. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-2 | Como evitar o conflito de fim de linha com `core.autocrlf=true` (achado 5)? | M0.2 | **Proposta**: `.gitattributes` com `* text=auto eol=lf`; não mexer na configuração global do git. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-3 | Qual biblioteca para a CLI? | M0.3 | **Proposta**: `argparse` da biblioteca padrão; quatro subcomandos não justificam dependência (RNF-01). **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-4 | `LLM_MEMORY_HOME` tem valor padrão? | M0.3 | **Proposta**: não; ausente é erro claro nos comandos que usam dados. Evita gravar dados num lugar que o responsável não escolheu. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-5 | `anthropic` e `mcp` entram no lock já na E0? | M0.2 | **Proposta**: não; entram na E2 e na E4, quando usadas (Princípio 2). A M0.1 só registra as versões. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-6 | *Hook* de pré-commit para `ruff`? | M0.2 | **Proposta**: não por ora; sem CI (D23), o lint roda nos critérios de cada milestone. Reavaliar se aparecer commit sem lint. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Download do Python pelo `uv` falhar (rede, proxy) | M0.1 mede antes de qualquer código; alternativa é instalar o 3.12/3.13 do python.org |
+| Comparação de caminhos no Windows (maiúsculas, `\\?\`, unidades) deixar passar pasta dentro do repositório | Testes com maiúsculas diferentes e caminho relativo resolvido (M0.3) |
+| Versão nova de `ruff` mudar a formatação | Versão fixada no lock; atualização só como tarefa própria |

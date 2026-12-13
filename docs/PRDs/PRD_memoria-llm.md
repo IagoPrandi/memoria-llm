@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.0 |
-| Data | 11/12/2026 |
+| Versão | 1.3 |
+| Data | 12/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; próximo: PRD da E0 |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0: PRD e M0.1 aprovados (12/12/2026) |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados
 
 ---
 
@@ -390,7 +390,8 @@ flowchart LR
 | Etapa | Situação (11/12/2026) | Onde |
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
-| E0–E5 | Não iniciadas | — |
+| E0 | PRD v1.0 e M0.1 aprovados (12/12/2026); M0.2 em andamento | [PRD-E0-fundacao.md](PRD-E0-fundacao.md), branch `e0/fundacao` |
+| E1–E5 | Não iniciadas | — |
 
 ## 14. Riscos e mitigação
 
