@@ -51,6 +51,21 @@ class Store:
         """Cria um `head` com seus `trigger`s (D-E1-12: ao menos um) e devolve o `id`."""
         return self.db.create_head(title, triggers=triggers, hook=hook)
 
+    def add_event_with_heads(
+        self,
+        text: str,
+        occurred_at: str | None,
+        source: str | None,
+        received_at: str,
+        memories: Sequence[tuple[str, Sequence[str]]],
+        *,
+        hook: Hook | None = None,
+    ) -> tuple[int, list[int]]:
+        """Grava o `event` e os `head`s das suas `memory` numa transação; `(event_id, ids)`."""
+        return self.db.add_event_with_heads(
+            text, occurred_at, source, received_at, memories, hook=hook
+        )
+
     def exit_surface(
         self,
         leaving: int,

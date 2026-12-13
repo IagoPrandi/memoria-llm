@@ -122,6 +122,7 @@ SQLite a desfaz sozinho. O único rastro possível é um `memory.db-journal`, qu
 | `broken_merge` | `memory` fundida cujo destino não existe, ou cujos `trigger`s não chegaram ao destino | idem |
 | `head_without_trigger` | um `head` sem nenhum `trigger` | idem |
 | `orphan_trigger` | `trigger` de um `id` que não é `head` nem está em `memories` | idem |
+| `event_without_trigger` | um `event` que nenhum `trigger` aponta: foi gravado sem `memory` | não acontece pelo `ingest`, que grava o `event` e suas `memory` numa transação só; avise o mantenedor e guarde a saída do `check`, sem editar o `memory.db` à mão |
 
 Não edite o `memory.db` à mão para "consertar" (D15). Faça cópia de segurança de `memory.db`, com
 nenhum processo usando a pasta.

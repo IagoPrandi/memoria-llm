@@ -75,3 +75,21 @@ def test_the_facade_passes_the_hook_to_create_head_and_exit_surface(layout):
         store.exit_surface(head, kind="isolated", hook=calls.append)
 
     assert calls == ["before_commit", "before_commit"]
+
+
+def test_the_facade_writes_an_event_with_its_heads_in_one_transaction(layout):
+    calls = []
+    with Store.open(layout) as store:
+        event, memory_ids = store.add_event_with_heads(
+            "Ana mora em Santos.",
+            None,
+            "chat",
+            "2026-12-13T00:00:00Z",
+            [("Ana lives in Santos.", ["Ana mora"])],
+            hook=calls.append,
+        )
+
+        assert calls == ["before_commit"]
+        assert (event, memory_ids) == (1, [1])
+        assert store.get_head(1).title == "Ana lives in Santos."
+        assert store.triggers_of(1) == [Trigger(1, ("Ana mora",))]

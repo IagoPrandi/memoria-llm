@@ -115,6 +115,11 @@ def mutate_db(
         action(conn)
 
 
+def event_ids(home: Path) -> list[int]:
+    with closing(sqlite3.connect(home / "memory.db")) as conn:
+        return [row[0] for row in conn.execute("SELECT id FROM events ORDER BY id")]
+
+
 def assert_no_leak(problems: list[Problem]) -> None:
     """Nenhum `title`, texto de `event` ou de `excerpt` em `detail` (§5.11)."""
     for problem in problems:
@@ -147,7 +152,7 @@ def tree(home: Path) -> dict[str, str | None]:
 # ---------------------------------------------------------------------- estado limpo
 
 
-def test_codes_are_the_eight_of_the_spec_in_order():
+def test_codes_are_the_nine_of_the_spec_in_order():
     assert CODES == (
         "hot_journal",
         "sqlite_integrity",
@@ -157,6 +162,7 @@ def test_codes_are_the_eight_of_the_spec_in_order():
         "broken_merge",
         "head_without_trigger",
         "orphan_trigger",
+        "event_without_trigger",
     )
 
 
@@ -409,11 +415,18 @@ def test_broken_merge_reports_a_trigger_with_different_excerpts_at_the_destinati
 
 
 def test_head_without_trigger_reports_a_head_with_no_trigger(rich, home):
-    mutate_db(
-        home,
-        lambda conn: conn.execute("DELETE FROM triggers WHERE memory_id = ?", (rich.lone,)),
-        drop_triggers=("triggers_no_delete",),
-    )
+    def action(conn):
+        # o `event` do `head` continua com um `trigger` (para o outro `head`): só um problema
+        event_id = conn.execute(
+            "SELECT event_id FROM triggers WHERE memory_id = ?", (rich.lone,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, '[]')",
+            (event_id, rich.a),
+        )
+        conn.execute("DELETE FROM triggers WHERE memory_id = ?", (rich.lone,))
+
+    mutate_db(home, action, drop_triggers=("triggers_no_delete",))
 
     assert_only(home, "head_without_trigger", f"head {rich.lone} has no trigger")
 
@@ -437,6 +450,63 @@ def test_orphan_trigger_reports_triggers_of_an_id_that_is_neither_a_head_nor_in_
     assert "events [1, 2]" in problems[0].detail
 
 
+def test_event_without_trigger_reports_an_event_that_no_trigger_points_to(rich, home):
+    mutate_db(
+        home,
+        lambda conn: conn.execute(
+            "INSERT INTO events (text, received_at) VALUES ('sentinel lone event', ?)",
+            (RECEIVED_AT,),
+        ),
+    )
+    event_id = event_ids(home)[-1]
+
+    problems = assert_only(home, "event_without_trigger", f"event {event_id} has no trigger")
+
+    assert problems[0].detail == f"event {event_id} has no trigger"
+
+
+def test_event_without_trigger_reports_each_event_in_id_order_and_nothing_else(rich, home):
+    def action(conn):
+        for _ in range(3):
+            conn.execute(
+                "INSERT INTO events (text, received_at) VALUES ('sentinel lone event', ?)",
+                (RECEIVED_AT,),
+            )
+
+    mutate_db(home, action)
+    ids = event_ids(home)[-3:]
+
+    problems = assert_only(home, "event_without_trigger", count=3)
+
+    assert [problem.detail for problem in problems] == [
+        f"event {event_id} has no trigger" for event_id in ids
+    ]
+
+
+def test_an_event_alone_after_add_event_is_reported_after_a_clean_state(tmp_path):
+    home = tmp_path / "data"
+    with Store.open(Layout(home)) as store:
+        store.add_event_with_heads("Ana lives in Santos", None, None, RECEIVED_AT, [("T", ["Ana"])])
+        assert check(home) == []
+        lone = new_event(store)
+
+    assert check(home) == [Problem("event_without_trigger", f"event {lone} has no trigger")]
+
+
+def test_a_joint_write_leaves_no_problem_for_check(tmp_path):
+    home = tmp_path / "data"
+    with Store.open(Layout(home)) as store:
+        store.add_event_with_heads(
+            "Ana lives in Santos. Bia lives in Recife.",
+            None,
+            None,
+            RECEIVED_AT,
+            [("Ana lives in Santos.", ["Ana lives in Santos"]), ("Bia lives in Recife.", ["Bia"])],
+        )
+
+    assert check(home) == []
+
+
 def test_problems_come_ordered_by_code_and_then_by_id(rich, home):
     def action(conn):
         conn.execute("INSERT INTO memories (id, title, isolated) VALUES (?, 'x', 1)", (rich.a,))
@@ -451,6 +521,7 @@ def test_problems_come_ordered_by_code_and_then_by_id(rich, home):
         "head_in_depths",
         "lost_chain",
         "head_without_trigger",
+        "event_without_trigger",
     ]
 
 
@@ -521,6 +592,7 @@ def test_a_corrupted_state_reports_each_problem_without_leaking_text(rich, home)
         "head_in_depths",
         "head_without_trigger",
         "orphan_trigger",
+        "event_without_trigger",
     ]
     assert_no_leak(problems)
 

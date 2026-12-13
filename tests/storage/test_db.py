@@ -964,6 +964,167 @@ def test_create_head_after_a_failure_works_and_reuses_nothing_confirmed(db):
     assert db.get_head(memory_id) is not None
 
 
+# ---------------------------------------------------------------- add_event_with_heads (D-E2-1)
+
+JOINT_TEXT = "Ana decidiu se mudar para Santos.\nBia continua em Recife."
+RECEIVED_AT = "2026-12-13T00:00:00Z"
+
+
+def joint(db: Database, memories, *, text: str = JOINT_TEXT, hook=None):
+    return db.add_event_with_heads(text, "2026-12-01", "chat", RECEIVED_AT, memories, hook=hook)
+
+
+def test_add_event_with_heads_creates_the_event_the_pending_heads_and_the_triggers(db):
+    event_id, memory_ids = joint(
+        db,
+        [
+            ("Ana moved to Santos.", ["decidiu se mudar", "Santos"]),
+            ("Bia lives in Recife.", ["Bia continua em Recife"]),
+        ],
+    )
+
+    assert event_id == 1
+    assert len(memory_ids) == 2
+    assert db.get_event(event_id).text == JOINT_TEXT
+    assert db.get_event(event_id).occurred_at == "2026-12-01"
+    assert db.get_event(event_id).source == "chat"
+    assert db.get_event(event_id).received_at == RECEIVED_AT
+    assert db.conn.execute("SELECT id FROM memory_ids ORDER BY id").fetchall() == [
+        (memory_id,) for memory_id in memory_ids
+    ]
+    assert db.get_head(memory_ids[0]) == HeadRow(
+        memory_ids[0], "Ana moved to Santos.", None, None, False
+    )
+    assert db.get_head(memory_ids[1]) == HeadRow(
+        memory_ids[1], "Bia lives in Recife.", None, None, False
+    )
+    assert db.triggers_of(memory_ids[0]) == [Trigger(event_id, ("decidiu se mudar", "Santos"))]
+    assert db.triggers_of(memory_ids[1]) == [Trigger(event_id, ("Bia continua em Recife",))]
+    assert count(db, "memories") == 0
+    assert not db.conn.in_transaction
+
+
+def test_add_event_with_heads_accepts_a_repeated_title_as_two_heads(db):
+    _, memory_ids = joint(db, [("Igual.", ["Ana"]), ("Igual.", ["Bia"])])
+
+    assert db.ids_for_title("Igual.") == memory_ids
+
+
+def test_add_event_with_heads_stores_the_title_in_nfc(db):
+    _, memory_ids = joint(db, [("Cafe\u0301.", ["Ana"])])
+
+    assert db.get_head(memory_ids[0]).title == "Caf\u00e9."
+
+
+def test_add_event_with_heads_leaves_the_schema_version_alone(db):
+    joint(db, [("T.", ["Ana"])])
+
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+
+
+def test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_nothing(db):
+    before = counts(db)
+    sequences_before = db.conn.execute("SELECT name, seq FROM sqlite_sequence").fetchall()
+    calls = []
+
+    def hook(name: str) -> None:
+        calls.append(name)
+        # tudo já está escrito dentro da transação quando o `hook` roda
+        assert count(db, "events") == 1
+        assert count(db, "heads") == 2
+        assert count(db, "triggers") == 2
+        fail_at_commit(name)
+
+    with pytest.raises(InjectedFailure):
+        joint(db, [("A.", ["Ana"]), ("B.", ["Bia"])], hook=hook)
+
+    assert calls == ["before_commit"]
+    assert counts(db) == before  # nem `event`, nem `id`, nem `head`, nem `trigger`
+    assert db.conn.execute("SELECT name, seq FROM sqlite_sequence").fetchall() == sequences_before
+    assert not db.conn.in_transaction
+
+
+def test_add_event_with_heads_after_a_failure_reuses_the_first_ids(db):
+    with pytest.raises(InjectedFailure):
+        joint(db, [("A.", ["Ana"])], hook=fail_at_commit)
+
+    event_id, memory_ids = joint(db, [("A.", ["Ana"])])
+
+    assert (event_id, memory_ids) == (1, [1])
+
+
+def test_add_event_with_heads_calls_the_hook_once_inside_the_transaction(db):
+    inside = []
+
+    joint(db, [("A.", ["Ana"])], hook=lambda name: inside.append((name, db.conn.in_transaction)))
+
+    assert inside == [("before_commit", True)]
+
+
+@pytest.mark.parametrize(
+    ("memories", "message"),
+    [
+        ([], "at least one memory"),
+        ([("A.", [])], "memory 1 has no excerpts"),
+        ([("A.", ["Ana"]), ("B.", [])], "memory 2 has no excerpts"),
+        ([("A.", ["Ana", ""])], "memory 1 has an empty excerpt"),
+        ([("A.", ["não está no texto"])], "memory 1 has an excerpt that is not in the event text"),
+        ([("A.", ["Ana"]), ("B.", ["Bia", "paráfrase"])], "memory 2 has an excerpt that is not"),
+        ([("", ["Ana"])], "memory 1: title is empty"),
+        ([("A.", ["Ana"]), ("a\nb", ["Ana"])], "memory 2: title contains a line break"),
+        ([("a\x00b", ["Ana"])], "memory 1: title contains a control character"),
+        ([("A\ud800", ["Ana"])], "memory 1: title contains a lone surrogate"),
+    ],
+)
+def test_add_event_with_heads_refuses_before_the_transaction_and_writes_nothing(
+    db, memories, message
+):
+    before = counts(db)
+    sequences_before = db.conn.execute("SELECT name, seq FROM sqlite_sequence").fetchall()
+
+    with pytest.raises(StorageError, match=message) as error:
+        joint(db, memories, hook=lambda name: pytest.fail("the hook must not run"))
+
+    assert str(db.path) in str(error.value)
+    assert counts(db) == before
+    assert db.conn.execute("SELECT name, seq FROM sqlite_sequence").fetchall() == sequences_before
+    assert not db.conn.in_transaction
+
+
+def test_add_event_with_heads_compares_excerpts_exactly_with_no_normalization(db):
+    nfc_text = "Caf\u00e9 com leite"
+    nfd_excerpt = unicodedata.normalize("NFD", "Café")
+
+    with pytest.raises(StorageError, match="not in the event text"):
+        joint(db, [("A.", [nfd_excerpt])], text=nfc_text)
+
+    _, memory_ids = joint(db, [("A.", ["Café"])], text=nfc_text)
+    assert db.triggers_of(memory_ids[0])[0].excerpts == ("Café",)
+
+
+def test_add_event_with_heads_messages_do_not_repeat_event_or_title_text(db):
+    for memories in (
+        [(SENTINEL, ["não está no texto"])],
+        [(SENTINEL + "\n", ["Ana"])],
+        [(SENTINEL, [""])],
+    ):
+        with pytest.raises(StorageError) as error:
+            joint(db, memories, text=SENTINEL + " event")
+
+        assert SENTINEL not in str(error.value)
+
+
+def test_add_event_with_heads_on_a_read_only_database_is_refused(layout):
+    with Database.open(layout, write=True) as writable:
+        joint(writable, [("A.", ["Ana"])])
+
+    with (
+        Database.open(layout, write=False) as read_only,
+        pytest.raises(StorageError, match="read only"),
+    ):
+        joint(read_only, [("B.", ["Ana"])])
+
+
 # ---------------------------------------------------------------- consultas
 
 
