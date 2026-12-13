@@ -4,6 +4,85 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.3 aprovada por critérios; D-E1-13 decidida
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** relatórios do subagente da M1.3 (entrega e correção), `src/llm_memory/storage/{filenames,head_format,__init__}.py`, `docs/PRDs/PRD-E1-armazenamento.md` (§5.5, §5.7, M1.3, §9, §10), `docs/PRDs/PRD_memoria-llm.md` (§13.4).
+
+O responsável, sobre a caixa do nome de arquivo (proposta: manter a caixa e reescrever o critério): “tudo minusculo e espaço é substituido por traço "-"”. Registrado como D-E1-13 (proposta recusada) e devolvido ao mesmo subagente para correção.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M1.3 é intermediário |
+| Tudo atendido | 3 submilestones e 3 critérios com teste nomeado; o critério da caixa vale ao pé da letra depois da D-E1-13; `file_name("Ana lives in Santos.")` = `ana-lives-in-santos..md` |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos (26 arquivos); `pytest -m "not slow"`: 599 passaram, 2,6 s; cobertura 100% (`filenames.py` 49/49, `head_format.py` 135/135); mutações 168/168 mortas, 0 vivas na saída (relatado pelo subagente; `<rascunho>/e1/mutar_m1_3.py`); nenhum caractere invisível nos fontes |
+| Nada a decidir | D-E1-13 decidida e aplicada. Refinos `*M1.3:*` mais estritos que o PRD, sem mudar regra decidida: recusa de `excerpt` com `\r`, de `events: []` (coerente com D-E1-12), de substituto isolado e de quebras de linha Unicode no `title` |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M1.3` OK |
+| Escopo do diff | `storage/filenames.py`, `storage/head_format.py`, `storage/__init__.py` (reexporta `Head`), dois arquivos de teste, PRD da E1 e WORKLOG |
+
+Anotado pelo orquestrador: §5.7 (*M1.3:* `create_head` gera o corpo antes da transação do passo 1); §10 (texto de `event` com `\r\n` fica para a E2 decidir); PRD mãe §13.4 com o desvio de RF-16 (nome em minúsculas e `-`).
+
+Commits: `feat(e1): M1.3 — nome de arquivo e formato do head` e `docs(e1): M1.3 aprovada por critérios; D-E1-13 decidida`.
+
+---
+
+## 13/12/2026 — E1: M1.3 (nome de arquivo e formato do `head`) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5, §7; `references/modelo-worklog.md` §2), `WORKLOG.md` (entradas de 13/12/2026 "M1.2 … — entregue" e "M1.2 aprovada por critérios"), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §4, §5.5, §5.6, §5.7 só para o uso futuro, M1.3, D-E1-4, D-E1-5, D-E1-11, D-E1-12, achados 1 e 6 a 10, anotações `*M1.2:*`), `src/llm_memory/storage/{db,errors,__init__}.py`, `tests/storage/{test_db,test_layout}.py`, `pyproject.toml` (ruff e pytest), `mutar_m1_2.py` e `mutar_m1_2.saida.txt` (`<rascunho>`, script-modelo).
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos (títulos e trechos inventados em inglês) e `tmp_path`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.3.1 | `storage/filenames.py`: `normalize_title` (NFC e recusas), `replace_forbidden`, `utf16_length`, `cut_utf16`, `replace_spaces`, `stem` (D-E1-13: minúsculas e `-` no lugar do espaço), `file_name` (`<stem>.md`), `file_name_with_id` (`<stem> (<id>).md`), `matches_title(name, title, id)` (para o `check` e o `recovery`) |
+| M1.3.2 | `storage/head_format.py`: `Head` (imutável, valida os campos), `render(head, triggers)`, `render_body(triggers)`, `parse(text, name) -> (Head, corpo)` e `parse_bytes(data, name)`; `Head` reexportado por `storage/__init__.py` |
+| M1.3.3 | `<rascunho>/e1/mutar_m1_3.py`, saída em `mutar_m1_3.saida.txt`: 168/168 mortas |
+| Testes | `tests/storage/test_filenames.py` (187), `tests/storage/test_head_format.py` (195) |
+
+### Evidências (critérios da M1.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Cada caractere proibido; controle | `test_each_forbidden_character_becomes_an_underscore` (9), `test_a_name_built_from_each_forbidden_character_can_be_created_on_disk` (9, cria o arquivo), `test_title_with_a_control_character_is_refused`, `test_replace_forbidden_turns_every_control_character_into_an_underscore` (65 pontos de código): verdes |
+| `title` terminando em ponto e em espaço | `test_title_ending_with_a_dot_keeps_the_dot_and_the_name_is_valid_on_disk`, `test_title_ending_with_a_space_ends_with_a_dash_and_the_name_is_valid_on_disk` (nomes `ana-lives-in-santos..md` e `ana-lives-in-santos-.md` criados no disco) |
+| `title` vazio, com quebra de linha, acima de 300 | `test_empty_or_whitespace_only_title_is_refused` (6), `test_title_with_a_line_break_is_refused` (11), `test_title_with_300_characters_is_accepted` e `test_title_with_more_than_300_characters_is_refused` (301 recusado), `test_title_length_counts_characters_after_nfc` |
+| Corte sem partir par substituto (*emoji*) | `test_cut_does_not_split_a_surrogate_pair` (99 `a` + *emoji*: 99 unidades), `test_cut_counts_an_emoji_as_two_utf16_units`, `test_cut_keeps_a_surrogate_pair_that_fits_exactly`, `test_cut_never_exceeds_100_utf16_units_wherever_the_emoji_falls` |
+| NFC e NFD dão o mesmo nome | `test_nfc_and_nfd_titles_give_the_same_stem_and_name`, `test_stem_is_in_nfc_form` |
+| Caixa, espaço e sufixo (D-E1-13) | `test_titles_that_differ_only_in_case_give_the_same_stem_and_name` (o critério literal vale), `test_stem_uses_lower_and_not_casefold`, `test_each_space_becomes_a_dash`, `test_every_unicode_space_separator_becomes_a_dash` (NBSP, U+3000 etc.), `test_lower_that_changes_the_length_is_applied_before_the_cut` (`İ`), `test_a_suffixed_name_never_equals_the_natural_name_of_another_title` (`a (57)` → `a-(57).md` ≠ `a (57).md`) |
+| `render` seguido de `parse` devolve o mesmo `Head` | `test_render_followed_by_parse_returns_the_same_head` (8 combinações, com e sem `previous`/`linked_by`/`collides_with`), `test_render_writes_every_field_in_the_fixed_order` (texto exato da §5.6) |
+| Campo repetido, fora de ordem, desconhecido, ausente, `\r`, `title` com `: ` | `test_parse_refuses_a_repeated_field` (7), `test_parse_refuses_fields_out_of_order` (7), `test_parse_refuses_an_unknown_or_malformed_line` (12), `test_parse_refuses_a_missing_required_field` (4), `test_parse_refuses_a_carriage_return_in_the_header` e `…_in_the_body_and_in_one_header_line`, `test_parse_title_is_everything_after_title_colon_space_to_the_end_of_the_line`: verdes |
+| O corpo é regerado | `test_body_is_regenerated_with_the_same_text_for_the_same_triggers`, `test_body_is_regenerated_from_the_triggers_stored_in_the_database` (`Database.triggers_of` → `render` → `parse`) |
+| Cobertura ≥ 90%; lint, formatação e suíte limpos | `ruff check` e `ruff format --check` limpos (26 arquivos); 599 passaram, 0 pulados, 3,7 s (as 217 da M1.2 incluídas); cobertura `filenames.py` 100% (49/49), `head_format.py` 100% (135/135), total 100% |
+| Todas as mutações mortas | 168/168 |
+
+- **Mutações (168/168 mortas):** script `<rascunho>/e1/mutar_m1_3.py`, saída completa em `mutar_m1_3.saida.txt` (mesma pasta). Cada mutação roda só o arquivo de teste do módulo (`test_filenames.py` ou `test_head_format.py`), com `uv run --no-sync`, sem `.pyc`, restauração byte a byte e as duas suítes verdes depois. `filenames.py` (70): NFC removido, trocado por NFD e por NFKC; `title` vazio e só com espaços aceitos; quebra de linha aceita e conjunto reduzido a `\n` e `\r`; controle aceito e limitado a U+0000–U+001F; substituto isolado aceito; limite de 300 em 301 e 299, `>` virando `>=`, recusa removida, comprimento contado antes da NFC; mensagens que repetem o `title` (3); cada um dos 9 caracteres proibidos fora da lista; controle não trocado, trocado só abaixo de U+0020, `_` virando `-` e vazio; troca removida do `stem`; D-E1-13: sem `lower()`, `casefold()`, maiúsculas, `lower()` depois do corte, espaço sem troca, só o espaço ASCII trocado, espaço por `_` e removido, categoria errada; corte em 101 e 99, removido, em pontos de código, `>` virando `>=`, um caractere a mais, peso do *emoji*, de U+FFFF e de U+10000; aparo de `-` e ponto no fim e de `-` no começo, tratamento de nome reservado; extensão; sufixo do id (5 variantes, uma com `-` no lugar do espaço); id não validado, zero, booleano e não inteiro aceitos; `matches_title` só com um dos nomes, sem caixa, com qualquer id e por prefixo. `head_format.py` (98): `Head` mutável e cada validação (id, NFC, par `previous`/`linked_by`, `linked_by`, `periodic`, `collides_with`, `events` vazio e não tupla, ordem crescente, repetidos, `consolidated`, número booleano, zero e não inteiro); `render` sem conferir os `events`, conferindo só o conjunto, com o corpo antes; `---` trocado, ordem dos campos (4 variantes), campos opcionais sempre escritos, nome do `collides_with`, `events` sem espaço e sem colchetes, `consolidated` em maiúscula e fixo, sem a linha de fechamento, sem `\n` final, CRLF, BOM; corpo (`#` a menos e a mais, `*` e sem espaço, continuação com 4, 1 e 0 espaços ou descartada, `splitlines`, sem `\n` final, sem os `excerpt`, sem validar, `\r`, substituto, texto repetido no erro); `parse` sem o nome no erro (2), BOM e bytes inválidos (3), `\r`, sem `\n` final, primeira linha, fechamento aparado e por prefixo, campo desconhecido e linha sem separador, separador `:` e último `: `, repetido, ordem (2), valor aparado, fechamento ausente, campo obrigatório (5), corpo aparado e cortado (3), `collides_with`, `previous`, `linked_by`, `events`, `consolidated` e `title` ignorados ou aparados (6), regex de número (3) e de `events` (4), `consolidated` (3). A primeira execução (antes da D-E1-13) deixou 1 viva (`\d` no lugar de `[0-9]`: o `id` `1٥` ainda é recusado pelo primeiro dígito, mas `\d*` aceitaria o resto); o caso `id: 1٥` entrou em `test_parse_refuses_a_malformed_id` e a execução seguinte matou as 159. Depois da D-E1-13 entraram 10 mutações em `filenames.py` e as 168 foram reexecutadas, todas mortas. Nenhuma equivalente.
+- **Suíte:** lint e formatação limpos; 599 passaram, 0 pulados, 3,7 s; cobertura total 100%.
+
+### Decisões de implementação e desvios
+
+Refinos `*M1.3:*` anotados nas §5.5 e §5.6 do PRD, sem mudar regra decidida (o PRD é omisso; escolhido o mais estrito):
+
+- **Caixa, espaço e sufixo (D-E1-13, decidida pelo responsável após a primeira entrega):** o `stem` passa tudo para minúsculas (`str.lower()`, não `casefold()`) e troca cada `Zs` por `-`; ordem NFC, recusas, `_`, `lower()`, `Zs` por `-`, corte (o `lower()` pode alongar o texto, como em `İ`, e o corte vem depois). O critério “mesmo `stem` na caixa” vale literalmente. O sufixo ` (<id>)` mantém o espaço, e um `stem` nunca tem espaço: `a (57)` dá `a-(57).md`, diferente de `a (57).md` (o sufixo de `a` com `id` 57). `matches_title` continua exato.
+- **Fim do `stem`:** não apara `-` nem ponto, nem o de um corte que termina em `-` (`x-.md` e `x..md` funcionam, achados 6 e 7); testado também no disco.
+- **`events` nunca vazio:** `Head` e `parse` recusam `events: []` (todo `head` nasce com `trigger`, RF-03 e D-E1-12). **Proposta alternativa:** aceitar `events: []` no formato e deixar `head_without_trigger` (M1.6) para o `check`.
+- **`excerpt` com `\r`:** `render_body` recusa (`StorageError`), porque o formato não admite `\r`; o texto de um `event` do Windows pode trazer `\r\n`. **Proposta:** a E2 normaliza os `excerpt`s (`\r\n` → `\n`) antes de `create_head`, ou a M1.4 aceita a normalização só no corpo (a verdade fica no SQLite). Em todo caso, a M1.4 deve gerar o corpo **antes** de abrir a transação do passo 1, senão a recusa deixaria um `pending_creates` que o `recovery` não refaz.
+- **Além do PRD, recusado:** substituto isolado no `title` (categoria `Cs`) e no `excerpt`; quebras de linha Unicode (U+2028, U+2029, `\x85` etc.) no `title`; `title` fora de NFC ou inválido dentro de um `.md`; arquivo sem `\n` final; primeira linha diferente de `---` (BOM incluído).
+- **API:** `matches_title(name, title, id)` e `parse_bytes` não estavam no PRD (úteis ao `check`, ao `recovery` e à `heads` da M1.4); `Head` entrou em `storage/__init__.py` (§5.1). `db.py` não foi alterado.
+- **Não feito (fora da M1.3):** `heads.py`, `Store`, publicação por `os.link`, `HeadIndex`, `check`, `recovery`.
+
+### Pendente
+
+- Aprovação da M1.3.
+- Questão para o orquestrador/responsável, sem decisão do subagente: `excerpt` com `\r` (recusado, hoje).
+- Próximo: M1.4 (`head`s em disco e índice).
+
+---
+
 ## 13/12/2026 — E1: M1.2 aprovada por critérios; D-E1-11 e D-E1-12 decididas
 
 **Branch:** `e1/armazenamento`.

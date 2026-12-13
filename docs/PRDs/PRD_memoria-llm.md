@@ -391,7 +391,7 @@ flowchart LR
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
-| E1 | **Em implementação** (13/12/2026): PRD v1.0 e M1.1 (reconhecimento, achados 1 a 22) aprovados pelo responsável; M1.2 aprovada por critérios; D-E1-1 a D-E1-12 decididas; próxima: M1.3 | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
+| E1 | **Em implementação** (13/12/2026): PRD v1.0 e M1.1 (reconhecimento, achados 1 a 22) aprovados pelo responsável; M1.2 e M1.3 aprovadas por critérios; D-E1-1 a D-E1-13 decididas; próxima: M1.4 | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
 | E2–E5 | Não iniciadas | — |
 
 **Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):
@@ -400,6 +400,7 @@ flowchart LR
 - §10.2: no `merge`, a `memory` nova vai para `memories` com `merged_into`, seus `trigger`s são copiados para o `head` de destino, e o `.md` dela é apagado como terceira saída da `surface` (D-E1-10).
 - RF-28: o `check` verifica 17 problemas, não 3 (§5.9 do PRD da E1).
 - `LLM_MEMORY_HOME` limitada a 120 caracteres (D-E1-4).
+- RF-16 (“nome do arquivo = `title`”): o nome é o `title` em minúsculas, com espaço trocado por `-`, caracteres proibidos por `_` e corte em 100 unidades UTF-16; o `title` exato fica no arquivo (D-E1-4, D-E1-13).
 
 **Desvios da E0 em relação a este PRD:**
 - Toda a saída da CLI é em inglês (D-E0-7, decidida pelo responsável); o PRD mãe não fixava o idioma.
