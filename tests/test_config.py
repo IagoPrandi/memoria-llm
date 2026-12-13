@@ -322,7 +322,11 @@ def test_load_reads_only_the_home_and_model_variables(tmp_path, repo):
 
     load(environ, repo_root=repo)
 
-    assert environ.accessed <= {HOME_VAR, "LLM_MEMORY_EXTRACTION_MODEL"}
+    assert environ.accessed <= {
+        HOME_VAR,
+        "LLM_MEMORY_EXTRACTION_MODEL",
+        "LLM_MEMORY_CONSOLIDATION_MODEL",
+    }
     assert "ANTHROPIC_API_KEY" not in environ.accessed
 
 
@@ -364,6 +368,41 @@ def test_extraction_model_comes_from_the_variable(tmp_path, repo):
 def test_extraction_model_empty_or_with_whitespace_is_a_config_error(tmp_path, repo, value):
     with pytest.raises(ConfigError, match=MODEL_VAR):
         load({HOME_VAR: str(tmp_path / "dados"), MODEL_VAR: value}, repo_root=repo)
+
+
+CONSOLIDATION_VAR = "LLM_MEMORY_CONSOLIDATION_MODEL"
+
+
+def test_consolidation_model_defaults_to_sonnet(tmp_path, repo):
+    result = load({HOME_VAR: str(tmp_path / "dados")}, repo_root=repo)
+
+    assert result.consolidation_model == "claude-sonnet-5-5"
+
+
+def test_consolidation_model_comes_from_its_own_variable(tmp_path, repo):
+    environ = {HOME_VAR: str(tmp_path / "dados"), CONSOLIDATION_VAR: "claude-y-2"}
+
+    result = load(environ, repo_root=repo)
+
+    assert result.consolidation_model == "claude-y-2"
+    assert result.extraction_model == "claude-haiku-5-5"
+
+
+def test_the_two_model_variables_are_independent(tmp_path, repo):
+    environ = {HOME_VAR: str(tmp_path / "dados"), MODEL_VAR: "claude-x-1"}
+
+    result = load(environ, repo_root=repo)
+
+    assert (result.extraction_model, result.consolidation_model) == (
+        "claude-x-1",
+        "claude-sonnet-5-5",
+    )
+
+
+@pytest.mark.parametrize("value", ["", "   ", "claude x", " claude", "claude\t"])
+def test_consolidation_model_empty_or_with_whitespace_is_a_config_error(tmp_path, repo, value):
+    with pytest.raises(ConfigError, match=CONSOLIDATION_VAR):
+        load({HOME_VAR: str(tmp_path / "dados"), CONSOLIDATION_VAR: value}, repo_root=repo)
 
 
 def test_load_does_not_touch_the_api_key(tmp_path, repo):

@@ -7,7 +7,14 @@ import anthropic
 import httpx2
 import pytest
 
-from llm_memory.llm import MAX_TOKENS, AnthropicClient, FakeClient, LLMError, LLMReply
+from llm_memory.llm import (
+    DEFAULT_EFFORT,
+    MAX_TOKENS,
+    AnthropicClient,
+    FakeClient,
+    LLMError,
+    LLMReply,
+)
 
 pytestmark = pytest.mark.usefixtures("block_network")
 
@@ -40,12 +47,12 @@ def message_body(text="", *, stop_reason="end_turn", blocks=None):
     }
 
 
-def make_client(handler, model="the-model", retries=0):
+def make_client(handler, model="the-model", retries=0, **options):
     transport = httpx2.MockTransport(handler)
     sdk = anthropic.Anthropic(
         max_retries=retries, http_client=anthropic.DefaultHttpxClient(transport=transport)
     )
-    return AnthropicClient(model, client=sdk)
+    return AnthropicClient(model, client=sdk, **options)
 
 
 def reply_with(body, status=200):
@@ -78,6 +85,21 @@ def test_request_carries_model_schema_and_effort():
         "format": {"type": "json_schema", "schema": SCHEMA},
     }
     assert reply == LLMReply({"items": ["a"]}, input_tokens=7, output_tokens=3)
+
+
+def test_the_effort_goes_to_output_config_and_the_default_stays_low():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["output_config"])
+        return httpx2.Response(200, json=message_body('{"items": []}'))
+
+    make_client(handler, effort="high").complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+    make_client(handler).complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert DEFAULT_EFFORT == "low"
+    assert [config["effort"] for config in seen] == ["high", "low"]
+    assert all(config["format"] == {"type": "json_schema", "schema": SCHEMA} for config in seen)
 
 
 def test_the_default_client_is_built_from_the_environment():
@@ -124,6 +146,48 @@ def test_json_outside_the_schema_is_an_llm_error(text):
 
     with pytest.raises(LLMError, match="does not match the requested schema"):
         client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+ENUM_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["id"],
+    "properties": {"id": {"type": "string", "enum": ["1", "2", ""]}},
+}
+
+
+@pytest.mark.parametrize("text", ['{"id": "1"}', '{"id": "2"}', '{"id": ""}'])
+def test_a_value_inside_the_enum_is_accepted(text):
+    client = reply_with(message_body(text))
+
+    reply = client.complete_json(system="s", messages=MESSAGES, schema=ENUM_SCHEMA)
+
+    assert reply.data == json.loads(text)
+
+
+@pytest.mark.parametrize("text", ['{"id": "3"}', '{"id": "[1]"}', '{"id": " 1"}', '{"id": 1}'])
+def test_a_value_outside_the_enum_is_an_llm_error(text):
+    client = reply_with(message_body(text))
+
+    with pytest.raises(LLMError, match="does not match the requested schema"):
+        client.complete_json(system="s", messages=MESSAGES, schema=ENUM_SCHEMA)
+
+
+def test_an_enum_inside_an_array_is_checked_for_every_item():
+    schema = {
+        "type": "object",
+        "required": ["ids"],
+        "properties": {"ids": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}}},
+    }
+
+    ok = reply_with(message_body('{"ids": ["a", "b"]}'))
+    bad = reply_with(message_body('{"ids": ["a", "c"]}'))
+
+    assert ok.complete_json(system="s", messages=MESSAGES, schema=schema).data == {
+        "ids": ["a", "b"]
+    }
+    with pytest.raises(LLMError, match="does not match the requested schema"):
+        bad.complete_json(system="s", messages=MESSAGES, schema=schema)
 
 
 def test_an_unsupported_schema_type_is_a_programming_error():
