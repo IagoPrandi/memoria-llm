@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **M3.2 entregue, aguardando aprovação** (13/12/2026): esquema v2 com `decisions`, os cinco resultados aplicados em `storage/outcomes.py` e `path_to_root`, sem LLM; 45 de 45 mutações mortas. Antes: **M3.1 aprovada pelo responsável** (13/12/2026). |
+| Status | **M3.2 concluída e aprovada por critérios** (13/12/2026): esquema v2 com `decisions` e os cinco resultados em `storage/outcomes.py`; próximo: M3.3. Antes: **M3.1 aprovada pelo responsável** (13/12/2026). |
 
 ---
 
@@ -340,22 +340,22 @@ A aprovação da M3.1 é a aprovação deste PRD: o código de produção da eta
 
 Objetivo: o armazenamento sabe aplicar os cinco resultados e registrar cada um, sem LLM.
 
-- [ ] **M3.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M3.2 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M3.2.1** — Esquema v2 com `decisions` e gatilhos de imutabilidade; bancos v1 tratados como em D-E3-3; `check` aceita v2 *`db.py` (`SCHEMA_VERSION = 2`, `decisions`, `decisions_no_update`/`_no_delete`); `test_a_v1_database_is_refused_with_a_message_that_says_to_recreate_it`, `test_unknown_schema_version_is_reported[1]`, `test_check_is_clean_on_a_v2_database_with_the_five_outcomes_applied`*
-- [ ] **M3.2.2** — `mark_new_root`, `branch_from` e `exit_surface` com registro, cada um numa transação com `hook("before_commit")` (§5.3) *`storage/outcomes.py`: `record_new_root`, `record_branch`, `record_merge`, `record_supersede`, `record_late_event`; `test_hook_runs_inside_the_transaction_after_effect_and_decision[5 resultados]`*
-- [ ] **M3.2.3** — `path_to_root` (caminho de `head` e de `memory`, até a raiz) *`Database.path_to_root`; `test_path_to_root_of_a_head_with_a_two_level_chain`, `test_path_to_root_of_a_memory_of_the_depths`, `test_path_to_root_of_a_root_is_only_itself`*
+- [x] **M3.2.1** — Esquema v2 com `decisions` e gatilhos de imutabilidade; bancos v1 tratados como em D-E3-3; `check` aceita v2 *`db.py` (`SCHEMA_VERSION = 2`, `decisions`, `decisions_no_update`/`_no_delete`); `test_a_v1_database_is_refused_with_a_message_that_says_to_recreate_it`, `test_unknown_schema_version_is_reported[1]`, `test_check_is_clean_on_a_v2_database_with_the_five_outcomes_applied`*
+- [x] **M3.2.2** — `mark_new_root`, `branch_from` e `exit_surface` com registro, cada um numa transação com `hook("before_commit")` (§5.3) *`storage/outcomes.py`: `record_new_root`, `record_branch`, `record_merge`, `record_supersede`, `record_late_event`; `test_hook_runs_inside_the_transaction_after_effect_and_decision[5 resultados]`*
+- [x] **M3.2.3** — `path_to_root` (caminho de `head` e de `memory`, até a raiz) *`Database.path_to_root`; `test_path_to_root_of_a_head_with_a_two_level_chain`, `test_path_to_root_of_a_memory_of_the_depths`, `test_path_to_root_of_a_root_is_only_itself`*
 
 **Critérios de aprovação**
 
-- [ ] Um teste por resultado prova efeito e linha de `decisions` gravados juntos, com `target_id` e `linked_by` certos. *`test_merge_exits_…`, `test_supersede_exits_…`, `test_branch_gives_…`, `test_late_event_exits_…`, `test_new_root_consolidates_…` em `test_outcomes.py`: 5 de 5*
-- [ ] Falha em `before_commit` em cada um dos cinco resultados deixa o banco igual ao de antes (consulta das cinco tabelas). *`test_failure_at_before_commit_leaves_every_table_as_before[5 resultados]`: as seis tabelas e `sqlite_sequence` iguais*
-- [ ] `branch_from` recusa `previous` que é `head`, `isolated`, `merged` ou inexistente; toda operação recusa N já consolidado ou já com linha em `decisions`. *`test_branch_and_late_event_refuse_a_target_outside_the_open_depths` (10), `test_a_consolidated_new_is_refused` e `test_a_new_that_already_has_a_decision_is_refused` (5 cada)*
-- [ ] `UPDATE` e `DELETE` em `decisions` recusados pelo banco. *`test_update_and_delete_on_decisions_are_refused_by_the_database`*
-- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas). *45 de 45 mortas (`<rascunho>/e3/mutar_m3_2.py`)*
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. *814 passaram, 9 desmarcados; cobertura total 100%*
+- [x] Um teste por resultado prova efeito e linha de `decisions` gravados juntos, com `target_id` e `linked_by` certos. *`test_merge_exits_…`, `test_supersede_exits_…`, `test_branch_gives_…`, `test_late_event_exits_…`, `test_new_root_consolidates_…` em `test_outcomes.py`: 5 de 5*
+- [x] Falha em `before_commit` em cada um dos cinco resultados deixa o banco igual ao de antes (consulta das cinco tabelas). *`test_failure_at_before_commit_leaves_every_table_as_before[5 resultados]`: as seis tabelas e `sqlite_sequence` iguais*
+- [x] `branch_from` recusa `previous` que é `head`, `isolated`, `merged` ou inexistente; toda operação recusa N já consolidado ou já com linha em `decisions`. *`test_branch_and_late_event_refuse_a_target_outside_the_open_depths` (10), `test_a_consolidated_new_is_refused` e `test_a_new_that_already_has_a_decision_is_refused` (5 cada)*
+- [x] `UPDATE` e `DELETE` em `decisions` recusados pelo banco. *`test_update_and_delete_on_decisions_are_refused_by_the_database`*
+- [x] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas). *45 de 45 mortas (`<rascunho>/e3/mutar_m3_2.py`)*
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. *814 passaram, 9 desmarcados; cobertura total 100%*
 
 ### M3.3 — Passos 1–3, regras e `consolidate_pending`
 

@@ -4,6 +4,25 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.2 aprovada por critérios
+
+**Branch:** `e3/consolidation`. Commits `feat(e3): M3.2` e `docs(e3)`; sem push (D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente; entrada “M3.2 — entregue” deste WORKLOG; `git diff` de `storage/surface.py`; `storage/outcomes.py`; `<rascunho>/e3/mutacoes.txt`.
+
+**Implementação:** subagente Sonnet, esforço high (integridade de dados persistidos: esquema, transações, gatilhos).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M3.2 é intermediária |
+| Tudo atendido | 3 submilestones e 6 critérios com teste nomeado (entrada de entrega) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos; 814 aprovados, 9 `slow` fora, 40,7 s; cobertura 100% (`outcomes.py`, `db.py`, `surface.py`, `store.py` 100%); mutações 45 de 45 mortas (relatado pelo subagente, `<rascunho>/e3/mutar_m3_2.py`) |
+| Nada a decidir | Refinos anotados como `*M3.2:*`: nomes `record_*` (no lugar de `branch_from`/`mark_new_root`); alvo de `merge`/`supersede` tem de ser `head` consolidado (candidatos da §5.4); alvo de `branch`/`late_event` nas `depths`, nem `isolated` nem `merged` (regra 2 da §5.5); `path_to_root` recusa laço. Nenhuma regra decidida muda |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M3.2` OK |
+| Escopo | Só `storage/`, `tests/storage/`, PRD da E3 e WORKLOG; `evaluation/` e `ingestion/` intocados |
+
+---
+
 ## 13/12/2026 — E3: M3.2 (Esquema v2 e primitivos de aplicação) — entregue
 
 **Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
