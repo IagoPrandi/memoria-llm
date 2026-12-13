@@ -4,6 +4,49 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.8 (`head`s no SQLite) incluída; D-E1-16 a D-E1-19 decididas; M1.7 substituída
+
+**Branch:** `e1/armazenamento`. Commits: `1035e5c` (M1.7 entregue, preservada sem aprovação) e o
+`docs(e1)` desta entrada. Código da M1.8 delegado em seguida.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/PRD_memoria-llm.md` (inteiro),
+`docs/PRDs/PRD-E1-armazenamento.md` (§1 a §5.8, M1.7, §8 a §10 por trecho), `src/llm_memory/storage/`
+(`__init__.py`, `store.py`, `layout.py`, `errors.py`, `db.py`, `surface.py`, contorno de
+`check.py`), `src/llm_memory/cli.py`, contagem de linhas e de testes de `src/` e `tests/`, skill
+`prd-etapas` (`SKILL.md` §7).
+
+Análise de excesso pedida pelo responsável (“analise o prd-e1 para determinar se houve
+implementação de testes em excesso e over engeneering…”): ≈ 2.100 linhas em `storage/` contra
+≈ 7.500 de testes (1.067 casos); a mesma matriz de quedas em 5 arquivos; `check` com 17 `code`s
+contra 3 do RF-28; a D8 (`head`s em `.md`, que ninguém lê diretamente, D15) apontada como causa
+raiz de nomes de arquivo, parser próprio, registros de intenção, `recovery`, índice em memória e
+da maior parte do `check`; e riscos de excesso nas etapas seguintes (`rename` com registro de
+intenção, matriz de quedas na E3, consolidação na leitura, hipótese só testada na E5).
+
+O responsável: “mudar heads para SQLite. manter: late event grava memórias isolated. suas demais propostas estão aceitas”.
+Perguntado se o plano incluía o ajuste das demais etapas (“está incluso o ajuste das demais
+etapas?”), o plano ganhou a tabela por etapa e foi aprovado.
+
+| Item | Registro |
+|---|---|
+| D-E1-16 | `head`s na tabela `heads` do SQLite; criação e saída da `surface` numa transação cada; sem `heads/`, `pending_creates`, `pending_exits` nem `recovery`; esquema v1 redefinido (§5.0 do PRD da E1). Substitui D-E1-1, D-E1-4, D-E1-5, D-E1-6, D-E1-7, D-E1-13 e, em parte, D-E1-9 |
+| D-E1-17 | Sem `collides_with`, sufixo e `rename`; `title` repetido é índice não único (RF-06, RF-12, D13) |
+| D-E1-18 | Matriz de quedas só em `test_ensaio_falha.py`; queda real `slow`; cobertura 90%; mutação só em integridade |
+| D-E1-19 | Sem o limite de 120 caracteres em `LLM_MEMORY_HOME`; sem consolidação na leitura e sem `linked_by = read` (RF-21, D9). Mantido: `late event` → `isolated` (D11) |
+| M1.7 | Entregue e não aprovada; substituída pela M1.8; M1.7.5 (encerramento) transferida para a M1.8.5 |
+| PRD-E1 | v1.1: Status curto, §3 e §5.0 novas, M1.8, resumo, DoD, decisões, riscos |
+| PRD mãe | v1.10: D8, D9 e D13 alteradas; RF-06, RF-12, RF-13, RF-14, RF-16, RF-17, RF-19, RF-21, RNF-04, RNF-08, O4, UC5, UC6, §9, §10.2, §11, §12.4, §13 (E5a nova entre E2 e E3; E3 3 d; E4 2 d; E5 vira E5b), R4, R5 |
+| Skill `prd-etapas` | Ajuste da §7 (mutação só em integridade, sem reexecutar as anteriores; matriz de falha num arquivo; processo real como lento; Status curto; cobertura do `pyproject`) |
+
+O histórico do Status do PRD da E1 até a M1.7 fica no commit `1035e5c`.
+
+### Pendente
+
+- M1.8.1 a M1.8.4: implementação por subagente (Sonnet, esforço high: integridade de dados persistidos).
+- M1.8.5: DoD, merge e tag, com autorização do responsável.
+
+---
+
 ## 13/12/2026 — E1: revisão da M1.7 pelo orquestrador; D-E1-14 e D-E1-15 decididas
 
 **Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação da M1.7 e assinatura da Definition of Done.
