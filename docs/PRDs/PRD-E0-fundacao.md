@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.0 |
+| Versão | 1.1 |
 | Data | 12/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E0** (§13.1), RNF-01, RNF-02, RNF-03, RNF-08, decisões D16, D23, D24 |
 | Pré-requisitos | PRD mãe aprovado (v1.0, 11/12/2026) |
 | Branch | `e0/fundacao`, criada a partir de `feat/memoria-llm` (tag `e0-fundacao` no commit de merge) |
-| Status | **M0.2 entregue, aguardando aprovação** (12/12/2026): `uv sync --locked` do zero, lint, formatação e 2 testes verdes, cobertura 100%, 19/19 verificações de mutação mortas; `__main__.py` e `[project.scripts]` ficam para a M0.3.2 (refinos `*M0.2:*`). Antes: **PRD v1.0 e M0.1 aprovados** (12/12/2026); portão aberto para a M0.2. Antes: **M0.1 entregue, aguardando aprovação** (11/12/2026): achados 9 a 18; repositório intocado; aprovar a M0.1 é aprovar o PRD v0.3. Antes: **Rascunho v0.2** (11/12/2026): D-E0-1 a D-E0-6 decididas como propostas; M0.1 não executada por ordem do responsável |
+| Status | **M0.2 concluída e aprovada por critérios** (12/12/2026, commit `6e0c87d`); próximo: M0.3. Antes: **M0.2 entregue** (12/12/2026): `uv sync --locked` do zero, lint, formatação e 2 testes verdes, cobertura 100%, 19/19 verificações de mutação mortas; `__main__.py` e `[project.scripts]` ficam para a M0.3.2 (refinos `*M0.2:*`). Antes: **PRD v1.0 e M0.1 aprovados** (12/12/2026); portão aberto para a M0.2. Antes: **M0.1 entregue, aguardando aprovação** (11/12/2026): achados 9 a 18; repositório intocado; aprovar a M0.1 é aprovar o PRD v0.3. Antes: **Rascunho v0.2** (11/12/2026): D-E0-1 a D-E0-6 decididas como propostas; M0.1 não executada por ordem do responsável |
 
 ---
 
@@ -235,19 +235,19 @@ de produção da etapa começa depois dela.
 
 Objetivo: repositório instalável do zero, com lint, formatação e testes rodando.
 
-- [ ] **M0.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M0.2 aprovado** (12/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M0.2.1** — `pyproject.toml`, `.python-version`, `uv.lock`, `.gitignore`, `.gitattributes` (§5.1, §5.2) *`pyproject.toml`: `llm-memory` 0.1.0, `requires-python >=3.12`, `dependencies = []`, `uv_build>=0.13.7,<0.14.0`, grupo `dev` (`ruff>=0.17.7`, `pytest>=9.2.0`, `pytest-cov>=7.1.0`), ruff (`py312`, 100, `E F I UP B SIM`), pytest (`testpaths`, marcador `slow`, `--cov=llm_memory --cov-report=term-missing --cov-fail-under=90`); sem `authors`, sem `readme`, sem `[project.scripts]` (refinos `*M0.2:*` na §5.2). `.python-version` = `3.13`. `uv.lock` com 10 pacotes (ruff 0.17.7, pytest 9.2.0, pytest-cov 7.1.0, coverage 7.18.0, pluggy 1.7.0 etc.), sem caminho nem e-mail pessoal. `.gitignore`: `.venv/`, `__pycache__/`, `.coverage`, `htmlcov/`, `*.db`. `.gitattributes`: `* text=auto eol=lf` (`git check-attr`: `text: auto`, `eol: lf`)*
-- [ ] **M0.2.2** — Pacote `llm_memory` com `__version__`, `__main__.py` e os quatro subpacotes vazios *`src/llm_memory/__init__.py` com `__version__ = "0.1.0"` (mesma string do `pyproject.toml`, sem dependência; `test_version_matches_pyproject` compara com `importlib.metadata.version("llm-memory")`); `storage`, `ingestion`, `consolidation` e `read` com `__init__.py` vazio. `__main__.py` fica para a M0.3.2 (`*M0.2:*` na §5.1)*
-- [ ] **M0.2.3** — Teste de fumaça `test_package_imports_all_subpackages` *`tests/test_package.py`: importa os quatro subpacotes e exige `__file__` (um subpacote só com pasta, sem `__init__.py`, seria pacote de espaço de nomes e passaria sem essa checagem); mutações: 19/19 mortas, script `mutar_m0_2.py` no rascunho*
+- [x] **M0.2.1** — `pyproject.toml`, `.python-version`, `uv.lock`, `.gitignore`, `.gitattributes` (§5.1, §5.2) *`pyproject.toml`: `llm-memory` 0.1.0, `requires-python >=3.12`, `dependencies = []`, `uv_build>=0.13.7,<0.14.0`, grupo `dev` (`ruff>=0.17.7`, `pytest>=9.2.0`, `pytest-cov>=7.1.0`), ruff (`py312`, 100, `E F I UP B SIM`), pytest (`testpaths`, marcador `slow`, `--cov=llm_memory --cov-report=term-missing --cov-fail-under=90`); sem `authors`, sem `readme`, sem `[project.scripts]` (refinos `*M0.2:*` na §5.2). `.python-version` = `3.13`. `uv.lock` com 10 pacotes (ruff 0.17.7, pytest 9.2.0, pytest-cov 7.1.0, coverage 7.18.0, pluggy 1.7.0 etc.), sem caminho nem e-mail pessoal. `.gitignore`: `.venv/`, `__pycache__/`, `.coverage`, `htmlcov/`, `*.db`. `.gitattributes`: `* text=auto eol=lf` (`git check-attr`: `text: auto`, `eol: lf`)*
+- [x] **M0.2.2** — Pacote `llm_memory` com `__version__`, `__main__.py` e os quatro subpacotes vazios *`src/llm_memory/__init__.py` com `__version__ = "0.1.0"` (mesma string do `pyproject.toml`, sem dependência; `test_version_matches_pyproject` compara com `importlib.metadata.version("llm-memory")`); `storage`, `ingestion`, `consolidation` e `read` com `__init__.py` vazio. `__main__.py` fica para a M0.3.2 (`*M0.2:*` na §5.1)*
+- [x] **M0.2.3** — Teste de fumaça `test_package_imports_all_subpackages` *`tests/test_package.py`: importa os quatro subpacotes e exige `__file__` (um subpacote só com pasta, sem `__init__.py`, seria pacote de espaço de nomes e passaria sem essa checagem); mutações: 19/19 mortas, script `mutar_m0_2.py` no rascunho*
 
 **Critérios de aprovação**
 
-- [ ] `uv sync` a partir do lock termina sem erro; `uv run ruff check .` e `uv run ruff format --check .` limpos. *`.venv` apagada e `uv sync --locked`: 10 pacotes instalados, sem erro; `uv lock --check` ok; `ruff check`: "All checks passed!"; `ruff format --check`: "10 files already formatted"*
-- [ ] `uv run pytest` verde; `git ls-files --eol` mostra `i/lf` em todos os arquivos de texto versionados. *2 passaram, 0 pulados, 0,14 s (do zero: 0,41 s); cobertura 100% (meta 90%). Sem `git add`, o `i/lf` fica para o orquestrador após o commit: `git ls-files --eol` hoje só lista os 3 arquivos já versionados, todos `i/lf`; nos 11 arquivos novos, 0 bytes `\r` e `git check-attr text eol` = `auto` e `lf`*
-- [ ] Nenhuma dependência de produção no `pyproject.toml` (D-E0-5). *`dependencies = []`; `anthropic` e `mcp` ausentes do `pyproject.toml` e do `uv.lock`*
+- [x] `uv sync` a partir do lock termina sem erro; `uv run ruff check .` e `uv run ruff format --check .` limpos. *`.venv` apagada e `uv sync --locked`: 10 pacotes instalados, sem erro; `uv lock --check` ok; `ruff check`: "All checks passed!"; `ruff format --check`: "10 files already formatted"*
+- [x] `uv run pytest` verde; `git ls-files --eol` mostra `i/lf` em todos os arquivos de texto versionados. *2 passaram, 0 pulados, 0,14 s (do zero: 0,41 s); cobertura 100% (meta 90%). Sem `git add`, o `i/lf` foi conferido pelo orquestrador após o commit (`git ls-files --eol`: 14 arquivos, todos `i/lf`, exceto os 4 `__init__.py` vazios, `i/none`, sem texto e sem `\r`): `git ls-files --eol` hoje só lista os 3 arquivos já versionados, todos `i/lf`; nos 11 arquivos novos, 0 bytes `\r` e `git check-attr text eol` = `auto` e `lf`*
+- [x] Nenhuma dependência de produção no `pyproject.toml` (D-E0-5). *`dependencies = []`; `anthropic` e `mcp` ausentes do `pyproject.toml` e do `uv.lock`*
 
 ### M0.3 — Configuração e CLI esqueleto
 
