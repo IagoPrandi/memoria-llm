@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.10 |
+| Versão | 1.11 |
 | Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1 em implementação: M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19) incluída em 13/12/2026; plano das etapas seguintes ajustado (E5a antes da E3) |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1 concluída (13/12/2026; `head`s no SQLite, D-E1-16 a D-E1-19); próxima: PRD da E2 |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4 · v1.10 E1: `head`s no SQLite (D-E1-16 a D-E1-19); D8, D9 e D13 alteradas; sem `rename` e sem consolidação na leitura; E5a (medição antecipada) entre E2 e E3; E5 vira E5b
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4 · v1.10 E1: `head`s no SQLite (D-E1-16 a D-E1-19); D8, D9 e D13 alteradas; sem `rename` e sem consolidação na leitura; E5a (medição antecipada) entre E2 e E3; E5 vira E5b · v1.11 E1 concluída (merge `0fd42a0`, tag `e1-armazenamento`); desvios em §13.4
 
 ---
 
@@ -403,7 +403,7 @@ flowchart LR
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
-| E1 | **Em implementação** (13/12/2026): PRD v1.1; M1.1 aprovada pelo responsável; M1.2 a M1.6 aprovadas por critérios; M1.7 entregue e substituída pela M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19), em implementação | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
+| E1 | **Concluída** (13/12/2026): PRD v1.1; M1.1 aprovada pelo responsável; M1.2 a M1.6 aprovadas por critérios; M1.7 substituída pela M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19), aprovada pelo responsável; Definition of Done assinada; merge `0fd42a0` em `feat/memoria-llm`, tag `e1-armazenamento` | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
 | E2, E5a, E3, E4, E5b | Não iniciadas | — |
 
 **Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):

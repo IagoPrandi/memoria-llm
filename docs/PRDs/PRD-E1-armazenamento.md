@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E1** (§13.1), requisitos RF-16 a RF-20 e RF-28 (§7.3, §7.5), RF-05 e RF-06 (só os campos e a criação do `head`), RNF-04, RNF-05, objetivo O4, riscos R4 e R5, decisões D5, D8, D10 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) concluída (tag `e0-fundacao`) |
 | Branch | `e1/armazenamento`, criada a partir de `feat/memoria-llm` (tag `e1-armazenamento` no commit de merge) |
-| Status | **M1.8 aprovada pelo responsável e Definition of Done assinada** (13/12/2026): merge em `feat/memoria-llm` e tag `e1-armazenamento` a seguir. Antes: M1.8 entregue e revisada pelo orquestrador (13/12/2026). |
+| Status | **E1 concluída** (13/12/2026): M1.8 aprovada pelo responsável, Definition of Done assinada, merge `0fd42a0` em `feat/memoria-llm` e tag `e1-armazenamento`. Antes: M1.8 aprovada e Definition of Done assinada (13/12/2026). |
 
 ---
 
@@ -673,7 +673,7 @@ os testes (D-E1-18); encerrar a etapa. Incluída pelo responsável em 13/12/2026
 - [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git; nenhum `*.db` nem pasta de dados no repositório. *M1.8 (orquestrador): 0 `*.db` e 0 `heads/` no histórico; 0 `ANTHROPIC_API_KEY` com valor em `git log --all -p`; `sk-ant-` só como prefixo citado em 9 linhas de documentos, sem valor (D-E1-15)*
 - [x] Nenhuma dependência de produção nova. *`pyproject.toml`, `uv.lock` e `.gitignore` sem alteração em toda a M1.8 (`git diff --quiet`); `dependencies = []`*
 - [x] README e documentação operacional suficientes para iniciar a E2 sem contexto adicional. *M1.8: `README.md` reescrito: `check` com 0, 3 e 1, pasta de dados só com `memory.db`, os 8 `code`s e o que fazer, sem `heads/`, sem `recovery` e sem o limite de 120 caracteres* ***Pendente de autorização do responsável***
-- [x] Merge e tag realizados; PRD mãe atualizado (D8, §9, §12 e §13 conforme D-E1-16 a D-E1-19). *PRD mãe v1.10 (`7868e53`); merge e tag no encerramento (WORKLOG)*
+- [x] Merge e tag realizados; PRD mãe atualizado (D8, §9, §12 e §13 conforme D-E1-16 a D-E1-19). *PRD mãe v1.10 (`7868e53`) e v1.11; merge `0fd42a0` e tag `e1-armazenamento`*
 
 ## 9. Decisões
 
