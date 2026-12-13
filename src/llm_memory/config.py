@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HOME_VAR = "LLM_MEMORY_HOME"
-
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
 _EXTENDED_UNC_PREFIX = "\\\\?\\UNC\\"
@@ -35,14 +34,19 @@ def find_repo_root(start: Path) -> Path:
     )
 
 
-def _comparable(path: Path) -> str:
-    """Forma textual para comparar caminhos já resolvidos: sem prefixo `\\\\?\\`, sem caixa."""
+def _plain(path: Path) -> str:
+    """Texto do caminho já resolvido, sem o prefixo `\\\\?\\` (nem `\\\\?\\UNC\\`)."""
     text = str(path)
     if text.startswith(_EXTENDED_UNC_PREFIX):
         text = "\\\\" + text[len(_EXTENDED_UNC_PREFIX) :]
     elif text.startswith(_EXTENDED_PREFIX):
         text = text[len(_EXTENDED_PREFIX) :]
-    return os.path.normcase(text)
+    return text
+
+
+def _comparable(path: Path) -> str:
+    """Forma textual para comparar caminhos já resolvidos: sem prefixo `\\\\?\\`, sem caixa."""
+    return os.path.normcase(_plain(path))
 
 
 def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None) -> Config:

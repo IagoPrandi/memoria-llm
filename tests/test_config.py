@@ -184,6 +184,23 @@ def test_comparable_strips_extended_length_prefixes_and_ignores_case():
     assert config._comparable(Path("C:\\Dados\\X")) == "c:\\dados\\x"
 
 
+def test_load_accepts_a_long_home(tmp_path, repo):
+    # D-E1-19: o limite de 120 caracteres saiu; um caminho longo é aceito como qualquer outro.
+    home = tmp_path.resolve() / ("d" * 200)
+
+    result = load({HOME_VAR: str(home)}, repo_root=repo)
+
+    assert result.home == home
+    assert not home.exists()
+    assert not hasattr(config, "MAX_HOME_LENGTH")
+
+
+@windows_only
+def test_plain_strips_extended_length_prefixes_but_keeps_case():
+    assert config._plain(Path("\\\\?\\C:\\Dados\\X")) == "C:\\Dados\\X"
+    assert config._plain(Path("\\\\?\\UNC\\Srv\\Share\\X")) == "\\\\Srv\\Share\\X"
+
+
 def test_load_resolves_repo_root_before_comparing(tmp_path):
     repo_root = tmp_path / "outra" / ".." / "repo"
 

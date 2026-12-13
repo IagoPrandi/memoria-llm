@@ -1,0 +1,77 @@
+import sqlite3
+
+import pytest
+
+from llm_memory.storage import Layout, StorageError, Store, Trigger
+
+
+@pytest.fixture
+def layout(tmp_path):
+    return Layout(tmp_path / "dados")
+
+
+def test_open_creates_the_folder_and_the_database_on_demand(layout):
+    assert not layout.home.exists()
+
+    with Store.open(layout):
+        assert layout.db_path.is_file()
+
+    assert [p.name for p in layout.home.iterdir()] == ["memory.db"]
+
+
+def test_open_with_an_unsupported_schema_is_a_storage_error(layout):
+    layout.create()
+    connection = sqlite3.connect(layout.db_path)
+    connection.execute("PRAGMA user_version = 9")
+    connection.close()
+
+    with pytest.raises(StorageError, match="unsupported schema version 9"):
+        Store.open(layout)
+
+
+def test_close_closes_the_database(layout):
+    store = Store.open(layout)
+
+    store.close()
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        store.db.conn.execute("SELECT 1")
+
+
+def test_the_context_manager_closes_the_database_even_after_an_error(layout):
+    with pytest.raises(RuntimeError), Store.open(layout) as store:
+        raise RuntimeError("boom")
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        store.db.conn.execute("SELECT 1")
+
+
+def test_the_facade_passes_each_operation_to_the_database(layout):
+    with Store.open(layout) as store:
+        first = store.add_event("some text", "2026-12-01", "chat", "2026-12-13T00:00:00Z")
+        second = store.add_event("other text", None, None, "2026-12-13T00:00:01Z")
+        assert (first, second) == (1, 2)
+
+        old = store.create_head("Old", triggers=[Trigger(first, ("a",))])
+        new = store.create_head("New", triggers=[Trigger(second, ("b",))])
+        assert store.heads_list() == [(old, "Old"), (new, "New")]
+        assert store.ids_for_title("Old") == [old]
+        assert store.get_head(old).title == "Old"
+        assert store.triggers_of(old) == [Trigger(first, ("a",))]
+
+        store.exit_surface(old, kind="superseded", successor=new, linked_by="ingestion")
+
+        assert store.heads_list() == [(new, "New")]
+        assert store.get_memory(old).title == "Old"
+        assert store.get_head(new).previous_id == old
+        assert store.get_head(new).consolidated
+
+
+def test_the_facade_passes_the_hook_to_create_head_and_exit_surface(layout):
+    calls = []
+    with Store.open(layout) as store:
+        event = store.add_event("e", None, None, "2026-12-13T00:00:00Z")
+        head = store.create_head("T", triggers=[Trigger(event, ("x",))], hook=calls.append)
+        store.exit_surface(head, kind="isolated", hook=calls.append)
+
+    assert calls == ["before_commit", "before_commit"]

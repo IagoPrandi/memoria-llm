@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.6 |
-| Data | 12/12/2026 |
+| Versão | 1.10 |
+| Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); próxima: PRD da E1 |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1 em implementação: M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19) incluída em 13/12/2026; plano das etapas seguintes ajustado (E5a antes da E3) |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4 · v1.10 E1: `head`s no SQLite (D-E1-16 a D-E1-19); D8, D9 e D13 alteradas; sem `rename` e sem consolidação na leitura; E5a (medição antecipada) entre E2 e E3; E5 vira E5b
 
 ---
 
@@ -64,7 +64,7 @@ quando os fatos mudam.
 | O1 | **Estado vigente primeiro** | Em perguntas de atualização de conhecimento, a resposta usa a `memory` vigente; taxa de resposta obsoleta medida na E5 contra a alternativa simples, meta numérica em D22 |
 | O2 | **Histórico e motivo rastreáveis** | De qualquer `head` se chega à raiz da árvore e a todos os `event`s de cada `memory`; verificação de integridade com 0 ligações quebradas |
 | O3 | **Leitura sob demanda** | `list_heads()` entrega só `id` e `title`; cada ferramenta entrega um nó e seus ponteiros, nunca o conteúdo dos vizinhos (D6) |
-| O4 | **Consistência sob falha** | Queda em qualquer passo da gravação ou da saída da `surface` deixa um estado que a `recovery` corrige; testado por injeção de falha em cada passo |
+| O4 | **Consistência sob falha** | Queda em qualquer passo da gravação ou da saída da `surface` deixa um estado que a `recovery` corrige; testado por injeção de falha em cada passo *E1 (D-E1-16):* cada gravação é uma transação; a queda deixa o estado anterior. |
 | O5 | **Custo conhecido** | Custo de API por `event` ingerido e por `consolidation` medido e registrado na E5 |
 
 ## 3. Não-objetivos
@@ -92,8 +92,8 @@ quando os fatos mudam.
 - **UC4 – Saber o motivo:** o agente abre os `trigger`s de uma `memory` e, se precisar, o `event`
   completo.
 - **UC5 – Consolidar:** novas `memory` encontram seu lugar nas árvores (`merge`, `supersede`,
-  `branch`, `late event`, `new root`).
-- **UC6 – Recuperar após falha:** ao iniciar, o sistema corrige estados intermediários.
+  `branch`, `late event`, `new root`). *E1 (D-E1-17):* sem `title coincidence`.
+- **UC6 – Recuperar após falha:** ao iniciar, o sistema corrige estados intermediários. *E1 (D-E1-16):* o SQLite desfaz a transação interrompida; não há `recovery` próprio.
 
 ## 5. Diagnóstico do estado atual
 
@@ -146,7 +146,7 @@ Nas soluções pesquisadas, três ideias se mostraram úteis e foram adotadas:
   não aparecer, pede nova seleção ao LLM, até o limite de D20.
 - **RF-05** Cada `memory` nova vira um `head` `pending` (`consolidated: false`) em `heads/`.
 - **RF-06** `collision`: se já existe arquivo com o mesmo `title`, a `memory` nova é gravada com
-  sufixo no nome e o campo `collides_with`, e a `consolidation` a trata primeiro (D13).
+  sufixo no nome e o campo `collides_with`, e a `consolidation` a trata primeiro (D13). *E1 (D-E1-17):* sem sufixo nem `collides_with`: `title` igual a um `head` existente é achado por consulta (`ids_for_title`) e a `consolidation` o trata primeiro.
 - **RF-07** `event` que modifica algo de forma explícita dispara a `consolidation` já na
   `ingestion` (D9).
 
@@ -159,26 +159,26 @@ Nas soluções pesquisadas, três ideias se mostraram úteis e foram adotadas:
 - **RF-11** Resultados e efeitos (§10.2): `merge`, `supersede`, `branch`, `late event`,
   `new root`.
 - **RF-12** `title coincidence`: títulos iguais sem relação levam o LLM a renomear uma das
-  `memory` (D13).
+  `memory` (D13). ***Removido** pelo responsável em 13/12/2026 (D-E1-17).*
 - **RF-13** A `consolidation` roda na `ingestion` (RF-07), periodicamente (D21) e na leitura
-  (RF-21).
-- **RF-14** Toda ligação registra quem a criou em `linked_by` (`ingestion`, `read`, `periodic`).
+  (RF-21). *E1 (D-E1-19):* sem a consolidação na leitura: só na `ingestion` e periódica.
+- **RF-14** Toda ligação registra quem a criou em `linked_by` (`ingestion`, `read`, `periodic`). *E1 (D-E1-19):* `linked_by` só `ingestion` ou `periodic`.
 - **RF-15** A `consolidation` nunca liga por `supersede` `memory` que são `siblings` (mesmo
   `event`).
 
 ### 7.3 Armazenamento (`llm_memory.storage`)
 
 - **RF-16** `head`s ficam em `.md` numa única pasta `heads/`; nome do arquivo = `title`; o `title`
-  também fica no arquivo (D8).
-- **RF-17** `memory` `superseded` e `isolated`, `event`s e `trigger`s ficam no SQLite (D8).
+  também fica no arquivo (D8). *E1 (D-E1-16):* os `head`s ficam na tabela `heads` do SQLite; sem `.md`.
+- **RF-17** `memory` `superseded` e `isolated`, `event`s e `trigger`s ficam no SQLite (D8). *E1 (D-E1-16):* os `head`s também.
 - **RF-18** Toda ligação usa `id` estável, válido nos `.md` e no SQLite.
-- **RF-19** Saída da `surface` em ordem fixa, e `recovery` na inicialização (§12).
+- **RF-19** Saída da `surface` em ordem fixa, e `recovery` na inicialização (§12). *E1 (D-E1-16):* a saída da `surface` é uma transação; sem `recovery`.
 - **RF-20** Imutabilidade (§12.1).
 
 ### 7.4 Leitura e servidor MCP (`llm_memory.read`, `llm_memory.mcp_server`)
 
 - **RF-21** Se o agente abre uma `memory` `pending`, ela é consolidada antes de ser entregue; se
-  sair da `surface`, não é entregue (D9).
+  sair da `surface`, não é entregue (D9). ***Removido** pelo responsável em 13/12/2026 (D-E1-19):* um `pending` aberto é entregue como está, com `consolidated: false`.
 - **RF-22** `list_heads()` devolve `id` e `title` de cada `head`.
 - **RF-23** `open_memory(id)` devolve os `trigger`s de cada `event` e os ponteiros para os `event`s
   e para a `previous`.
@@ -200,11 +200,11 @@ Nas soluções pesquisadas, três ideias se mostraram úteis e foram adotadas:
 | RNF-01 | **Local:** um processo, Windows como plataforma principal; Python e SQLite da biblioteca padrão |
 | RNF-02 | **Sem custo em teste:** a suíte usa um cliente LLM falso; nenhum teste chama a API |
 | RNF-03 | **Segredos:** a chave da API vem de variável de ambiente e nunca aparece em log, arquivo ou histórico |
-| RNF-04 | **Nomes de arquivo:** `title` vira nome de arquivo válido no Windows (caracteres proibidos, maiúsculas e minúsculas equivalentes, tamanho máximo) sem perder a `collision` |
+| RNF-04 | **Nomes de arquivo:** `title` vira nome de arquivo válido no Windows (caracteres proibidos, maiúsculas e minúsculas equivalentes, tamanho máximo) sem perder a `collision` ***Obsoleto** desde D-E1-16 (sem `.md`).* |
 | RNF-05 | **Desempenho:** `list_heads()` em até 1 s com 5.000 `head`s |
 | RNF-06 | **Rastreabilidade:** cada decisão da `consolidation` é registrada com resultado, `memory` envolvidas e `linked_by` |
 | RNF-07 | **Idioma:** termos, ferramentas, campos e `title`s em inglês; `excerpts` no idioma do `event` |
-| RNF-08 | **Testes:** cada regra com teste nomeado e mutação registrada (skill prd-etapas, §7) |
+| RNF-08 | **Testes:** cada regra com teste nomeado e mutação registrada (skill prd-etapas, §7) *E1 (D-E1-18):* mutação só para regras de integridade; cobertura ≥ 90%. |
 
 ## 9. Arquitetura proposta
 
@@ -214,7 +214,7 @@ Nas soluções pesquisadas, três ideias se mostraram úteis e foram adotadas:
 flowchart LR
   A[Agente / CLI] -->|ingest_event| I[ingestion]
   I -->|event, triggers| DB[(SQLite: depths)]
-  I -->|pending head| H[heads/*.md: surface]
+  I -->|pending head| H[(SQLite heads: surface)]
   H --> C[consolidation]
   DB --> C
   C -->|merge, supersede, branch, new root| H
@@ -222,7 +222,6 @@ flowchart LR
   A -->|list_heads, open_memory, open_event| R[read]
   R --> H
   R --> DB
-  R -->|pending escolhida| C
 ```
 
 ### 9.2 Organização de pastas
@@ -231,7 +230,7 @@ flowchart LR
 memoria-llm/
 ├── pyproject.toml
 ├── src/llm_memory/
-│   ├── storage/        heads .md, SQLite, ids, recovery
+│   ├── storage/        SQLite (heads, memories, events, triggers), ids, check
 │   ├── ingestion/      extração, verificação de excerpts, collision
 │   ├── consolidation/  passos 1–3, resultados, rename, merge
 │   ├── read/           list_heads, open_memory, open_event
@@ -243,8 +242,8 @@ memoria-llm/
 └── WORKLOG.md
 ```
 
-Os dados ficam fora do repositório, numa pasta definida por variável de ambiente, com `heads/` e
-`memory.db`.
+Os dados ficam fora do repositório, numa pasta definida por variável de ambiente, com
+`memory.db` (*E1, D-E1-16:* sem `heads/`).
 
 ### 9.3 Modelo de dados
 
@@ -268,6 +267,8 @@ consolidated: true
 ```
 
 O corpo é cópia dos `trigger`s; a referência é a tabela `triggers`.
+
+*E1 (D-E1-16):* o `head` é uma linha da tabela **`heads`** (`id`, `title`, `previous_id`, `linked_by`, `consolidated`; índice não único em `title`); `events` e trechos vêm de `triggers`. O exemplo `.md` acima fica como registro do desenho original. Tabela `memory_ids` aloca os `id`s de `heads` e `memories` (D-E1-3); `memories` ganhou `merged_into` (D-E1-10). Esquema na §5.0 do PRD da E1.
 
 **`events`**
 
@@ -316,7 +317,9 @@ O corpo é cópia dos `trigger`s; a referência é a tabela `triggers`.
 | Sem relação | `new root` | `surface` |
 
 `title coincidence`: títulos iguais sem relação → o LLM renomeia uma das duas e a `consolidation`
-segue.
+segue. ***Removido** em 13/12/2026 (D-E1-17): `head`s com o mesmo `title` coexistem.*
+
+*E1 (D-E1-10, D-E1-16):* no `merge`, a `memory` nova vai para `memories` com `merged_into = H` e seus `trigger`s são copiados para H, numa transação.
 
 ## 11. Leitura
 
@@ -328,6 +331,8 @@ segue.
 | `ingest_event(text, occurred_at, source)` | `id`s do `event` e das `memory` criadas | — |
 
 `memory` `isolated` não são alcançadas pelas ferramentas de leitura (D25).
+
+*E1 (D-E1-19):* sem consolidação na leitura: `open_memory` de um `pending` o entrega como está, com `consolidated: false`.
 
 ## 12. Integridade e `recovery`
 
@@ -348,6 +353,10 @@ segue.
 Na inicialização, todo `.md` cujo `id` já esteja no SQLite é apagado. A concorrência é coberta
 pela transação do SQLite (processo único, RNF-01).
 
+### 12.4 Desde a E1 (D-E1-16)
+
+Os `head`s estão no SQLite: criar um `head` e tirar uma `memory` da `surface` são uma transação cada, e uma queda deixa o estado anterior. Não há `recovery` próprio; as §12.2 e §12.3 ficam como registro. Na §12.1, o `head` muda só ao ser consolidado e ao receber um `event` por `merge` (o `rename` saiu, D-E1-17).
+
 ## 13. Plano de implementação — macroetapas
 
 ### 13.1 Visão geral
@@ -356,24 +365,26 @@ pela transação do SQLite (processo único, RNF-01).
 flowchart LR
   E0[E0 Fundação] --> E1[E1 Armazenamento]
   E1 --> E2[E2 Ingestion]
-  E2 --> E3[E3 Consolidation]
+  E2 --> E5a[E5a Medição antecipada]
+  E5a --> E3[E3 Consolidation]
   E3 --> E4[E4 Leitura e MCP]
-  E4 --> E5[E5 Avaliação]
+  E4 --> E5b[E5b Avaliação]
 ```
 
 | # | Macroetapa | Pergunta que responde | Entregáveis principais | Critério de saída | Esforço |
 |---|---|---|---|---|---|
 | **E0** | **Fundação** | “Consigo rodar o projeto do zero nesta máquina?” | `pyproject.toml`, pacote `llm_memory`, CLI esqueleto, configuração por variável de ambiente, lint, formatação, pytest | Ambiente recriado do zero e suíte vazia passando com lint limpo | 1 d |
 | **E1** | **Armazenamento** | “Os dados sobrevivem a qualquer queda sem ficar inconsistentes?” | SQLite (`events`, `memories`, `triggers`), `head` `.md`, `id`s, nomes de arquivo (RNF-04), saída da `surface`, `recovery`, `check` | Injeção de falha em cada passo de §12.2 seguida de `recovery` deixa `check` sem problemas (O4) | 3 d |
-| **E2** | **Ingestion** | “Um `event` vira `memory` com `trigger`s literais?” | Cliente LLM (real e falso), extração, verificação de `excerpts`, `collision`, `ingest` na CLI | `event`s de teste viram `pending` com `excerpts` conferidos; ensaio real dentro do orçamento (D19) | 3 d |
-| **E3** | **Consolidation** | “`memory` novas encontram seu lugar na árvore?” | Passos 1–3, os cinco resultados, `rename`, `merge`, consolidação explícita e periódica, registro das decisões | Cada resultado de §10.2 coberto por teste com o cliente falso; ensaio real registrado | 4 d |
-| **E4** | **Leitura e MCP** | “Um agente consegue usar a memória?” | `list_heads`, `open_memory`, `open_event`, `ingest_event`, consolidação na leitura, servidor MCP | Um cliente MCP conecta, registra um `event` e lê o histórico de um `head` | 3 d |
-| **E5** | **Avaliação** | “A memória responde com o estado vigente melhor que a alternativa simples?” | Harness de avaliação, comparação com memória plana, custo por `event` | O1 e O5 medidos e registrados; meta de D22 atingida ou desvio explicado | 3 d |
+| **E2** | **Ingestion** | “Um `event` vira `memory` com `trigger`s literais?” | Cliente LLM (real e falso), extração, verificação de `excerpts`, `head` `pending` por `create_head`, `title` repetido achado por `ids_for_title` (sem sufixo nem `collides_with`, D-E1-17), normalização do fim de linha do `event`, `ingest` na CLI | `event`s de teste viram `pending` com `excerpts` conferidos; ensaio real dentro do orçamento (D19) | 3 d |
+| **E5a** | **Medição antecipada** | “A sucessão bate a memória plana num teste pequeno?” | Consolidação mínima descartável (só `supersede` e `new root`, um *prompt*), subconjunto do LongMemEval *knowledge update*, comparação com memória plana, custo | Números registrados e decisão do responsável de seguir, ajustar ou parar; dentro do orçamento (D19) | 2 d |
+| **E3** | **Consolidation** | “`memory` novas encontram seu lugar na árvore?” | Passos 1–3, os cinco resultados (`merge`, `supersede`, `branch`, `late event` com `isolated`, `new root`), cada um numa transação sobre os primitivos da E1; consolidação na `ingestion` e periódica; registro das decisões (RNF-06). Sem `rename` (D-E1-17) e sem consolidação na leitura (D-E1-19) | Cada resultado de §10.2 coberto por teste com o cliente falso, com falha em `before_commit` por resultado (sem nova matriz de quedas); ensaio real registrado | 3 d |
+| **E4** | **Leitura e MCP** | “Um agente consegue usar a memória?” | `list_heads` (sobre `heads_list`), `open_memory`, `open_event`, `ingest_event`, servidor MCP; `pending` entregue com `consolidated: false` (sem consolidação na leitura, D-E1-19) | Um cliente MCP conecta, registra um `event` e lê o histórico de um `head` | 2 d |
+| **E5b** | **Avaliação** | “A memória responde com o estado vigente melhor que a alternativa simples?” | Harness da E5a ampliado, LongMemEval *knowledge update* completo (MemoryAgentBench só se a E5a indicar), comparação com memória plana, custo por `event` | O1 e O5 medidos e registrados; meta de D22 atingida ou desvio explicado | 3 d |
 
 ### 13.2 Sequência e paralelismo
 
-- **Caminho crítico:** E0 → E1 → E2 → E3 → E4 → E5.
-- **Em paralelo:** nenhum previsto. A parte só de leitura da E4 depende apenas da E1, mas a
+- **Caminho crítico:** E0 → E1 → E2 → E5a → E3 → E4 → E5b (E5a incluída em 13/12/2026: testar a hipótese antes de construir a `consolidation` completa).
+- **Em paralelo:** nenhum previsto. Sem consolidação na leitura (D-E1-19), a E4 depende só da E1 e da E3 (`ingest_event`); a divisão da E4 em duas deixa de ser necessária.
   consolidação na leitura (RF-21) depende da E3; separar a E4 em duas fica para o PRD dela.
 
 ### 13.3 Marcos de valor
@@ -381,17 +392,28 @@ flowchart LR
 | Marco | Ao fim de | Valor entregue |
 |---|---|---|
 | Base confiável | E1 | Armazenamento que não fica inconsistente |
+| Hipótese testada | E5a | Evidência inicial de que a sucessão supera a memória plana |
 | Memória que aprende | E3 | `event`s viram árvores consolidadas |
 | Memória utilizável | E4 | Agente usa a memória por MCP |
-| Resultado medido | E5 | Evidência de que o estado vigente vem primeiro |
+| Resultado medido | E5b | Evidência de que o estado vigente vem primeiro |
 
 ### 13.4 Situação das etapas
 
-| Etapa | Situação (12/12/2026) | Onde |
+| Etapa | Situação (13/12/2026) | Onde |
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
-| E1–E5 | Não iniciadas | — |
+| E1 | **Em implementação** (13/12/2026): PRD v1.1; M1.1 aprovada pelo responsável; M1.2 a M1.6 aprovadas por critérios; M1.7 entregue e substituída pela M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19), em implementação | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
+| E2, E5a, E3, E4, E5b | Não iniciadas | — |
+
+**Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):
+- *13/12/2026, M1.8:* os `head`s vão para a tabela `heads` do SQLite e cada gravação é uma transação (D-E1-16): os itens abaixo sobre `pending_exits`, `pending_creates`, `recover(full_scan=True)`, nomes de arquivo, `collides_with` e o limite de 120 caracteres ficam sem efeito; sem `collides_with` nem `rename` (D-E1-17, RF-06, RF-12, D13); sem consolidação na leitura e sem `linked_by = read` (D-E1-19, RF-13, RF-14, RF-21, D9); o `check` verifica 8 problemas (§5.0 do PRD da E1).
+- §12.2 e §12.3: a saída da `surface` grava um registro de intenção (`pending_exits`) na mesma transação que insere a `memory` no SQLite, e o `recovery` termina só o que está registrado, sem varrer os `head`s; a regra “apagar todo `.md` cujo `id` está no SQLite” vira a varredura opcional `recover(full_scan=True)` (D-E1-1; achado 17 da E1: a ordem atual perde a ligação `previous`).
+- §9.3: tabelas novas `memory_ids` (alocador único de `id`s, D-E1-3), `pending_creates` (criação de `head` com registro de intenção, D-E1-9) e `pending_exits`; coluna nova `memories.merged_into` (D-E1-10); o `head` ganha os campos opcionais `linked_by` e `collides_with` (D-E1-5).
+- §10.2: no `merge`, a `memory` nova vai para `memories` com `merged_into`, seus `trigger`s são copiados para o `head` de destino, e o `.md` dela é apagado como terceira saída da `surface` (D-E1-10).
+- RF-28: o `check` verifica 17 problemas, não 3 (§5.9 do PRD da E1).
+- `LLM_MEMORY_HOME` limitada a 120 caracteres (D-E1-4).
+- RF-16 (“nome do arquivo = `title`”): o nome é o `title` em minúsculas, com espaço trocado por `-`, caracteres proibidos por `_` e corte em 100 unidades UTF-16; o `title` exato fica no arquivo (D-E1-4, D-E1-13).
 
 **Desvios da E0 em relação a este PRD:**
 - Toda a saída da CLI é em inglês (D-E0-7, decidida pelo responsável); o PRD mãe não fixava o idioma.
@@ -406,8 +428,8 @@ flowchart LR
 | R1 | A `consolidation` liga `memory` erradas (M5) | Média | Alto | `linked_by` para auditoria; testes por resultado; medição na E5 |
 | R2 | Custo de API acima do esperado | Média | Médio | Cliente falso nos testes; orçamento decidido (D19); custo medido (O5) |
 | R3 | A lista de `title`s cresce além do que cabe no contexto | Média | Médio | Medir na E4; filtro só se necessário (D17) |
-| R4 | Queda entre gravar no SQLite e nos `.md` | Baixa | Alto | Ordem fixa (§12.2), `recovery`, testes de injeção de falha |
-| R5 | Restrições de nome de arquivo do Windows (caracteres, maiúsculas, tamanho) | Alta | Médio | Normalização do nome que preserva a `collision` (RNF-04), testada na E1 |
+| R4 | Queda entre gravar no SQLite e nos `.md` | Baixa | Alto | Ordem fixa (§12.2), `recovery`, testes de injeção de falha *E1 (D-E1-16):* coberto pela transação do SQLite. |
+| R5 | Restrições de nome de arquivo do Windows (caracteres, maiúsculas, tamanho) | Alta | Médio | Normalização do nome que preserva a `collision` (RNF-04), testada na E1 ***Sem efeito** desde D-E1-16 (sem `.md`).* |
 | R6 | O LLM parafraseia em vez de copiar os `excerpts` | Média | Médio | Verificação literal e nova tentativa (RF-04, D20) |
 | R7 | As evidências M1, M2 e M5 vêm de preprints não revisados | Média | Baixo | Tratadas como indício; a E5 mede neste projeto |
 
@@ -424,12 +446,12 @@ flowchart LR
 | D5 | As `memory` formam árvores: no máximo uma `previous`, vários sucessores; `head`s são as folhas | 11/12/2026 | §9.3, RF-11 |
 | D6 | Cada nó entrega só a si mesmo e seus ponteiros; leitura um salto por vez | 11/12/2026 | RF-22–RF-26, O3 |
 | D7 | Leitura como descoberta de *skills*: o LLM lê os `title`s e escolhe; sem *embeddings* | 11/12/2026 | §3, §11 |
-| D8 | `head`s em `.md` (nome do arquivo = `title`, `title` também no arquivo); `superseded`, `isolated`, `event`s e `trigger`s no SQLite; migrar tudo ao SQLite pode vir depois | 11/12/2026 | RF-16, RF-17 |
-| D9 | `consolidation` na `ingestion` (modificação explícita), periódica e na leitura | 11/12/2026 | RF-07, RF-13, RF-21 |
+| D8 | `head`s em `.md` (nome do arquivo = `title`, `title` também no arquivo); `superseded`, `isolated`, `event`s e `trigger`s no SQLite; migrar tudo ao SQLite pode vir depois | 11/12/2026 | RF-16, RF-17 **Alterada pelo responsável em 13/12/2026:** `head`s numa tabela `heads` do SQLite, sem `.md` (D-E1-16). |
+| D9 | `consolidation` na `ingestion` (modificação explícita), periódica e na leitura | 11/12/2026 | RF-07, RF-13, RF-21 **Alterada pelo responsável em 13/12/2026:** sem consolidação na leitura (D-E1-19). |
 | D10 | Antigo e novo são relações entre `memory`, não datas; datas são só metadados | 11/12/2026 | RF-01, §10 |
 | D11 | `late event` (corresponde a uma `memory` antiga que já existe) vai `isolated` para as `depths` | 11/12/2026 | §10.2 |
 | D12 | `merge` quando duas `memory` tratam da mesma coisa, com título igual ou não; o `head` mantém `id` e `title`; os `event`s ficam separados | 11/12/2026 | §10.2, `triggers` |
-| D13 | `collision` de títulos é sinal de confluência; `title coincidence` leva a renomear uma das duas | 11/12/2026 | RF-06, RF-12 |
+| D13 | `collision` de títulos é sinal de confluência; `title coincidence` leva a renomear uma das duas | 11/12/2026 | RF-06, RF-12 **Alterada pelo responsável em 13/12/2026:** `collision` é só `title` igual, achado por consulta; sem renomeação (D-E1-17). |
 | D14 | Termos, ferramentas, campos e `title`s em inglês | 11/12/2026 | RNF-07 |
 | D15 | Uso local, um processo; ninguém edita os arquivos à mão | 11/12/2026 | §3, RNF-01 |
 | D16 | Python; servidor MCP local + API da Anthropic; projeto independente da metodologia de gestão, na pasta `gestao-projetos/memoria-llm` | 11/12/2026 | §6, §9.2 |
