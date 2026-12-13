@@ -10,10 +10,12 @@ import pytest
 import llm_memory
 from llm_memory import cli
 from llm_memory.config import ConfigError, load
+from llm_memory.storage import Layout, Store
 
 HOME_VAR = "LLM_MEMORY_HOME"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ("ingest", "consolidate", "check", "serve")
+SKELETONS = ("ingest", "consolidate", "serve")  # `check` é real desde a E1
 
 
 @pytest.fixture
@@ -26,6 +28,17 @@ def valid_home(tmp_path, monkeypatch) -> Path:
 @pytest.fixture
 def missing_home(monkeypatch) -> None:
     monkeypatch.delenv(HOME_VAR, raising=False)
+
+
+@pytest.fixture
+def initialized_home(valid_home) -> Path:
+    """Pasta de dados com `memory.db` e `heads/` criados (o que um comando de gravação faz)."""
+    Store.open(Layout(valid_home)).close()
+    return valid_home
+
+
+def tree(home: Path) -> list[str]:
+    return sorted(path.relative_to(home).as_posix() for path in home.rglob("*"))
 
 
 def test_main_version_prints_package_version_and_exits_zero(capsys):
@@ -66,8 +79,8 @@ def test_main_help_does_not_need_configuration(missing_home, capsys):
     assert "ingest" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", COMMANDS)
-def test_subcommand_help_exits_zero(command, capsys):
+@pytest.mark.parametrize("command", SKELETONS)
+def test_skeleton_subcommand_help_says_not_implemented(command, capsys):
     with pytest.raises(SystemExit) as exit_info:
         cli.main([command, "--help"])
 
@@ -76,15 +89,33 @@ def test_subcommand_help_exits_zero(command, capsys):
     assert "not implemented" in captured.out
 
 
-@pytest.mark.parametrize("command", COMMANDS)
-def test_subcommand_with_valid_config_returns_2_and_reports_not_implemented(
+def test_check_help_exits_zero_and_no_longer_says_not_implemented(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["check", "--help"])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 0
+    assert "integrity" in captured.out
+    assert "not implemented" not in captured.out
+
+
+def test_main_help_no_longer_says_that_check_is_not_implemented(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+
+    check_line = next(line for line in capsys.readouterr().out.splitlines() if " check " in line)
+    assert "not implemented" not in check_line
+
+
+@pytest.mark.parametrize("command", SKELETONS)
+def test_skeleton_subcommand_with_valid_config_returns_2_and_reports_not_implemented(
     command, valid_home, capsys
 ):
     code = cli.main([command])
 
     captured = capsys.readouterr()
     assert code == 2
-    assert captured.err == f"{command}: not implemented (E1–E4)\n"
+    assert captured.err == f"{command}: not implemented (E2–E4)\n"
     assert captured.out == ""
 
 
@@ -137,8 +168,9 @@ def test_invalid_config_message_is_the_config_error_message(monkeypatch, capsys)
     assert capsys.readouterr().err == f"{expected.value}\n"
 
 
-def test_subcommand_does_not_create_the_data_folder(valid_home):
-    cli.main(["ingest"])
+@pytest.mark.parametrize("command", COMMANDS)
+def test_subcommand_does_not_create_the_data_folder(command, valid_home):
+    cli.main([command])
 
     assert not valid_home.exists()
 
@@ -176,13 +208,23 @@ def test_main_reads_arguments_from_sys_argv_by_default(valid_home, monkeypatch, 
 
 
 def test_python_dash_m_runs_main_and_exits_with_its_code(valid_home, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["llm_memory", "check"])
+    monkeypatch.setattr(sys, "argv", ["llm_memory", "serve"])
 
     with pytest.raises(SystemExit) as exit_info:
         runpy.run_module("llm_memory", run_name="__main__")
 
     assert exit_info.value.code == 2
-    assert "check: not implemented" in capsys.readouterr().err
+    assert "serve: not implemented" in capsys.readouterr().err
+
+
+def test_python_dash_m_runs_check_and_exits_with_its_code(initialized_home, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["llm_memory", "check"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_module("llm_memory", run_name="__main__")
+
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == "check: no problems found\n"
 
 
 def test_python_dash_m_subprocess_prints_version():
@@ -214,10 +256,10 @@ def _run_redirected(args, home):
 
 
 def test_output_is_utf8_when_redirected(tmp_path):
-    result = _run_redirected(["check"], str(tmp_path / "dados"))
+    result = _run_redirected(["ingest"], str(tmp_path / "dados"))
 
     assert result.returncode == 2
-    assert result.stderr.decode("utf-8").splitlines() == ["check: not implemented (E1–E4)"]
+    assert result.stderr.decode("utf-8").splitlines() == ["ingest: not implemented (E2–E4)"]
 
 
 def test_error_message_with_non_ascii_path_is_utf8_when_redirected():
@@ -227,6 +269,33 @@ def test_error_message_with_non_ascii_path_is_utf8_when_redirected():
     assert "'memória'" in result.stderr.decode("utf-8")
 
 
+def test_check_problem_lines_with_a_non_ascii_file_name_are_utf8_on_stdout_when_redirected(
+    tmp_path,
+):
+    home = tmp_path / "dados"
+    Store.open(Layout(home)).close()
+    (home / "heads" / "memória.md.tmp").write_bytes(b"")
+
+    result = _run_redirected(["check"], str(home))
+
+    assert result.returncode == 3
+    lines = result.stdout.decode("utf-8").splitlines()
+    assert [line.split(":")[0] for line in lines] == ["leftover_temp_file"]
+    assert "memória.md.tmp" in lines[0]
+    assert result.stderr == b""
+
+
+def test_check_with_no_problems_prints_on_stdout_when_redirected(tmp_path):
+    home = tmp_path / "dados"
+    Store.open(Layout(home)).close()
+
+    result = _run_redirected(["check"], str(home))
+
+    assert result.returncode == 0
+    assert result.stdout.decode("utf-8") == "check: no problems found" + os.linesep
+    assert result.stderr == b""
+
+
 def test_pyproject_declares_the_llm_memory_script():
     with (REPO_ROOT / "pyproject.toml").open("rb") as file:
         pyproject = tomllib.load(file)
@@ -234,3 +303,141 @@ def test_pyproject_declares_the_llm_memory_script():
     assert pyproject["project"]["scripts"] == {"llm-memory": "llm_memory.cli:main"}
     assert pyproject["project"]["readme"] == "README.md"
     assert (REPO_ROOT / "README.md").is_file()
+
+
+# ---------------------------------------------------------------------- check (PRD E1, §5.10)
+
+
+def test_check_with_no_problems_prints_the_message_on_stdout_and_returns_0(
+    initialized_home, capsys
+):
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out == "check: no problems found\n"
+    assert captured.err == ""
+
+
+def test_check_with_one_problem_prints_one_line_on_stdout_and_returns_3(initialized_home, capsys):
+    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"")
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 3
+    assert captured.out == (
+        "leftover_temp_file: left.md.tmp: temporary file left by an interrupted write\n"
+    )
+    assert captured.err == ""
+
+
+def test_check_with_several_problems_prints_one_per_line_in_order_and_returns_3(
+    initialized_home, capsys
+):
+    (initialized_home / "heads" / "z.md.tmp").write_bytes(b"")
+    (initialized_home / "heads" / "a.md.tmp").write_bytes(b"")
+    (initialized_home / "heads" / "notes.txt").write_bytes(b"x")
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert code == 3
+    assert [line.split(":")[0] for line in lines] == [
+        "head_malformed",
+        "leftover_temp_file",
+        "leftover_temp_file",
+    ]
+    assert lines[0].startswith("head_malformed: notes.txt: ")
+    assert lines[1].startswith("leftover_temp_file: a.md.tmp: ")
+    assert lines[2].startswith("leftover_temp_file: z.md.tmp: ")
+    assert captured.err == ""
+
+
+def test_check_reports_a_pending_recovery_with_the_hot_journal_code(initialized_home, capsys):
+    (initialized_home / "memory.db-journal").write_bytes(b"journal bytes")
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 3
+    assert captured.out.startswith("hot_journal: memory.db-journal exists")
+    assert captured.err == ""
+
+
+def test_check_with_a_missing_data_folder_returns_1_on_stderr_and_creates_nothing(
+    valid_home, capsys
+):
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err == f"data folder does not exist: {valid_home.resolve()}\n"
+    assert captured.out == ""
+    assert not valid_home.exists()
+
+
+def test_check_with_a_missing_database_returns_1_on_stderr_and_creates_nothing(valid_home, capsys):
+    valid_home.mkdir()
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err == f"not initialized: memory.db not found in {valid_home.resolve()}\n"
+    assert captured.out == ""
+    assert tree(valid_home) == []
+
+
+def test_check_with_an_invalid_configuration_returns_1_on_stderr(monkeypatch, capsys):
+    monkeypatch.setenv(HOME_VAR, "dados")
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "absolute path" in captured.err
+    assert captured.out == ""
+
+
+def test_check_with_a_home_of_more_than_120_characters_returns_1(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(HOME_VAR, str(tmp_path / ("x" * 120)))
+
+    code = cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "at most 120 characters" in captured.err
+    assert captured.out == ""
+
+
+def test_check_does_not_alter_the_data_folder(initialized_home, capsys):
+    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"x")
+    before = {
+        path.relative_to(initialized_home).as_posix(): path.read_bytes()
+        for path in initialized_home.rglob("*")
+        if path.is_file()
+    }
+
+    cli.main(["check"])
+
+    after = {
+        path.relative_to(initialized_home).as_posix(): path.read_bytes()
+        for path in initialized_home.rglob("*")
+        if path.is_file()
+    }
+    assert after == before
+    assert "memory.db-journal" not in tree(initialized_home)
+
+
+@pytest.mark.parametrize("command", SKELETONS)
+def test_skeleton_commands_do_not_run_check(command, initialized_home, capsys):
+    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"")
+
+    code = cli.main([command])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert captured.err == f"{command}: not implemented (E2–E4)\n"

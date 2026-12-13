@@ -1,5 +1,10 @@
-"""Armazenamento: SQLite, layout da pasta de dados, `head`s em disco e a fachada `Store`."""
+"""Armazenamento: SQLite, layout da pasta de dados, `head`s em disco, a fachada `Store` e `check`.
 
+`check` fica em `llm_memory.storage.check` (a função não é reexportada aqui: o nome esconderia o
+módulo); `Problem` é o resultado dele.
+"""
+
+from llm_memory.storage.check import Problem
 from llm_memory.storage.db import (
     SCHEMA_VERSION,
     Database,
@@ -29,6 +34,7 @@ __all__ = [
     "MemoryRow",
     "PendingCreate",
     "PendingExit",
+    "Problem",
     "RecoveryReport",
     "StorageError",
     "Store",
