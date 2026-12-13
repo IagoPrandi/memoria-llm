@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E0** (§13.1), RNF-01, RNF-02, RNF-03, RNF-08, decisões D16, D23, D24 |
 | Pré-requisitos | PRD mãe aprovado (v1.0, 11/12/2026) |
 | Branch | `e0/fundacao`, criada a partir de `feat/memoria-llm` (tag `e0-fundacao` no commit de merge) |
-| Status | **M0.3 concluída e aprovada por critérios** (12/12/2026, commit `6338dea`); próximo: M0.4 (ensaio do zero e encerramento). Antes: **M0.2 concluída e aprovada por critérios** (12/12/2026) |
+| Status | **M0.4 entregue, aguardando aprovação e assinatura da DoD** (12/12/2026): clone novo de `4793ba4`, só os comandos da §1, todos com código 0 (`uv sync` 0,96 s; 74 testes, cobertura 100%); suíte verde também em 3.12.16 (74 testes, 100%); busca de segredos e de dados: 0 chave de API, 0 arquivo de dados, 0 e-mail pessoal; **1 achado** (achado 19): o nome de usuário do Windows aparece em 2 linhas do `WORKLOG.md` (caminho do rascunho); pendentes do orquestrador: M0.4.4 (PRD mãe, DoD, merge, tag) e decisão sobre o achado 19. Antes: **M0.3 concluída e aprovada por critérios** (12/12/2026, commit `6338dea`); próximo: M0.4 (ensaio do zero e encerramento). Antes: **M0.2 concluída e aprovada por critérios** (12/12/2026) |
 
 ---
 
@@ -91,6 +91,16 @@ Projeto descartável em `<rascunho>` (fora do repositório); rede usada, sem cus
 | 16 | **Versões de `anthropic` e `mcp` (só registro)** | `anthropic 2.20.0`, `mcp 2.3.0` (resolução com `uv pip compile`) | Não entram no lock da E0 (D-E0-5); reavaliar na E2 e na E4 |
 | 17 | **`uv_build` casa com a versão do `uv`** | `requires = ["uv_build>=0.13.7,<0.14.0"]` | README registra `uv >= 0.13.7` |
 | 18 | **Repositório intocado** | `git status`: só PRD, PRD mãe, WORKLOG e `CLAUDE.md` (já existentes) | Critério da M0.1 atendido |
+
+### 2.4 Medições da M0.4 (12/12/2026)
+
+Clone novo de `4793ba4` e busca no histórico das 2 branches (6 commits); sem rede além do cache do `uv`, sem custo. Script de busca descartável (`busca_m0_4.py`) no rascunho; só contagens e nomes de arquivo são registrados.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 19 | **O nome de usuário do Windows está em 2 linhas do `WORKLOG.md`** | `git log --all -p` e `git grep` em `HEAD`: 2 linhas, ambas em `WORKLOG.md` (linhas 87 e 154: caminho completo do script de mutação no rascunho, `…/Users/<usuário>/AppData/…`); entraram nos commits `6e0c87d` (M0.2) e `6338dea` (M0.3); 0 ocorrências em código, testes, configuração, `pyproject.toml` e `uv.lock` | RNF-03 ("nada pessoal no repositório", achado 13) pede 0. Não é segredo, mas é dado pessoal versionado. **Resolvido em 12/12/2026** por decisão do responsável (“Trocar em HEAD e reescrever o histórico”): trecho trocado por `<rascunho>` nos 4 commits afetados com `git filter-branch` (só 2 linhas do `WORKLOG.md` mudam; os commits da M0.2 e da M0.3 ganharam hashes novos: `0127f46`, `406f58a`, `a682927`, `dc2432a`), backup e referências antigas apagados, `git log --all -p`: 0 ocorrências |
+| 20 | **Duas cadeias `sk-ant-…` nos testes são valores falsos** | `tests/test_config.py` linhas 303 e 312: duas cadeias com prefixo de chave da API, sentinelas que provam que `ANTHROPIC_API_KEY` não é lida nem aparece em mensagem de erro (`test_load_reads_only_the_home_variable`, `test_load_errors_never_expose_other_variables`) | Credencial falsa em teste (RNF-02), não é chave; um *scanner* de segredos casaria `sk-ant`. Classificado como "valor falso de teste". **Resolvido em 12/12/2026** por decisão do responsável (“Trocar por texto sem prefixo sk-”): viraram texto sentinela sem prefixo, commit `2d54216`; mutações da M0.3 refeitas, 62/62 mortas; `git grep` por `sk-` em `src`, `tests`, `README.md` e `pyproject.toml`: 0 |
+| 21 | **`uv run --python 3.12` recria a `.venv` e `uv run` volta ao 3.13 sozinho** | Em 3.12: "Removed virtual environment … Creating virtual environment" (0,77 s) e, na volta, de novo (0,46 s); `uv.lock` e `git status` do clone intactos | Nenhum passo manual para alternar versões; a suíte em 3.12 não deixa o clone sujo |
 
 ## 3. Escopo
 
@@ -294,17 +304,17 @@ Objetivo: provar o critério de saída da E0 num clone novo e encerrar a etapa.
 
 **Submilestones**
 
-- [ ] **M0.4.1** — Clone local novo da branch numa pasta do rascunho; só os comandos da §1; saída registrada
-- [ ] **M0.4.2** — Suíte também no Python 3.12 (`uv run --python 3.12 pytest`) (D-E0-1)
-- [ ] **M0.4.3** — Busca de segredos e de dados no repositório e no histórico
-- [ ] **M0.4.4** — PRD mãe (§13.4, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e0-fundacao`
+- [ ] **M0.4.1** — Clone local novo da branch numa pasta do rascunho; só os comandos da §1; saída registrada *`git clone --branch e0/fundacao` em `<rascunho>/clone_m0_4` (0,2 s), HEAD `4793ba4`; `CLAUDE.md` (sem versionar) não vem no clone. Sem variável de ambiente e sem `pip`, nesta ordem, todos com código 0: `uv sync` (0,96 s; CPython 3.13.18, `.venv` criada, 10 pacotes instalados, `llm-memory==0.1.0` construído do clone), `uv run ruff check .` ("All checks passed!", 0,47 s), `uv run ruff format --check .` ("15 files already formatted", 0,15 s; o repositório real diz 16 porque o `ruff` 0.17 também confere `.md` e conta o `CLAUDE.md` sem versionar), `uv run pytest` (74 passaram, 0 pulados, 0,81 s de teste, 2,71 s de ponta a ponta; cobertura total 100%, meta 90%), `uv run llm-memory --help` (código 0, 0,21 s; lista `ingest`, `consolidate`, `check` e `serve`). `uv sync --locked` (0,06 s, código 0) e `git diff uv.lock` vazio: o lock não muda. `git status` do clone vazio no fim (só `.venv`, `.coverage`, `.pytest_cache`, `.ruff_cache` e `__pycache__`, ignorados). `git ls-files --eol`: 16 arquivos `i/lf w/lf` e 4 `__init__.py` vazios `i/none w/none` (esperado); 0 bytes `\r` nos 20 arquivos versionados*
+- [ ] **M0.4.2** — Suíte também no Python 3.12 (`uv run --python 3.12 pytest`) (D-E0-1) *`uv run --python 3.12 python --version`: CPython 3.12.16; `uv run --python 3.12 pytest`: 74 passaram, 0 pulados, 0,92 s, cobertura 100% (`config.py` 45/45, `cli.py` 29/29, `__main__.py` 2/2); `uv run --python 3.12 ruff check .`: "All checks passed!"; todos com código 0. De volta ao 3.13 com `uv run pytest` (a `.venv` é recriada sozinha pelo `.python-version`): CPython 3.13.18, 74 passaram, 0,77 s, cobertura 100%; depois `uv sync --locked`, `ruff check` e `ruff format --check` também com código 0 e `git status` do clone vazio. Nenhuma falha em 3.12 (achado 21)*
+- [ ] **M0.4.3** — Busca de segredos e de dados no repositório e no histórico *`busca_m0_4.py` (rascunho; só leitura) sobre o repositório real e o clone: `git log --all -p` (2 branches, 6 commits, 2.803 linhas), `git log --all --name-only --pretty=format:` (20 caminhos), `git grep` em `HEAD` e `uv.lock`; resultados idênticos nos dois. (a) `sk-ant`: 2 linhas em `tests/test_config.py` (valores falsos de teste, achado 20); `sk-`: as mesmas 2; `ANTHROPIC_API_KEY=`: 0; `ANTHROPIC_API_KEY`/`api_key` (sem caixa): 14 linhas no histórico e 12 em `HEAD`, em `README.md` (1), `WORKLOG.md` (2), este PRD (2 em `HEAD`), `config.py` (1) e `tests/test_config.py` (6), todas como **nome, sem valor** (README e `config.py` dizem "reservada, não lida"; o PRD e o WORKLOG citam o nome); `Bearer `: 0; `password`: 0. (b) `*.db`, `*.sqlite*`, `heads/`, `memory.db`: 0 caminhos no histórico e 0 em `git ls-files`. (c) e-mail pessoal do git: 0 linhas no histórico, 0 em `HEAD` e 0 em `uv.lock`; nome de usuário do Windows: **2 linhas** em `WORKLOG.md` (achado 19), 0 em `uv.lock`; nome (`user.name`) do git: 0. `uv.lock`: 0 em todos os padrões. Contagens medidas em `4793ba4`, antes das edições desta entrega (que citam os nomes dos padrões)*
+- [ ] **M0.4.4** — PRD mãe (§13.4, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e0-fundacao` ***Pendente do orquestrador e da assinatura do responsável***
 
 **Critérios de aprovação**
 
-- [ ] No clone novo: `uv sync`, lint, formatação, `pytest` e `llm-memory --help` passam sem nenhum passo manual extra.
-- [ ] Suíte verde em Python 3.13 e 3.12.
-- [ ] `git log --all -p` sem chave de API, sem `*.db` e sem pasta de dados.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [ ] No clone novo: `uv sync`, lint, formatação, `pytest` e `llm-memory --help` passam sem nenhum passo manual extra. *M0.4.1: cinco comandos com código 0, sem variável de ambiente nem `pip`; 74 passaram, cobertura 100%; `uv sync --locked` sem mudar o lock; clone limpo*
+- [ ] Suíte verde em Python 3.13 e 3.12. *M0.4.2: 74 passaram nas duas (3.13.18 e 3.12.16), cobertura 100% nas duas, 0,77 s e 0,92 s*
+- [ ] `git log --all -p` sem chave de API, sem `*.db` e sem pasta de dados. *M0.4.3: 0 chave de API (as 2 cadeias de teste com prefixo de chave eram sentinelas falsas, trocadas no commit `2d54216`, achado 20; o nome `ANTHROPIC_API_KEY` aparece sem valor), 0 `*.db`/`*.sqlite*`/`heads/`/`memory.db`. O nome de usuário do Windows em 2 linhas do `WORKLOG.md` (achado 19) foi removido de todo o histórico (reescrita autorizada); `git log --all -p`: 0 ocorrências*
+- [ ] Checklist da §8 completo e assinado pelo responsável. ***Pendente do orquestrador e da assinatura do responsável*** *evidências dos itens da §8 que os resultados provam, na própria §8*
 
 ### Resumo e sequência
 
@@ -318,13 +328,13 @@ Objetivo: provar o critério de saída da E0 num clone novo e encerrar a etapa.
 
 ## 8. Definition of Done da E0
 
-- [ ] Todos os critérios de M0.1–M0.4 marcados, com evidência.
-- [ ] Clone novo chega à suíte verde só com `uv sync` e `uv run`.
-- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%.
-- [ ] Configuração recusa pasta de dados dentro do repositório.
-- [ ] Nenhuma credencial no código, na configuração, em log ou no histórico git.
-- [ ] README suficiente para iniciar a E1 sem contexto adicional.
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [ ] Todos os critérios de M0.1–M0.4 marcados, com evidência. *M0.1 a M0.3 já marcados; os da M0.4 têm evidência acima e aguardam a aprovação do orquestrador e a assinatura do responsável* ***Pendente***
+- [ ] Clone novo chega à suíte verde só com `uv sync` e `uv run`. *M0.4.1: clone de `4793ba4`, `uv sync` e `uv run` (`ruff check`, `ruff format --check`, `pytest`, `llm-memory --help`), todos com código 0; 74 passaram, cobertura 100%; `uv sync --locked` sem mudar o lock*
+- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%. *M0.4.2: 74 passaram em 3.13.18 (0,81 s e 0,77 s) e em 3.12.16 (0,92 s); cobertura 100% nas duas, meta 90%*
+- [ ] Configuração recusa pasta de dados dentro do repositório. *`test_load_rejects_home_inside_repo` e `test_load_rejects_home_inside_repo_case_insensitive` (M0.3), verdes no clone, em 3.13 e 3.12 (74 passaram)*
+- [ ] Nenhuma credencial no código, na configuração, em log ou no histórico git. *M0.4.3: 0 chave de API real no histórico (`git log --all -p`), em `HEAD` e em `uv.lock`; as 2 cadeias de teste com prefixo de chave foram trocadas por texto sentinela (achado 20, commit `2d54216`) e `ANTHROPIC_API_KEY` só aparece como nome; 0 `*.db`, `heads/` e `memory.db`; nenhum log gravado pela E0. Achado 19 resolvido: o nome de usuário do Windows foi removido de todo o histórico (reescrita autorizada pelo responsável); `git log --all -p`: 0 ocorrências**decisão pendente** (proposta: trocar o trecho por `<rascunho>` em `HEAD`, em commit próprio, ou aceitar o risco; reescrever o histórico não vale a pena sem remoto e com 6 commits, mas é possível antes do primeiro push)*
+- [ ] README suficiente para iniciar a E1 sem contexto adicional. *`README.md` (M0.3.3) cobre instalação, os 5 comandos, os 4 subcomandos como esqueleto com código 2 e as variáveis de ambiente; a releitura para "iniciar a E1 sem contexto" é do responsável* ***Pendente da assinatura***
+- [ ] Merge e tag realizados; PRD mãe atualizado. ***Pendente do orquestrador*** *(M0.4.4: merge `--no-ff` em `feat/memoria-llm`, tag `e0-fundacao`, PRD mãe §13.4 e cabeçalho)*
 
 ## 9. Decisões
 
