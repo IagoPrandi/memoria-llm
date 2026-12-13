@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5a** (§13.1), objetivos O1 e O5 (§2, medição inicial), RF-11 (só `supersede` e `new root`), RF-15, RNF-02, RNF-03, riscos R1, R2 e R7, decisões D5, D10, D18, D19, D22 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)), E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) e E2 ([PRD-E2-ingestion.md](PRD-E2-ingestion.md)) concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`) |
 | Branch | `e5a/medicao-antecipada`, criada a partir de `feat/memoria-llm` (tag `e5a-medicao-antecipada` no commit de merge) |
-| Status | **M5a.4 aprovada e Definition of Done assinada** (13/12/2026): responsável decidiu seguir para a E3 (“seguir para a E3, DoD assinada, pode fazer merge e tag”). Antes: **M5a.4 entregue** (13/12/2026): sucessão 16 `current` contra 11 da memória plana nas 18 perguntas; US$ 0,3559 de US$ 1. |
+| Status | **E5a concluída** (13/12/2026): M5a.4 aprovada e Definition of Done assinada pelo responsável (“seguir para a E3, DoD assinada, pode fazer merge e tag”); merge `6f83bc5` em `feat/memoria-llm` e tag `e5a-medicao-antecipada`. Antes: M5a.4 aprovada e Definition of Done assinada (13/12/2026). |
 
 ---
 
