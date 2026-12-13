@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E0** (§13.1), RNF-01, RNF-02, RNF-03, RNF-08, decisões D16, D23, D24 |
 | Pré-requisitos | PRD mãe aprovado (v1.0, 11/12/2026) |
 | Branch | `e0/fundacao`, criada a partir de `feat/memoria-llm` (tag `e0-fundacao` no commit de merge) |
-| Status | **M0.2 concluída e aprovada por critérios** (12/12/2026, commit `6e0c87d`); próximo: M0.3. Antes: **M0.2 entregue** (12/12/2026): `uv sync --locked` do zero, lint, formatação e 2 testes verdes, cobertura 100%, 19/19 verificações de mutação mortas; `__main__.py` e `[project.scripts]` ficam para a M0.3.2 (refinos `*M0.2:*`). Antes: **PRD v1.0 e M0.1 aprovados** (12/12/2026); portão aberto para a M0.2. Antes: **M0.1 entregue, aguardando aprovação** (11/12/2026): achados 9 a 18; repositório intocado; aprovar a M0.1 é aprovar o PRD v0.3. Antes: **Rascunho v0.2** (11/12/2026): D-E0-1 a D-E0-6 decididas como propostas; M0.1 não executada por ordem do responsável |
+| Status | **M0.3 entregue (após D-E0-7), aguardando aprovação** (12/12/2026): ajuda, descrições, "not implemented (E1–E4)" e erros de configuração em inglês; 74 testes verdes (0 pulados, 0,8 s), cobertura 100%, lint e formatação limpos, 62/62 mutações mortas (refeitas com os textos novos); `uv.lock` inalterado. Antes: **M0.3 em correção** (12/12/2026): D-E0-7 decidida (toda a saída da CLI em inglês); mesmo subagente traduz mensagens, ajuda e testes. Antes: **M0.3 entregue, aguardando decisão D-E0-7 e aprovação**: `config.py`, `cli.py`, `__main__.py`, `[project.scripts]`, `readme` e `README.md`; 74 testes verdes (0 pulados, 1,2 s), cobertura 100%, lint e formatação limpos; 62/62 verificações de mutação mortas; `uv.lock` inalterado; refinos `*M0.3:*` nas §5.3 e §5.4. Antes: **M0.2 concluída e aprovada por critérios** (12/12/2026, commit `6e0c87d`). Antes: **M0.2 entregue** (12/12/2026): `uv sync --locked` do zero, lint, formatação e 2 testes verdes, cobertura 100%, 19/19 verificações de mutação mortas; `__main__.py` e `[project.scripts]` ficam para a M0.3.2 (refinos `*M0.2:*`). Antes: **PRD v1.0 e M0.1 aprovados** (12/12/2026); portão aberto para a M0.2. Antes: **M0.1 entregue, aguardando aprovação** (11/12/2026): achados 9 a 18; repositório intocado; aprovar a M0.1 é aprovar o PRD v0.3. Antes: **Rascunho v0.2** (11/12/2026): D-E0-1 a D-E0-6 decididas como propostas; M0.1 não executada por ordem do responsável |
 
 ---
 
@@ -148,6 +148,8 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
 
 *M0.2:* `__main__.py` depende de `cli.main` e é criado na M0.3.2, junto de `cli.py`; a M0.2 entrega `__init__.py` e os quatro subpacotes. A linha `pyproject.toml` da árvore ("script llm-memory") também só se completa na M0.3.2 (ver §5.2). O teste de fumaça da M0.2 está em `tests/test_package.py`.
 
+*M0.3:* `__main__.py` e `cli.py` entregues na M0.3.2; `config.py` na M0.3.1; testes em `tests/test_config.py` e `tests/test_cli.py`.
+
 ### 5.2 Ferramentas e `pyproject.toml` — D24, D-E0-1, D-E0-3
 
 - `requires-python = ">=3.12"`; `.python-version` = `3.13`, com Python gerenciado pelo `uv`
@@ -155,7 +157,7 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   com o e-mail do git; a M0.2 escreve `>=3.12` e **omite `authors`** (achados 12 e 13).
 - *Build backend*: `uv_build`; *layout* `src/`.
 - Dependências de produção: nenhuma na E0 (CLI com `argparse`, D-E0-3).
-- *M0.2:* `[project.scripts]` (`llm-memory = "llm_memory.cli:main"`, achado 14) **não** entra na M0.2: o módulo `cli` é da M0.3.2, e declarar o ponto de entrada antes dele geraria um comando instalado que falha ao rodar. A M0.3.2 o declara. Pelo mesmo motivo `readme = "README.md"` só entra quando o README existir (M0.3.3): `uv_build` recusa `readme` apontando para arquivo ausente.
+- *M0.2:* `[project.scripts]` (`llm-memory = "llm_memory.cli:main"`, achado 14) **não** entra na M0.2: o módulo `cli` é da M0.3.2, e declarar o ponto de entrada antes dele geraria um comando instalado que falha ao rodar. A M0.3.2 o declara. Pelo mesmo motivo `readme = "README.md"` só entra quando o README existir (M0.3.3): `uv_build` recusa `readme` apontando para arquivo ausente. *M0.3:* feito: `[project.scripts]` (M0.3.2) e `readme = "README.md"` (M0.3.3) declarados; `uv sync` reinstalou o pacote e o `uv.lock` não mudou (`uv lock --check` ok).
 - Dependências de desenvolvimento (grupo `dev`): `ruff`, `pytest`, `pytest-cov`, com versões
   fixadas no lock.
 - `ruff`: `target-version = "py312"`, `line-length = 100`, regras `E`, `F`, `I`, `UP`, `B`,
@@ -177,14 +179,29 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   Windows).
 - Nenhum valor de variável aparece em mensagem de erro além do caminho de `LLM_MEMORY_HOME`.
 
+*M0.3:* refinos que não mudam regra decidida:
+- **Raiz do repositório:** o PRD não dizia como achá-la; é o primeiro ancestral do arquivo `config.py` que contém `pyproject.toml` (`config.find_repo_root`). Se nenhum for achado, `ConfigError` (sem fallback). `load(environ=None, repo_root=None)`: `None` = `os.environ` e descoberta automática; os dois são injetáveis para os testes com `tmp_path`. Numa instalação que não seja o clone (sem `pyproject.toml` acima), o erro é explícito e a CLI sai com código 1.
+- **Exceção e objeto:** `config.ConfigError` e `config.Config` (`@dataclass(frozen=True)`, campo `home: Path`, já resolvido).
+- **Comparação:** sobre o texto do caminho depois de `resolve()`, com `os.path.normcase` e **sem o prefixo `\\?\`** (e `\\?\UNC\`), que o `resolve()` do Windows mantém e deixaria passar uma pasta dentro do repositório (risco da §10); igual e dentro são regras separadas, e "dentro" exige o separador (`repo-dados` ao lado de `repo` é válido).
+- **Valor não é aparado:** só a checagem de vazio ignora espaços; um valor com espaço à frente é relativo e recusado.
+- **Mensagens:** todas nomeiam `LLM_MEMORY_HOME`; as de relativa, raiz e dentro citam o caminho dado e (as duas últimas) a raiz do repositório, que não é valor de variável.
+- *M0.3 (D-E0-7):* mensagens em inglês, todas com `LLM_MEMORY_HOME`: "`LLM_MEMORY_HOME` is not set: provide the absolute path of the data folder, outside the repository"; "… is empty: …"; "… must be an absolute path, but got '<valor>'"; "… must not be the repository root (<raiz>): <caminho>"; "… must not be inside the repository (<raiz>): <caminho>"; "could not locate the repository root: no folder above <arquivo> contains pyproject.toml, so it is not possible to check that `LLM_MEMORY_HOME` is outside it". Os testes conferem os trechos "is not set", "is empty", "absolute path", "repository root" e "inside the repository".
+
 ### 5.4 CLI (`llm_memory.cli`) — RF-27 (esqueleto)
 
 - Entrada `llm-memory` (`[project.scripts]`) e `python -m llm_memory`. *M0.2:* ambas são criadas na M0.3.2 (ver §5.1 e §5.2).
 - `--version` imprime `llm_memory.__version__`; `--help` lista os quatro subcomandos.
 - `ingest`, `consolidate`, `check`, `serve`: carregam a configuração (`config.load()`) e, se
-  válida, escrevem em `stderr` "`<comando>`: não implementado (E1–E4)" e saem com código 2.
+  válida, escrevem em `stderr` "`<comando>`: não implementado (E1–E4)" e saem com código 2. *D-E0-7:* toda a saída da CLI é em inglês: "`<command>`: not implemented (E1–E4)"; mensagens de erro de configuração também em inglês (nomeando a variável).
 - Configuração inválida: mensagem de `config` em `stderr`, código 1.
 - Sem subcomando: ajuda e código 2.
+
+*M0.3:* refinos que não mudam regra decidida:
+- `--version` imprime só `llm_memory.__version__` (sem o nome do programa); `--help` e `--version` não carregam a configuração e terminam com `SystemExit(0)` do `argparse`, assim como `-h` e `<comando> --help`.
+- Sem subcomando, a ajuda sai em `stderr` (é erro de uso, código 2), sem carregar a configuração.
+- `main()` força UTF-8 em `stderr`: com a saída redirecionada o Windows usaria a página de código ANSI, que perderia o travessão de "E1–E4" e acentos no caminho de `LLM_MEMORY_HOME` (CLAUDE.md: UTF-8). *M0.3 (D-E0-7):* `stdout` só leva texto em inglês (ajuda e versão) e não é reconfigurado.
+- *M0.3 (D-E0-7):* a ajuda é a padrão do `argparse` (`-h, --help`, `--version`), com descrições dos quatro subcomandos em inglês (`COMMAND`, título `commands`); `<comando> --help` também lista "not implemented".
+- Subcomando desconhecido é recusado pelo `argparse` (código 2, sem carregar a configuração); as mensagens internas do `argparse` (`usage:`, `invalid choice`) ficam em inglês, sem tradução (D-E0-7).
 
 ### 5.5 Segurança e robustez
 
@@ -257,17 +274,17 @@ Objetivo: configuração validada e CLI com os quatro comandos, documentadas no 
 
 **Submilestones**
 
-- [ ] **M0.3.1** — `config.load()` com as regras da §5.3 e testes por regra
-- [ ] **M0.3.2** — CLI da §5.4 e testes por comando e por código de saída
-- [ ] **M0.3.3** — `README.md`: instalação, comandos, variáveis de ambiente, versão mínima do `uv`
-- [ ] **M0.3.4** — Mutação de cada regra da §5.3 e da §5.4 (remover a regra, ver o teste falhar, restaurar), registrada
+- [ ] **M0.3.1** — `config.load()` com as regras da §5.3 e testes por regra *`src/llm_memory/config.py` (`ConfigError`, `Config`, `find_repo_root`, `load`); `tests/test_config.py`: 37 testes, um por regra (ausente, vazia, relativa, raiz, dentro, caixa, prefixo `\\?\`, válida, sem criar pasta, só `LLM_MEMORY_HOME` lida); refinos `*M0.3:*` na §5.3*
+- [ ] **M0.3.2** — CLI da §5.4 e testes por comando e por código de saída *`src/llm_memory/cli.py`, `src/llm_memory/__main__.py`, `[project.scripts] llm-memory = "llm_memory.cli:main"`; `tests/test_cli.py`: 35 testes chamando `main([...])` direto (mais `runpy` e 3 subprocessos para `python -m llm_memory`; `test_output_is_utf8_when_redirected` prova o travessão de "not implemented (E1–E4)" e `test_error_message_with_non_ascii_path_is_utf8_when_redirected` o caminho acentuado); saída toda em inglês (D-E0-7); `uv run llm-memory --help` e `uv run python -m llm_memory --help`: código 0; `uv.lock` inalterado; refinos `*M0.3:*` na §5.4*
+- [ ] **M0.3.3** — `README.md`: instalação, comandos, variáveis de ambiente, versão mínima do `uv` *`README.md` em português (`uv >= 0.13.7`, achado 17; `uv sync`; os quatro comandos de verificação; os quatro subcomandos como esqueleto com código 2; `LLM_MEMORY_HOME` obrigatória e `ANTHROPIC_API_KEY` reservada; Python 3.13 gerenciado pelo `uv`, código aceita >= 3.12); `readme = "README.md"` no `pyproject.toml`; `test_pyproject_declares_the_llm_memory_script`*
+- [ ] **M0.3.4** — Mutação de cada regra da §5.3 e da §5.4 (remover a regra, ver o teste falhar, restaurar), registrada *62/62 mortas, refeitas após a D-E0-7 com os textos em inglês (27 em `config.py`, 31 em `cli.py`/`__main__.py`, 4 no `pyproject.toml`/README); script `mutar_m0_3.py` e saída `mutar_m0_3.saida.txt` no rascunho; relatado pelo subagente*
 
 **Critérios de aprovação**
 
-- [ ] Testes nomeados para: variável ausente, vazia, relativa, igual à raiz do repositório, dentro dele (inclusive com maiúsculas diferentes), válida.
-- [ ] Testes nomeados para: `--version`, `--help`, cada subcomando com configuração válida (código 2) e inválida (código 1), sem subcomando.
-- [ ] Cobertura do pacote ≥ 90%; lint e formatação limpos.
-- [ ] Todas as mutações mortas (relatado pelo subagente, script e saída no rascunho).
+- [ ] Testes nomeados para: variável ausente, vazia, relativa, igual à raiz do repositório, dentro dele (inclusive com maiúsculas diferentes), válida. *`test_load_rejects_missing_variable`, `test_load_rejects_empty_or_blank_variable`, `test_load_rejects_relative_home`, `test_load_rejects_home_equal_to_repo_root`, `test_load_rejects_home_inside_repo`, `test_load_rejects_home_inside_repo_case_insensitive` (e `..._equal_to_repo_root_case_insensitive`), `test_load_accepts_valid_home_outside_repo`*
+- [ ] Testes nomeados para: `--version`, `--help`, cada subcomando com configuração válida (código 2) e inválida (código 1), sem subcomando. *`test_main_version_prints_package_version_and_exits_zero`, `test_main_help_lists_the_four_subcommands_and_exits_zero`, `test_subcommand_with_valid_config_returns_2_and_reports_not_implemented[ingest|consolidate|check|serve]`, `test_subcommand_with_missing_config_returns_1_and_reports_the_variable[...]`, `test_main_without_subcommand_prints_help_and_returns_2`*
+- [ ] Cobertura do pacote ≥ 90%; lint e formatação limpos. *74 passaram, 0 pulados, 0,8 s; cobertura total 100% (`config.py` 45/45, `cli.py` 29/29, `__main__.py` 2/2); `ruff check`: "All checks passed!"; `ruff format --check`: "16 files already formatted"*
+- [ ] Todas as mutações mortas (relatado pelo subagente, script e saída no rascunho). *62/62 mortas; suíte dos dois módulos verde depois de restaurar; `git status` só com os arquivos da M0.3*
 
 ### M0.4 — Ensaio do zero e encerramento
 
@@ -319,6 +336,7 @@ Objetivo: provar o critério de saída da E0 num clone novo e encerrar a etapa.
 | D-E0-4 | `LLM_MEMORY_HOME` tem valor padrão? | M0.3 | **Proposta**: não; ausente é erro claro nos comandos que usam dados. Evita gravar dados num lugar que o responsável não escolheu. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
 | D-E0-5 | `anthropic` e `mcp` entram no lock já na E0? | M0.2 | **Proposta**: não; entram na E2 e na E4, quando usadas (Princípio 2). A M0.1 só registra as versões. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
 | D-E0-6 | *Hook* de pré-commit para `ruff`? | M0.2 | **Proposta**: não por ora; sem CI (D23), o lint roda nos critérios de cada milestone. Reavaliar se aparecer commit sem lint. **Decidido em 11/12/2026** (responsável confirmou a proposta) |
+| D-E0-7 | Os textos internos do `argparse` (`usage:`, `options:`, `invalid choice`, `the following arguments are required`) saem em inglês na CLI; o resto é português. Traduzir? (`CLAUDE.md`: ortografia correta e idioma da UI) | M0.3 | **Proposta**: traduzir (~40 linhas: formatador com prefixo `uso:`, título `opções`, subclasse de `ArgumentParser.error` com as mensagens em português), com teste por mensagem, em rodada de correção da M0.3 pelo mesmo subagente. Alternativa: manter em inglês (menos código, mas a CLI mistura dois idiomas). **Decidido em 12/12/2026 com a variante:** o responsável pediu “manter textos internos e cli em inglês” e, perguntado, escolheu “Tudo em inglês”: **toda a saída da CLI** (ajuda, descrições, “not implemented”, erros de configuração) passa a ser em inglês, junto com os textos do `argparse`; README e documentos seguem em português |
 
 ## 10. Riscos
 

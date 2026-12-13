@@ -2,8 +2,12 @@
 name = "llm-memory"
 version = "0.1.0"
 description = "Memória persistente para LLMs, local e em Python."
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
+
+[project.scripts]
+llm-memory = "llm_memory.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
