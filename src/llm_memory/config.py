@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HOME_VAR = "LLM_MEMORY_HOME"
+# Limite do caminho resolvido (PRD E1, §5.2, D-E1-4): o Windows sem `LongPathsEnabled` aceita
+# 259 caracteres no caminho inteiro, e a pasta de dados ainda recebe `\heads\<nome>.md.tmp`.
+MAX_HOME_LENGTH = 120
 
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
@@ -35,14 +38,19 @@ def find_repo_root(start: Path) -> Path:
     )
 
 
-def _comparable(path: Path) -> str:
-    """Forma textual para comparar caminhos já resolvidos: sem prefixo `\\\\?\\`, sem caixa."""
+def _plain(path: Path) -> str:
+    """Texto do caminho já resolvido, sem o prefixo `\\\\?\\` (nem `\\\\?\\UNC\\`)."""
     text = str(path)
     if text.startswith(_EXTENDED_UNC_PREFIX):
         text = "\\\\" + text[len(_EXTENDED_UNC_PREFIX) :]
     elif text.startswith(_EXTENDED_PREFIX):
         text = text[len(_EXTENDED_PREFIX) :]
-    return os.path.normcase(text)
+    return text
+
+
+def _comparable(path: Path) -> str:
+    """Forma textual para comparar caminhos já resolvidos: sem prefixo `\\\\?\\`, sem caixa."""
+    return os.path.normcase(_plain(path))
 
 
 def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None) -> Config:
@@ -77,4 +85,10 @@ def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None
         raise ConfigError(f"{HOME_VAR} must not be the repository root ({root}): {home}")
     if home_key.startswith(root_key.rstrip(os.sep) + os.sep):
         raise ConfigError(f"{HOME_VAR} must not be inside the repository ({root}): {home}")
+    length = len(_plain(home))
+    if length > MAX_HOME_LENGTH:
+        raise ConfigError(
+            f"{HOME_VAR} must have at most {MAX_HOME_LENGTH} characters after resolving, "
+            f"but has {length}: {home}"
+        )
     return Config(home=home)

@@ -184,6 +184,90 @@ def test_comparable_strips_extended_length_prefixes_and_ignores_case():
     assert config._comparable(Path("C:\\Dados\\X")) == "c:\\dados\\x"
 
 
+def home_with_length(tmp_path: Path, length: int) -> Path:
+    """Pasta fora do repositório cujo caminho resolvido tem exatamente `length` caracteres."""
+    base = tmp_path.resolve()
+    name_length = length - len(str(base)) - 1
+    assert name_length >= 1, f"{base} já é longo demais para o teste"
+    home = base / ("d" * name_length)
+    assert len(str(home)) == length
+    return home
+
+
+def test_load_accepts_home_with_exactly_120_characters(tmp_path, repo):
+    home = home_with_length(tmp_path, config.MAX_HOME_LENGTH)
+
+    result = load({HOME_VAR: str(home)}, repo_root=repo)
+
+    assert config.MAX_HOME_LENGTH == 120
+    assert result.home == home
+
+
+def test_load_rejects_home_with_more_than_120_characters(tmp_path, repo):
+    home = home_with_length(tmp_path, config.MAX_HOME_LENGTH + 1)
+
+    with pytest.raises(ConfigError, match=HOME_VAR) as error:
+        load({HOME_VAR: str(home)}, repo_root=repo)
+
+    assert "at most 120 characters" in str(error.value)
+    assert "has 121" in str(error.value)
+
+
+def test_load_counts_the_length_after_resolving_dotdot(tmp_path, repo):
+    # Escrito com 125 caracteres, mas resolve para 120: vale o caminho resolvido.
+    home = home_with_length(tmp_path, config.MAX_HOME_LENGTH)
+    value = str(home.parent / "xx" / ".." / home.name)
+    assert len(value) > config.MAX_HOME_LENGTH
+
+    result = load({HOME_VAR: value}, repo_root=repo)
+
+    assert result.home == home
+
+
+def test_load_does_not_truncate_a_long_home(tmp_path, repo):
+    home = home_with_length(tmp_path, 200)
+
+    with pytest.raises(ConfigError, match=HOME_VAR):
+        load({HOME_VAR: str(home)}, repo_root=repo)
+
+    assert not home.exists()
+
+
+@windows_only
+def test_load_does_not_count_the_extended_length_prefix(tmp_path, repo):
+    home = home_with_length(tmp_path, config.MAX_HOME_LENGTH)
+
+    result = load({HOME_VAR: "\\\\?\\" + str(home)}, repo_root=repo)
+
+    assert config._plain(result.home) == str(home)
+
+
+@windows_only
+def test_load_rejects_121_characters_even_with_the_extended_length_prefix(tmp_path, repo):
+    home = home_with_length(tmp_path, config.MAX_HOME_LENGTH + 1)
+
+    with pytest.raises(ConfigError, match=HOME_VAR) as error:
+        load({HOME_VAR: "\\\\?\\" + str(home)}, repo_root=repo)
+
+    assert "has 121" in str(error.value)
+
+
+def test_load_repository_rules_come_before_the_length_rule(repo):
+    # Mensagem mais útil: uma pasta longa dentro do repositório é recusada por estar dentro.
+    value = str(repo / ("d" * 200))
+
+    with pytest.raises(ConfigError, match=HOME_VAR) as error:
+        load({HOME_VAR: value}, repo_root=repo)
+
+    assert "inside the repository" in str(error.value)
+
+
+@windows_only
+def test_plain_strips_extended_length_prefixes_but_keeps_case():
+    assert config._plain(Path("\\\\?\\C:\\Dados\\X")) == "C:\\Dados\\X"
+    assert config._plain(Path("\\\\?\\UNC\\Srv\\Share\\X")) == "\\\\Srv\\Share\\X"
+
+
 def test_load_resolves_repo_root_before_comparing(tmp_path):
     repo_root = tmp_path / "outra" / ".." / "repo"
 
