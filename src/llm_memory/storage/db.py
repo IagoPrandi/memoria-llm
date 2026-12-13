@@ -1,13 +1,14 @@
-"""SQLite do armazenamento (PRD E1, §5.3 e §5.4): conexão, esquema v1 e operações de banco.
+"""SQLite do armazenamento (PRD E1, §5.0): conexão, esquema v1, operações e consultas.
 
-O SQLite é a verdade (princípio 1). Toda conexão liga `foreign_keys`, usa `journal_mode=DELETE`
-e `synchronous=FULL` (D-E1-2); toda escrita roda em `BEGIN IMMEDIATE ... COMMIT`, com `ROLLBACK`
-em qualquer exceção. Nada aqui toca em `.md`: os arquivos são do `heads` (M1.4) e do `surface`
-(M1.5), que compõem estas operações.
+O SQLite é a verdade (princípio 1) e o único lugar onde a memória mora: os `head`s são linhas da
+tabela `heads` (D-E1-16). Toda conexão liga `foreign_keys`, usa `journal_mode=DELETE` e
+`synchronous=FULL` (D-E1-2); toda escrita roda em `BEGIN IMMEDIATE ... COMMIT`, com `ROLLBACK` em
+qualquer exceção, então cada operação é tudo ou nada.
 """
 
 import json
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,10 +21,13 @@ from llm_memory.storage.layout import Layout
 
 SCHEMA_VERSION = 1
 
-# Ponto de injeção de falha (§5.8): chamado com o nome do ponto; em produção é `None`.
+# Ponto de injeção de falha: chamado com o nome do ponto (`before_commit`); em produção é `None`.
 Hook = Callable[[str], None]
 
-# Esquema v1 exatamente como na §5.3, uma instrução por item (executadas na mesma transação).
+# Quebras de linha de `str.splitlines()`; as duas últimas não são caracteres de controle (Zl, Zp).
+LINE_BREAKS = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+
+# Esquema v1 como na §5.0, uma instrução por item (executadas na mesma transação).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,7 +43,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
   previous_id INTEGER REFERENCES memories(id),
   isolated INTEGER NOT NULL CHECK (isolated IN (0, 1)),
   merged_into INTEGER REFERENCES memory_ids(id),
-  linked_by TEXT CHECK (linked_by IN ('ingestion', 'read', 'periodic')),
+  linked_by TEXT CHECK (linked_by IN ('ingestion', 'periodic')),
   CHECK ((previous_id IS NULL AND merged_into IS NULL) = (linked_by IS NULL)),
   CHECK (isolated = 0 OR previous_id IS NULL),
   CHECK (merged_into IS NULL OR (previous_id IS NULL AND isolated = 0))
@@ -51,33 +55,23 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
   excerpts TEXT NOT NULL CHECK (json_valid(excerpts) AND json_type(excerpts) = 'array'),
   PRIMARY KEY (event_id, memory_id)
 ) STRICT""",
-    """CREATE TABLE pending_creates (
-  memory_id INTEGER PRIMARY KEY REFERENCES memory_ids(id),
+    """CREATE TABLE heads (
+  id INTEGER PRIMARY KEY REFERENCES memory_ids(id),
   title TEXT NOT NULL,
-  collides_with INTEGER REFERENCES memory_ids(id)
+  previous_id INTEGER REFERENCES memories(id),
+  linked_by TEXT CHECK (linked_by IN ('ingestion', 'periodic')),
+  consolidated INTEGER NOT NULL CHECK (consolidated IN (0, 1)),
+  CHECK ((previous_id IS NULL) = (linked_by IS NULL))
 ) STRICT""",
-    """CREATE TABLE pending_exits (
-  memory_id INTEGER PRIMARY KEY REFERENCES memories(id),
-  kind TEXT NOT NULL CHECK (kind IN ('superseded', 'isolated', 'merged')),
-  leaving_file TEXT NOT NULL,
-  successor_id INTEGER REFERENCES memory_ids(id),
-  successor_file TEXT,
-  linked_by TEXT CHECK (linked_by IN ('ingestion', 'read', 'periodic')),
-  CHECK ((kind = 'isolated') = (successor_id IS NULL)),
-  CHECK ((successor_id IS NULL) = (successor_file IS NULL))
-) STRICT""",
-    # Imutabilidade (§12.1, RF-20): events, memories e triggers nunca mudam.
+    # `title` repetido não é colisão (D-E1-17): índice comum, consultado por `ids_for_title`.
+    "CREATE INDEX heads_title ON heads(title)",
+    # Imutabilidade (§12.1, RF-20): events, memories e triggers nunca mudam; `heads` aceita
+    # UPDATE e DELETE.
     *(
         f"""CREATE TRIGGER {table}_no_{verb.lower()} BEFORE {verb} ON {table}
 BEGIN SELECT RAISE(ABORT, '{table} is immutable: {verb} is not allowed'); END"""
         for table in ("events", "memories", "triggers")
         for verb in ("UPDATE", "DELETE")
-    ),
-    # Registros de intenção só aceitam INSERT e DELETE.
-    *(
-        f"""CREATE TRIGGER {table}_no_update BEFORE UPDATE ON {table}
-BEGIN SELECT RAISE(ABORT, '{table} accepts only INSERT and DELETE: UPDATE is not allowed'); END"""
-        for table in ("pending_creates", "pending_exits")
     ),
 )
 
@@ -110,20 +104,33 @@ class MemoryRow:
 
 
 @dataclass(frozen=True)
-class PendingCreate:
-    memory_id: int
+class HeadRow:
+    """Um `head` (a `memory` na `surface`): `previous_id` e `linked_by` nascem juntos."""
+
+    id: int
     title: str
-    collides_with: int | None
-
-
-@dataclass(frozen=True)
-class PendingExit:
-    memory_id: int
-    kind: str
-    leaving_file: str
-    successor_id: int | None
-    successor_file: str | None
+    previous_id: int | None
     linked_by: str | None
+    consolidated: bool
+
+
+def normalize_title(title: str) -> str:
+    """Devolve o `title` em NFC ou recusa (`StorageError`) o que não pode ser `title` de `head`.
+
+    Recusa o vazio (ou só espaços), a quebra de linha e o caractere de controle. *M1.8:* recusa
+    também o substituto isolado (categoria `Cs`), que não tem forma em UTF-8 e que o SQLite não
+    grava. As mensagens não repetem o texto do `title`.
+    """
+    normalized = unicodedata.normalize("NFC", title)
+    if not normalized.strip():
+        raise StorageError("title is empty or has only whitespace")
+    if any(character in LINE_BREAKS for character in normalized):
+        raise StorageError("title contains a line break")
+    if any(unicodedata.category(character) == "Cc" for character in normalized):
+        raise StorageError("title contains a control character")
+    if any(unicodedata.category(character) == "Cs" for character in normalized):
+        raise StorageError("title contains a lone surrogate")
+    return normalized
 
 
 @contextmanager
@@ -147,7 +154,7 @@ class Database:
     def open(cls, layout: Layout, *, write: bool) -> Self:
         """Abre o banco.
 
-        Para gravar: cria `home` e `heads/` e, num banco novo, o esquema v1 (sob demanda); termina
+        Para gravar: cria `home` e, num banco novo, o esquema v1 (sob demanda); termina
         com uma transação mínima de escrita (D-E1-14, achado 23 do PRD E1). Uma queda dentro da
         transação, antes do `COMMIT`, deixa um `memory.db-journal` com cabeçalho zerado, que o
         SQLite não trata como quente e só apaga na próxima transação de escrita; essa transação,
@@ -264,23 +271,30 @@ class Database:
             )
             return int(cursor.lastrowid)
 
-    def create_memory_record(
-        self,
-        title: str,
-        triggers: Sequence[Trigger],
-        collides_with: int | None = None,
-        hook: Hook | None = None,
+    def create_head(
+        self, title: str, *, triggers: Sequence[Trigger], hook: Hook | None = None
     ) -> int:
-        """Passo 1 de `create_head` (D-E1-9), numa única transação.
+        """Cria um `head`, numa única transação, e devolve o `id`.
 
-        Aloca o `id` em `memory_ids`, grava os `trigger`s e a linha de `pending_creates` e
-        devolve o `id`. Não há alocação nem `trigger` avulsos: uma exceção (ou `hook`) antes do
-        `COMMIT` não deixa `id`, `trigger` nem `pending_creates`. `hook("before_commit")` roda
-        dentro da transação.
+        Recusa, antes da transação, a lista vazia de `trigger`s (D-E1-12) e o `title` inválido
+        (`normalize_title`). Dentro dela: aloca o `id` em `memory_ids`, grava a linha de `heads`
+        (`consolidated = 0`, sem `previous`) e os `trigger`s. Uma exceção (ou `hook`) antes do
+        `COMMIT` não deixa `id`, `head` nem `trigger`. `hook("before_commit")` roda dentro.
         """
+        if not triggers:
+            raise StorageError(f"{self.path}: a head needs at least one trigger")
+        try:
+            normalized = normalize_title(title)
+        except StorageError as error:
+            raise StorageError(f"{self.path}: {error}") from error
         with self.transaction():
             cursor = self.conn.execute("INSERT INTO memory_ids DEFAULT VALUES")
             memory_id = int(cursor.lastrowid)
+            self.conn.execute(
+                "INSERT INTO heads (id, title, previous_id, linked_by, consolidated) "
+                "VALUES (?, ?, NULL, NULL, 0)",
+                (memory_id, normalized),
+            )
             self.conn.executemany(
                 "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
                 [
@@ -288,74 +302,9 @@ class Database:
                     for t in triggers
                 ],
             )
-            self.conn.execute(
-                "INSERT INTO pending_creates (memory_id, title, collides_with) VALUES (?, ?, ?)",
-                (memory_id, title, collides_with),
-            )
             if hook is not None:
                 hook("before_commit")
         return memory_id
-
-    def record_exit(
-        self,
-        memory_id: int,
-        *,
-        kind: str,
-        title: str,
-        leaving_file: str,
-        previous_id: int | None = None,
-        memory_linked_by: str | None = None,
-        successor_id: int | None = None,
-        successor_file: str | None = None,
-        linked_by: str | None = None,
-        hook: Hook | None = None,
-    ) -> None:
-        """Passo 1 da saída da `surface` (§5.8), sem a parte de arquivos, numa transação.
-
-        Insere `memory_id` em `memories` (`isolated` e `merged_into` vêm de `kind` e do
-        sucessor; `previous_id` e `memory_linked_by` são os do `.md` que sai) e a linha de
-        `pending_exits`; em `merged`, copia os `trigger`s dele para o sucessor (D-E1-10).
-        `hook("before_commit")` roda dentro da transação.
-        """
-        with self.transaction():
-            self.conn.execute(
-                "INSERT INTO memories (id, title, previous_id, isolated, merged_into, linked_by) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    memory_id,
-                    title,
-                    previous_id,
-                    1 if kind == "isolated" else 0,
-                    successor_id if kind == "merged" else None,
-                    memory_linked_by,
-                ),
-            )
-            self.conn.execute(
-                "INSERT INTO pending_exits "
-                "(memory_id, kind, leaving_file, successor_id, successor_file, linked_by) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (memory_id, kind, leaving_file, successor_id, successor_file, linked_by),
-            )
-            if kind == "merged":
-                self.conn.execute(
-                    "INSERT INTO triggers (event_id, memory_id, excerpts) "
-                    "SELECT event_id, ?, excerpts FROM triggers WHERE memory_id = ?",
-                    (successor_id, memory_id),
-                )
-            if hook is not None:
-                hook("before_commit")
-
-    def delete_pending_create(self, memory_id: int) -> None:
-        self._delete_pending("pending_creates", memory_id)
-
-    def delete_pending_exit(self, memory_id: int) -> None:
-        self._delete_pending("pending_exits", memory_id)
-
-    def _delete_pending(self, table: str, memory_id: int) -> None:
-        with self.transaction():
-            cursor = self.conn.execute(f"DELETE FROM {table} WHERE memory_id = ?", (memory_id,))
-            if cursor.rowcount != 1:
-                raise StorageError(f"{self.path}: no row in {table} for memory_id {memory_id}")
 
     # ------------------------------------------------------------------ consultas
 
@@ -385,15 +334,24 @@ class Database:
         id_, title, previous_id, isolated, merged_into, linked_by = rows[0]
         return MemoryRow(id_, title, previous_id, bool(isolated), merged_into, linked_by)
 
-    def pending_creates(self) -> list[PendingCreate]:
+    def get_head(self, memory_id: int) -> HeadRow | None:
         rows = self._rows(
-            "SELECT memory_id, title, collides_with FROM pending_creates ORDER BY memory_id"
+            "SELECT id, title, previous_id, linked_by, consolidated FROM heads WHERE id = ?",
+            (memory_id,),
         )
-        return [PendingCreate(*row) for row in rows]
+        if not rows:
+            return None
+        id_, title, previous_id, linked_by, consolidated = rows[0]
+        return HeadRow(id_, title, previous_id, linked_by, bool(consolidated))
 
-    def pending_exits(self) -> list[PendingExit]:
-        rows = self._rows(
-            "SELECT memory_id, kind, leaving_file, successor_id, successor_file, linked_by "
-            "FROM pending_exits ORDER BY memory_id"
-        )
-        return [PendingExit(*row) for row in rows]
+    def heads_list(self) -> list[tuple[int, str]]:
+        """`(id, title)` de todos os `head`s, por `id` (base do `list_heads` da E4, RNF-05)."""
+        return [
+            (id_, title) for id_, title in self._rows("SELECT id, title FROM heads ORDER BY id")
+        ]
+
+    def ids_for_title(self, title: str) -> list[int]:
+        """`id`s dos `head`s com este `title` (em NFC; a caixa conta), por `id`."""
+        normalized = unicodedata.normalize("NFC", title)
+        rows = self._rows("SELECT id FROM heads WHERE title = ? ORDER BY id", (normalized,))
+        return [row[0] for row in rows]

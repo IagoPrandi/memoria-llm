@@ -1,6 +1,7 @@
 import hashlib
-import json
 import sqlite3
+import time
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -8,12 +9,13 @@ import pytest
 from llm_memory.storage import (
     SCHEMA_VERSION,
     Database,
+    HeadRow,
     Layout,
     MemoryRow,
-    PendingExit,
     StorageError,
     Trigger,
 )
+from llm_memory.storage.db import normalize_title
 
 SENTINEL = "sentinel-text-must-not-appear-in-errors"
 
@@ -22,15 +24,7 @@ TABLES = {
     "memory_ids": ["id"],
     "memories": ["id", "title", "previous_id", "isolated", "merged_into", "linked_by"],
     "triggers": ["event_id", "memory_id", "excerpts"],
-    "pending_creates": ["memory_id", "title", "collides_with"],
-    "pending_exits": [
-        "memory_id",
-        "kind",
-        "leaving_file",
-        "successor_id",
-        "successor_file",
-        "linked_by",
-    ],
+    "heads": ["id", "title", "previous_id", "linked_by", "consolidated"],
 }
 
 
@@ -70,10 +64,9 @@ def new_event(db: Database, text: str = "e") -> int:
 
 
 def new_head(db: Database, *events: int, title: str = "t", excerpts=("x",)) -> int:
-    """`head` sintético: aloca o `id` e grava os `trigger`s e a linha de `pending_creates`."""
     if not events:
         events = (new_event(db),)
-    return db.create_memory_record(title, [Trigger(e, excerpts) for e in events])
+    return db.create_head(title, triggers=[Trigger(e, excerpts) for e in events])
 
 
 def alloc(db: Database) -> int:
@@ -102,22 +95,18 @@ def insert_memory(db: Database, **columns) -> int:
     return row["id"]
 
 
-def insert_pending_exit(db: Database, **columns) -> None:
-    row = {
-        "memory_id": None,
-        "kind": "superseded",
-        "leaving_file": "a.md",
-        "successor_id": None,
-        "successor_file": None,
-        "linked_by": None,
-    }
+def insert_head(db: Database, **columns) -> int:
+    """Insere em `heads` pelo SQL cru, alocando o `id` antes quando não é dado."""
+    row = {"id": None, "title": "t", "previous_id": None, "linked_by": None, "consolidated": 0}
     row.update(columns)
+    if row["id"] is None:
+        row["id"] = alloc(db)
     db.conn.execute(
-        "INSERT INTO pending_exits "
-        "(memory_id, kind, leaving_file, successor_id, successor_file, linked_by) "
-        "VALUES (:memory_id, :kind, :leaving_file, :successor_id, :successor_file, :linked_by)",
+        "INSERT INTO heads (id, title, previous_id, linked_by, consolidated) "
+        "VALUES (:id, :title, :previous_id, :linked_by, :consolidated)",
         row,
     )
+    return row["id"]
 
 
 def refuses(db: Database, sql: str, params=()):
@@ -137,16 +126,13 @@ def set_user_version(path, version: int) -> None:
 # ---------------------------------------------------------------- criação sob demanda e leitura
 
 
-def test_open_for_write_creates_folder_heads_and_database_on_demand(layout):
+def test_open_for_write_creates_the_folder_and_the_database_on_demand(layout):
     assert not layout.home.exists()
 
     with Database.open(layout, write=True):
         pass
 
-    assert layout.home.is_dir()
-    assert layout.heads_dir.is_dir()
-    assert layout.db_path.is_file()
-    assert sorted(p.name for p in layout.home.iterdir()) == ["heads", "memory.db"]
+    assert [p.name for p in layout.home.iterdir()] == ["memory.db"]
 
 
 def test_open_for_read_creates_nothing_when_home_is_missing(layout):
@@ -166,17 +152,16 @@ def test_open_for_read_creates_nothing_when_only_home_exists(layout):
     assert list(layout.home.iterdir()) == []
 
 
-def test_open_for_read_keeps_database_bytes_and_creates_no_heads_folder(layout):
+def test_open_for_read_keeps_the_database_bytes(layout):
     with Database.open(layout, write=True):
         pass
-    layout.heads_dir.rmdir()
     before = digest(layout.db_path)
 
     with Database.open(layout, write=False) as database:
         assert database.get_event(1) is None
 
     assert digest(layout.db_path) == before
-    assert sorted(p.name for p in layout.home.iterdir()) == ["memory.db"]
+    assert [p.name for p in layout.home.iterdir()] == ["memory.db"]
 
 
 def test_read_connection_refuses_writes(layout):
@@ -187,14 +172,14 @@ def test_read_connection_refuses_writes(layout):
         with pytest.raises(StorageError, match="read only"):
             database.add_event("e", None, None, "2026-12-13T00:00:00Z")
         with pytest.raises(StorageError, match="read only"):
-            database.create_memory_record("t", [])
+            database.create_head("t", triggers=[Trigger(1, ("x",))])
 
 
 def test_open_for_write_fails_with_storage_error_when_home_is_a_file(tmp_path):
     home = tmp_path / "dados"
     home.write_bytes(b"x")
 
-    with pytest.raises(StorageError, match="cannot create the data folders"):
+    with pytest.raises(StorageError, match="cannot create the data folder"):
         Database.open(Layout(home), write=True)
 
 
@@ -301,7 +286,7 @@ def test_storage_error_is_raised_when_a_pragma_does_not_hold(db, pragma, substit
 # ---------------------------------------------------------------- esquema v1
 
 
-def test_new_database_has_exactly_the_six_strict_tables(db):
+def test_new_database_has_exactly_the_five_strict_tables(db):
     rows = db.conn.execute("PRAGMA table_list").fetchall()
 
     tables = {
@@ -319,12 +304,14 @@ def test_table_has_exactly_the_columns_of_the_spec(db, table):
     assert columns == TABLES[table]
 
 
-def test_memories_previous_index_exists_on_previous_id(db):
-    indexes = {row[1] for row in db.conn.execute("PRAGMA index_list(memories)")}
-    columns = [row[2] for row in db.conn.execute("PRAGMA index_info(memories_previous)")]
+def test_indexes_are_memories_previous_and_heads_title_and_the_title_is_not_unique(db):
+    memories = {row[1] for row in db.conn.execute("PRAGMA index_list(memories)")}
+    heads = {row[1]: row[2] for row in db.conn.execute("PRAGMA index_list(heads)")}
+    columns = [row[2] for row in db.conn.execute("PRAGMA index_info(heads_title)")]
 
-    assert "memories_previous" in indexes
-    assert columns == ["previous_id"]
+    assert "memories_previous" in memories
+    assert heads["heads_title"] == 0  # não único (D-E1-17)
+    assert columns == ["title"]
 
 
 def test_events_and_memory_ids_use_autoincrement(db):
@@ -336,7 +323,7 @@ def test_events_and_memory_ids_use_autoincrement(db):
     assert "AUTOINCREMENT" in sql["memory_ids"]
 
 
-def test_schema_has_the_eight_immutability_triggers(db):
+def test_schema_has_only_the_six_immutability_triggers(db):
     names = {
         row[0] for row in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
     }
@@ -348,8 +335,6 @@ def test_schema_has_the_eight_immutability_triggers(db):
         "memories_no_delete",
         "triggers_no_update",
         "triggers_no_delete",
-        "pending_creates_no_update",
-        "pending_exits_no_update",
     }
 
 
@@ -413,6 +398,9 @@ def test_empty_database_file_is_not_initialized_when_opened_to_read(layout):
     assert layout.db_path.read_bytes() == b""
 
 
+# ---------------------------------------------------------------- D-E1-14: diário zerado
+
+
 def leave_journal_with_zeroed_header(layout) -> Path:
     """O que uma queda real (`os._exit`) dentro da transação deixa antes do `COMMIT`.
 
@@ -447,7 +435,7 @@ def test_open_for_write_discards_a_journal_with_a_zeroed_header_and_keeps_the_da
         assert [e.text for e in (second.get_event(1), second.get_event(2))] == ["um", "dois"]
         assert new_event(second, "tres") == 3  # a abertura seguiu para o uso normal
 
-    assert sorted(p.name for p in layout.home.iterdir()) == ["heads", "memory.db"]
+    assert [p.name for p in layout.home.iterdir()] == ["memory.db"]
 
 
 def test_open_for_read_does_not_discard_a_journal_with_a_zeroed_header(layout):
@@ -471,7 +459,7 @@ def test_new_database_ends_the_opening_with_user_version_1_and_no_journal(layout
         assert not database.conn.in_transaction
         assert count(database, "events") == 0
 
-    assert sorted(p.name for p in layout.home.iterdir()) == ["heads", "memory.db"]
+    assert [p.name for p in layout.home.iterdir()] == ["memory.db"]
 
 
 def test_schema_creation_sets_user_version_in_its_own_transaction(layout):
@@ -509,18 +497,15 @@ def test_failed_open_does_not_leave_the_connection_open(layout):
 
 @pytest.fixture
 def populated(db):
-    """Uma linha em cada tabela: `event`, `id`, `trigger`, `pending_creates`, `memories` e saída."""
+    """Uma linha em `events`, `memory_ids`, `triggers`, `heads` e `memories`."""
     event_id = new_event(db, "e1")
-    leaving = db.create_memory_record("t-saindo", [Trigger(event_id, ("x",))])
-    successor = db.create_memory_record("t-novo", [Trigger(event_id, ("y",))], None)
-    db.record_exit(
-        leaving,
-        kind="superseded",
-        title="t-saindo",
-        leaving_file="t-saindo.md",
-        successor_id=successor,
-        successor_file="t-novo.md",
-        linked_by="ingestion",
+    leaving = db.create_head("saindo", triggers=[Trigger(event_id, ("x",))])
+    successor = db.create_head("novo", triggers=[Trigger(event_id, ("y",))])
+    insert_memory(db, id=leaving)  # `leaving` já em `memories` (sem passar por `exit_surface`)
+    db.conn.execute("DELETE FROM heads WHERE id = ?", (leaving,))
+    db.conn.execute(
+        "UPDATE heads SET previous_id = ?, linked_by = 'ingestion', consolidated = 1 WHERE id = ?",
+        (leaving, successor),
     )
     return db
 
@@ -550,24 +535,12 @@ def test_update_with_a_real_change_is_refused_and_the_row_is_unchanged(populated
     assert populated.get_event(1).text == "e1"
 
 
-@pytest.mark.parametrize("table", ["pending_creates", "pending_exits"])
-def test_update_is_refused_in_the_intent_tables(populated, table):
-    column = TABLES[table][0]
+def test_heads_accepts_update_and_delete(populated):
+    populated.conn.execute("UPDATE heads SET title = 'outro'")
+    assert [title for _, title in populated.heads_list()] == ["outro"]
 
-    message = refuses(populated, f"UPDATE {table} SET {column} = {column}")
-
-    assert f"{table} accepts only INSERT and DELETE" in message
-
-
-def test_intent_tables_accept_insert_and_delete(populated):
-    assert count(populated, "pending_creates") == 2
-    assert count(populated, "pending_exits") == 1
-
-    populated.conn.execute("DELETE FROM pending_creates")
-    populated.conn.execute("DELETE FROM pending_exits")
-
-    assert count(populated, "pending_creates") == 0
-    assert count(populated, "pending_exits") == 0
+    populated.conn.execute("DELETE FROM heads")
+    assert count(populated, "heads") == 0
 
 
 def test_immutable_tables_accept_insert(populated):
@@ -577,7 +550,7 @@ def test_immutable_tables_accept_insert(populated):
     assert count(populated, "events") == 2
 
 
-# ---------------------------------------------------------------- memories (§5.3)
+# ---------------------------------------------------------------- memories (§5.0)
 
 
 def test_memories_accepts_the_valid_shapes(db):
@@ -599,14 +572,14 @@ def test_memories_refuses_previous_id_without_linked_by(db):
 
 def test_memories_refuses_linked_by_without_previous_id_or_merged_into(db):
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_memory(db, linked_by="read")
+        insert_memory(db, linked_by="ingestion")
 
 
 def test_memories_refuses_isolated_with_previous_id(db):
     root = insert_memory(db)
 
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_memory(db, previous_id=root, linked_by="read", isolated=1)
+        insert_memory(db, previous_id=root, linked_by="ingestion", isolated=1)
 
 
 def test_memories_refuses_merged_into_with_previous_id(db):
@@ -614,14 +587,14 @@ def test_memories_refuses_merged_into_with_previous_id(db):
     destination = alloc(db)
 
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_memory(db, previous_id=root, merged_into=destination, linked_by="read")
+        insert_memory(db, previous_id=root, merged_into=destination, linked_by="ingestion")
 
 
 def test_memories_refuses_merged_into_with_isolated(db):
     destination = alloc(db)
 
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_memory(db, merged_into=destination, isolated=1, linked_by="read")
+        insert_memory(db, merged_into=destination, isolated=1, linked_by="ingestion")
 
 
 def test_memories_refuses_merged_into_without_linked_by(db):
@@ -637,21 +610,26 @@ def test_memories_refuses_an_id_that_was_not_allocated(db):
 
 
 def test_memories_refuses_previous_id_that_is_not_in_memories(db):
-    head = alloc(db)  # alocado, mas ainda `head`: não está em `memories` (D5)
+    head = alloc(db)  # alocado, mas ainda `head`: não está em `memories`
 
     with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
-        insert_memory(db, previous_id=head, linked_by="read")
+        insert_memory(db, previous_id=head, linked_by="ingestion")
 
 
 def test_memories_refuses_merged_into_that_was_not_allocated(db):
     with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
-        insert_memory(db, merged_into=999, linked_by="read")
+        insert_memory(db, merged_into=999, linked_by="ingestion")
 
 
 @pytest.mark.parametrize(
     "columns",
-    [{"isolated": 2}, {"isolated": "sim"}, {"linked_by": "outro", "merged_into": 1}],
-    ids=["isolated-2", "isolated-text", "linked_by-invalid"],
+    [
+        {"isolated": 2},
+        {"isolated": "sim"},
+        {"linked_by": "outro", "merged_into": 1},
+        {"linked_by": "read", "merged_into": 1},
+    ],
+    ids=["isolated-2", "isolated-text", "linked_by-invalid", "linked_by-read"],
 )
 def test_memories_refuses_invalid_values(db, columns):
     alloc(db)
@@ -660,99 +638,67 @@ def test_memories_refuses_invalid_values(db, columns):
         insert_memory(db, **columns)
 
 
-# ---------------------------------------------------------------- pending_exits (§5.3)
+# ---------------------------------------------------------------- heads (§5.0)
 
 
-@pytest.fixture
-def two_memories(db):
-    """`memories` com duas linhas e um terceiro `id` alocado (o sucessor)."""
-    return insert_memory(db), insert_memory(db), alloc(db)
+def test_heads_accepts_the_valid_shapes(db):
+    root = insert_memory(db)
+    insert_head(db)
+    insert_head(db, previous_id=root, linked_by="periodic", consolidated=1)
+    insert_head(db, title="repetido")
+    insert_head(db, title="repetido")  # `title` repetido não é colisão (D-E1-17)
+
+    assert count(db, "heads") == 4
 
 
-def test_pending_exits_accepts_the_valid_shapes(db, two_memories):
-    first, second, successor = two_memories
+def test_heads_refuses_previous_id_without_linked_by(db):
+    root = insert_memory(db)
 
-    insert_pending_exit(db, memory_id=first, kind="isolated")
-    insert_pending_exit(
-        db,
-        memory_id=second,
-        kind="superseded",
-        successor_id=successor,
-        successor_file="n.md",
-        linked_by="read",
-    )
-
-    assert count(db, "pending_exits") == 2
+    assert "CHECK" in refuses_head(db, previous_id=root, linked_by=None)
 
 
-def test_pending_exits_refuses_isolated_with_successor(db, two_memories):
-    first, _, successor = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_pending_exit(
-            db, memory_id=first, kind="isolated", successor_id=successor, successor_file="n.md"
-        )
-
-
-@pytest.mark.parametrize("kind", ["superseded", "merged"])
-def test_pending_exits_refuses_superseded_or_merged_without_successor(db, two_memories, kind):
-    first, _, _ = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_pending_exit(db, memory_id=first, kind=kind)
-
-
-def test_pending_exits_refuses_successor_id_without_successor_file(db, two_memories):
-    first, _, successor = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_pending_exit(db, memory_id=first, successor_id=successor, successor_file=None)
-
-
-def test_pending_exits_refuses_successor_file_without_successor_id(db, two_memories):
-    first, _, _ = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_pending_exit(db, memory_id=first, kind="isolated", successor_file="n.md")
+def test_heads_refuses_linked_by_without_previous_id(db):
+    assert "CHECK" in refuses_head(db, linked_by="ingestion")
 
 
 @pytest.mark.parametrize(
     "columns",
-    [{"kind": "outro"}, {"linked_by": "outro"}],
-    ids=["kind-invalid", "linked_by-invalid"],
+    [{"consolidated": 2}, {"consolidated": "sim"}, {"title": None}],
+    ids=["consolidated-2", "consolidated-text", "title-null"],
 )
-def test_pending_exits_refuses_invalid_values(db, two_memories, columns):
-    first, _, successor = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        insert_pending_exit(
-            db, memory_id=first, successor_id=successor, successor_file="n.md", **columns
-        )
+def test_heads_refuses_invalid_values(db, columns):
+    refuses_head(db, **columns)
 
 
-def test_pending_exits_refuses_memory_id_that_is_not_in_memories(db):
-    head = alloc(db)
+def test_heads_refuses_linked_by_read(db):
+    root = insert_memory(db)
 
-    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
-        insert_pending_exit(db, memory_id=head, kind="isolated")
-
-
-def test_pending_exits_refuses_successor_id_that_was_not_allocated(db, two_memories):
-    first, _, _ = two_memories
-
-    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
-        insert_pending_exit(db, memory_id=first, successor_id=999, successor_file="n.md")
+    assert "CHECK" in refuses_head(db, previous_id=root, linked_by="read")
 
 
-def test_pending_exits_refuses_a_second_row_for_the_same_memory(db, two_memories):
-    first, _, _ = two_memories
-    insert_pending_exit(db, memory_id=first, kind="isolated")
-
-    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
-        insert_pending_exit(db, memory_id=first, kind="isolated")
+def test_heads_refuses_an_id_that_was_not_allocated(db):
+    assert "FOREIGN KEY" in refuses_head(db, id=999)
 
 
-# ---------------------------------------------------------------- triggers e pending_creates
+def test_heads_refuses_previous_id_that_is_not_in_memories(db):
+    other_head = insert_head(db)
+
+    assert "FOREIGN KEY" in refuses_head(db, previous_id=other_head, linked_by="ingestion")
+
+
+def test_heads_refuses_the_same_id_twice(db):
+    head = insert_head(db)
+
+    assert "UNIQUE" in refuses_head(db, id=head)
+
+
+def refuses_head(db: Database, **columns) -> str:
+    with pytest.raises(sqlite3.IntegrityError) as error:
+        insert_head(db, **columns)
+    return str(error.value)
+
+
+# ---------------------------------------------------------------- triggers
 
 
 @pytest.mark.parametrize("excerpts", ["[]", '["a"]', '["não", "ação"]', "[1, [2]]"])
@@ -809,30 +755,17 @@ def test_triggers_refuses_the_same_event_and_memory_twice(db):
     assert "UNIQUE" in refuses(db, sql, (event_id, memory_id))
 
 
-def test_pending_creates_refuses_unallocated_memory_id_and_collides_with(db):
-    memory_id = alloc(db)
-
-    assert "FOREIGN KEY" in refuses(
-        db, "INSERT INTO pending_creates (memory_id, title) VALUES (999, 't')"
-    )
-    assert "FOREIGN KEY" in refuses(
-        db,
-        "INSERT INTO pending_creates (memory_id, title, collides_with) VALUES (?, 't', 999)",
-        (memory_id,),
-    )
-
-
 # ---------------------------------------------------------------- ids (RF-18, D-E1-3)
 
 
 def test_memory_id_is_never_reused_after_a_simulated_crash(layout):
     first = Database.open(layout, write=True)
     event_id = new_event(first)
-    confirmed = first.create_memory_record("t", [Trigger(event_id, ("x",))])
+    confirmed = first.create_head("t", triggers=[Trigger(event_id, ("x",))])
     first.conn.close()  # "queda": transação confirmada, conexão fechada sem mais nada
 
     with Database.open(layout, write=True) as second:
-        after_crash = second.create_memory_record("t", [Trigger(event_id, ("y",))])
+        after_crash = second.create_head("t", triggers=[Trigger(event_id, ("y",))])
 
     assert after_crash > confirmed
 
@@ -847,7 +780,7 @@ def test_memory_id_is_not_reused_even_if_the_last_allocation_row_disappears(layo
 
     with Database.open(layout, write=True) as second:
         event_id = new_event(second)
-        allocated = second.create_memory_record("t", [Trigger(event_id, ("x",))])
+        allocated = second.create_head("t", triggers=[Trigger(event_id, ("x",))])
 
     assert allocated > last
 
@@ -855,7 +788,7 @@ def test_memory_id_is_not_reused_even_if_the_last_allocation_row_disappears(layo
 def test_memory_ids_grow_with_each_creation(db):
     event_id = new_event(db)
 
-    ids = [db.create_memory_record("t", [Trigger(event_id, ("x",))]) for _ in range(3)]
+    ids = [db.create_head("t", triggers=[Trigger(event_id, ("x",))]) for _ in range(3)]
 
     assert ids == sorted(set(ids))
 
@@ -900,339 +833,200 @@ def test_get_event_of_unknown_id_is_none(db):
     assert db.get_event(1) is None
 
 
-# ---------------------------------------------------------------- create_memory_record (D-E1-9)
+# ---------------------------------------------------------------- normalize_title
 
 
-def test_create_memory_record_allocates_id_triggers_and_pending_creates_together(db):
-    first, second = new_event(db), new_event(db)
+def test_normalize_title_returns_nfc():
+    decomposed = "Acao: ac" + "̧" + "ão"  # c + cedilha, a + til em pontos separados
 
-    memory_id = db.create_memory_record(
-        "título sintético", [Trigger(first, ("a", "b")), Trigger(second, ("c",))]
-    )
+    result = normalize_title(decomposed)
 
-    assert db.conn.execute("SELECT id FROM memory_ids").fetchall() == [(memory_id,)]
-    assert db.triggers_of(memory_id) == [Trigger(first, ("a", "b")), Trigger(second, ("c",))]
-    pending = db.pending_creates()
-    assert [(p.memory_id, p.title, p.collides_with) for p in pending] == [
-        (memory_id, "título sintético", None)
-    ]
-    assert not db.conn.in_transaction
-    assert db.get_memory(memory_id) is None  # ainda é um `head`: nada em `memories`
-
-
-def test_create_memory_record_stores_excerpts_as_utf8_json(db):
-    event_id = new_event(db)
-
-    db.create_memory_record("t", [Trigger(event_id, ("não", "ação"))])
-
-    raw = db.conn.execute("SELECT excerpts FROM triggers").fetchone()[0]
-    assert raw == '["não", "ação"]'
-    assert json.loads(raw) == ["não", "ação"]
-
-
-def test_create_memory_record_keeps_collides_with(db):
-    event_id = new_event(db)
-    existing = db.create_memory_record("t", [Trigger(event_id, ("x",))])
-
-    memory_id = db.create_memory_record("t", [Trigger(event_id, ("y",))], collides_with=existing)
-
-    assert db.pending_creates()[1].collides_with == existing
-    assert memory_id > existing
-
-
-def test_create_memory_record_runs_in_a_single_transaction(db):
-    event_id = new_event(db)
-    states = []
-
-    def hook(name):
-        states.append((name, db.conn.in_transaction, counts(db)))
-
-    db.create_memory_record("t", [Trigger(event_id, ("x",))], hook=hook)
-
-    name, in_transaction, inside = states[0]
-    assert (name, in_transaction, len(states)) == ("before_commit", True, 1)
-    assert (inside["memory_ids"], inside["triggers"], inside["pending_creates"]) == (1, 1, 1)
-
-
-def test_create_memory_record_undone_by_an_exception_leaves_nothing(db):
-    event_id = new_event(db)
-    before = counts(db)
-
-    with pytest.raises(InjectedFailure):
-        db.create_memory_record("t", [Trigger(event_id, ("x",))], hook=fail_at_commit)
-
-    assert counts(db) == before
-    assert not db.conn.in_transaction
-
-
-def test_create_memory_record_with_an_invalid_second_trigger_leaves_nothing(db):
-    event_id = new_event(db)
-    before = counts(db)
-
-    with pytest.raises(StorageError, match="FOREIGN KEY") as error:
-        db.create_memory_record(
-            SENTINEL, [Trigger(event_id, ("x",)), Trigger(999, ("y",))], collides_with=None
-        )
-
-    assert counts(db) == before
-    assert SENTINEL not in str(error.value)
-    assert str(db.path) in str(error.value)
-
-
-def test_create_memory_record_with_an_invalid_collides_with_leaves_nothing(db):
-    event_id = new_event(db)
-    before = counts(db)
-
-    with pytest.raises(StorageError, match="FOREIGN KEY"):
-        db.create_memory_record("t", [Trigger(event_id, ("x",))], collides_with=999)
-
-    assert counts(db) == before
-
-
-def test_create_memory_record_after_a_failure_works_and_reuses_nothing_confirmed(db):
-    event_id = new_event(db)
-    with pytest.raises(InjectedFailure):
-        db.create_memory_record("t", [Trigger(event_id, ("x",))], hook=fail_at_commit)
-
-    memory_id = db.create_memory_record("t", [Trigger(event_id, ("x",))])
-
-    assert db.triggers_of(memory_id) == [Trigger(event_id, ("x",))]
-    assert count(db, "memory_ids") == 1
-
-
-def test_create_memory_record_refuses_the_same_event_twice(db):
-    event_id = new_event(db)
-    before = counts(db)
-
-    with pytest.raises(StorageError, match="UNIQUE"):
-        db.create_memory_record("t", [Trigger(event_id, ("x",)), Trigger(event_id, ("y",))])
-
-    assert counts(db) == before
-
-
-# ---------------------------------------------------------------- record_exit (§5.8, passo 1)
-
-
-def test_record_exit_superseded_inserts_memory_and_pending_exit_in_one_transaction(db):
-    leaving, successor = new_head(db), new_head(db)
-    states = []
-
-    db.record_exit(
-        leaving,
-        kind="superseded",
-        title="t-saindo",
-        leaving_file="t-saindo.md",
-        successor_id=successor,
-        successor_file="t-novo.md",
-        linked_by="ingestion",
-        hook=lambda name: states.append((name, db.conn.in_transaction)),
-    )
-
-    assert states == [("before_commit", True)]
-    assert db.get_memory(leaving) == MemoryRow(leaving, "t-saindo", None, False, None, None)
-    assert db.get_memory(leaving).isolated is False
-    assert db.pending_exits() == [
-        PendingExit(leaving, "superseded", "t-saindo.md", successor, "t-novo.md", "ingestion")
-    ]
-    assert not db.conn.in_transaction
-
-
-def test_record_exit_keeps_previous_id_and_link_of_the_leaving_memory(db):
-    root, leaving, successor = new_head(db), new_head(db), new_head(db)
-    db.record_exit(
-        root,
-        kind="isolated",
-        title="raiz",
-        leaving_file="raiz.md",
-    )
-
-    db.record_exit(
-        leaving,
-        kind="superseded",
-        title="meio",
-        leaving_file="meio.md",
-        previous_id=root,
-        memory_linked_by="read",
-        successor_id=successor,
-        successor_file="fim.md",
-        linked_by="periodic",
-    )
-
-    assert db.get_memory(leaving) == MemoryRow(leaving, "meio", root, False, None, "read")
-
-
-def test_record_exit_isolated_marks_the_memory_and_has_no_successor(db):
-    leaving = new_head(db)
-
-    db.record_exit(leaving, kind="isolated", title="t", leaving_file="t.md")
-
-    assert db.get_memory(leaving) == MemoryRow(leaving, "t", None, True, None, None)
-    assert db.get_memory(leaving).isolated is True
-    assert db.pending_exits() == [PendingExit(leaving, "isolated", "t.md", None, None, None)]
-
-
-def test_record_exit_merged_points_to_the_destination_and_copies_the_triggers(db):
-    e1, e2, e3 = new_event(db), new_event(db), new_event(db)
-    leaving = db.create_memory_record("nova", [Trigger(e1, ("a", "b")), Trigger(e2, ("c",))])
-    destination = db.create_memory_record("destino", [Trigger(e3, ("d",))])
-
-    db.record_exit(
-        leaving,
-        kind="merged",
-        title="nova",
-        leaving_file="nova.md",
-        memory_linked_by="periodic",
-        successor_id=destination,
-        successor_file="destino.md",
-        linked_by="periodic",
-    )
-
-    assert db.get_memory(leaving) == MemoryRow(
-        leaving, "nova", None, False, destination, "periodic"
-    )
-    assert db.triggers_of(destination) == [
-        Trigger(e1, ("a", "b")),
-        Trigger(e2, ("c",)),
-        Trigger(e3, ("d",)),
-    ]
-    assert db.triggers_of(leaving) == [Trigger(e1, ("a", "b")), Trigger(e2, ("c",))]
-    assert db.pending_exits()[0].kind == "merged"
-
-
-def test_record_exit_merged_sharing_an_event_with_the_destination_leaves_nothing(db):
-    shared = new_event(db)
-    leaving, destination = new_head(db, shared), new_head(db, shared)
-    before = counts(db)
-
-    with pytest.raises(StorageError, match="UNIQUE"):
-        db.record_exit(
-            leaving,
-            kind="merged",
-            title="t",
-            leaving_file="t.md",
-            memory_linked_by="read",
-            successor_id=destination,
-            successor_file="d.md",
-            linked_by="read",
-        )
-
-    assert counts(db) == before
+    assert result == unicodedata.normalize("NFC", decomposed)
+    assert result != decomposed
 
 
 @pytest.mark.parametrize(
-    "arguments",
+    ("title", "message"),
     [
-        {"kind": "isolated", "successor_id": "S", "successor_file": "s.md"},
-        {"kind": "superseded"},
-        {"kind": "merged", "memory_linked_by": "read"},
-        {"kind": "outro"},
+        ("", "empty"),
+        ("   \t ", "empty"),
+        ("duas\nlinhas", "line break"),
+        ("com\rretorno", "line break"),
+        ("separador de linha", "line break"),
+        ("com\x00nulo", "control character"),
+        ("com\x1btab", "control character"),
+        ("com\x7fdel", "control character"),
+        ("substituto\ud800isolado", "lone surrogate"),
     ],
-    ids=["isolated-with-successor", "superseded-without", "merged-without", "kind-invalid"],
 )
-def test_record_exit_that_breaks_a_rule_leaves_nothing(db, arguments):
-    leaving, successor = new_head(db), new_head(db)
-    if arguments.get("successor_id") == "S":
-        arguments = {**arguments, "successor_id": successor}
+def test_normalize_title_refuses_invalid_titles_without_repeating_them(title, message):
+    with pytest.raises(StorageError, match=message) as error:
+        normalize_title(title)
+
+    assert title.strip() == "" or title not in str(error.value)
+
+
+# ---------------------------------------------------------------- create_head
+
+
+def test_create_head_allocates_id_head_and_triggers_together(db):
+    first, second = new_event(db), new_event(db)
+
+    memory_id = db.create_head(
+        "título sintético", triggers=[Trigger(first, ("a", "b")), Trigger(second, ("c",))]
+    )
+
+    assert db.conn.execute("SELECT id FROM memory_ids").fetchall() == [(memory_id,)]
+    assert db.get_head(memory_id) == HeadRow(memory_id, "título sintético", None, None, False)
+    assert db.triggers_of(memory_id) == [Trigger(first, ("a", "b")), Trigger(second, ("c",))]
+    assert db.get_memory(memory_id) is None  # ainda é um `head`: nada em `memories`
+    assert not db.conn.in_transaction
+
+
+def test_create_head_stores_the_title_in_nfc_and_excerpts_as_utf8_json(db):
+    event_id = new_event(db)
+
+    memory_id = db.create_head("ão", triggers=[Trigger(event_id, ("não", "ação"))])
+
+    assert db.get_head(memory_id).title == "ão"
+    assert db.conn.execute("SELECT excerpts FROM triggers").fetchone()[0] == '["não", "ação"]'
+
+
+def test_create_head_accepts_a_repeated_title(db):
+    first = new_head(db, title="igual")
+    second = new_head(db, title="igual")
+
+    assert first != second
+    assert db.ids_for_title("igual") == [first, second]
+
+
+def test_create_head_refuses_an_empty_trigger_list_before_the_transaction(db):
     before = counts(db)
 
-    with pytest.raises(StorageError):
-        db.record_exit(leaving, title="t", leaving_file="t.md", **arguments)
+    with pytest.raises(StorageError, match="at least one trigger") as error:
+        db.create_head("t", triggers=[])
 
+    assert str(db.path) in str(error.value)
+    assert counts(db) == before  # nem o `id` foi alocado
+    assert not db.conn.in_transaction
+
+
+@pytest.mark.parametrize("title", ["", "  ", "a\nb", "a\x00b"])
+def test_create_head_refuses_an_invalid_title_before_the_transaction(db, title):
+    event_id = new_event(db)
+    before = counts(db)
+
+    with pytest.raises(StorageError) as error:
+        db.create_head(title, triggers=[Trigger(event_id, ("x",))])
+
+    assert str(db.path) in str(error.value)
     assert counts(db) == before
-    assert db.get_memory(leaving) is None
 
 
-def test_record_exit_of_an_unallocated_id_is_a_storage_error(db):
-    with pytest.raises(StorageError, match="FOREIGN KEY"):
-        db.record_exit(999, kind="isolated", title="t", leaving_file="t.md")
-
-    assert count(db, "memories") == 0
-
-
-def test_record_exit_undone_by_an_exception_leaves_nothing_including_copied_triggers(db):
-    leaving, destination = new_head(db), new_head(db)
+def test_create_head_undone_by_an_exception_leaves_nothing(db):
+    event_id = new_event(db)
     before = counts(db)
 
     with pytest.raises(InjectedFailure):
-        db.record_exit(
-            leaving,
-            kind="merged",
-            title="t",
-            leaving_file="t.md",
-            memory_linked_by="read",
-            successor_id=destination,
-            successor_file="d.md",
-            linked_by="read",
-            hook=fail_at_commit,
-        )
+        db.create_head("t", triggers=[Trigger(event_id, ("x",))], hook=fail_at_commit)
 
     assert counts(db) == before
     assert not db.conn.in_transaction
 
 
-def test_record_exit_twice_for_the_same_memory_is_a_storage_error(db):
-    leaving = new_head(db)
-    db.record_exit(leaving, kind="isolated", title="t", leaving_file="t.md")
+def test_create_head_with_an_invalid_second_trigger_leaves_nothing(db):
+    event_id = new_event(db)
+    before = counts(db)
 
     with pytest.raises(StorageError):
-        db.record_exit(leaving, kind="isolated", title="t", leaving_file="t.md")
+        db.create_head("t", triggers=[Trigger(event_id, ("x",)), Trigger(999, ("y",))])
 
-    assert count(db, "memories") == 1
-
-
-# ---------------------------------------------------------------- apagar linhas pendentes
+    assert counts(db) == before
 
 
-def test_delete_pending_create_removes_only_that_row(db):
-    first, second = new_head(db), new_head(db)
+def test_create_head_refuses_the_same_event_twice_and_leaves_nothing(db):
+    event_id = new_event(db)
+    before = counts(db)
 
-    db.delete_pending_create(first)
+    with pytest.raises(StorageError, match="UNIQUE"):
+        db.create_head("t", triggers=[Trigger(event_id, ("x",)), Trigger(event_id, ("y",))])
 
-    assert [p.memory_id for p in db.pending_creates()] == [second]
-    assert count(db, "triggers") == 2  # o `trigger` não some: é imutável
-
-
-def test_delete_pending_exit_removes_only_that_row(db):
-    first, second = new_head(db), new_head(db)
-    for memory_id in (first, second):
-        db.record_exit(memory_id, kind="isolated", title="t", leaving_file="t.md")
-
-    db.delete_pending_exit(first)
-
-    assert [p.memory_id for p in db.pending_exits()] == [second]
-    assert count(db, "memories") == 2  # a `memory` não some: é imutável
+    assert counts(db) == before
 
 
-@pytest.mark.parametrize("method", ["delete_pending_create", "delete_pending_exit"])
-def test_delete_pending_row_that_does_not_exist_is_a_storage_error(db, method):
-    with pytest.raises(StorageError, match="no row in pending_"):
-        getattr(db, method)(999)
+def test_create_head_after_a_failure_works_and_reuses_nothing_confirmed(db):
+    event_id = new_event(db)
+    with pytest.raises(InjectedFailure):
+        db.create_head("t", triggers=[Trigger(event_id, ("x",))], hook=fail_at_commit)
 
-    assert not db.conn.in_transaction
+    memory_id = db.create_head("t", triggers=[Trigger(event_id, ("x",))])
+
+    assert db.get_head(memory_id) is not None
 
 
 # ---------------------------------------------------------------- consultas
 
 
+def test_get_head_of_an_unknown_id_is_none(db):
+    assert db.get_head(1) is None
+
+
+def test_get_head_returns_the_link_and_the_consolidated_flag(db):
+    previous = insert_memory(db)
+    head = insert_head(db, previous_id=previous, linked_by="periodic", consolidated=1)
+
+    assert db.get_head(head) == HeadRow(head, "t", previous, "periodic", True)
+
+
+def test_heads_list_returns_id_and_title_by_id(db):
+    ids = [new_head(db, title=f"título {n}") for n in range(3)]
+
+    assert db.heads_list() == [(ids[0], "título 0"), (ids[1], "título 1"), (ids[2], "título 2")]
+
+
+def test_ids_for_title_is_nfc_case_sensitive_and_empty_when_unknown(db):
+    lower = new_head(db, title="café")
+    upper = new_head(db, title="Café")
+
+    assert db.ids_for_title("café") == [lower]  # NFC
+    assert db.ids_for_title("Café") == [upper]  # a caixa conta
+    assert db.ids_for_title("outro") == []
+
+
 def test_triggers_of_is_ordered_by_event_and_empty_for_an_unknown_id(db):
     low, high = new_event(db), new_event(db)
-    memory_id = db.create_memory_record("t", [Trigger(high, ("b",)), Trigger(low, ("a",))])
+    memory_id = db.create_head("t", triggers=[Trigger(high, ("b",)), Trigger(low, ("a",))])
 
     assert [t.event_id for t in db.triggers_of(memory_id)] == [low, high]
     assert db.triggers_of(999) == []
 
 
-def test_get_memory_of_an_unknown_id_is_none(db):
+def test_get_memory_returns_the_row_and_is_none_for_an_unknown_id(db):
     assert db.get_memory(1) is None
+    root = insert_memory(db)
+    isolated = insert_memory(db, isolated=1)
+
+    assert db.get_memory(root) == MemoryRow(root, "t", None, False, None, None)
+    assert db.get_memory(isolated).isolated is True
 
 
-def test_pending_lists_are_ordered_by_memory_id(db):
-    ids = [new_head(db) for _ in range(3)]
-    for memory_id in reversed(ids):
-        db.record_exit(memory_id, kind="isolated", title="t", leaving_file="t.md")
+def test_heads_list_with_5000_heads_takes_less_than_a_second(db):
+    """RNF-05: a base do `list_heads` da E4 não depende do número de arquivos (não há)."""
+    with db.transaction():
+        for _ in range(5000):
+            db.conn.execute("INSERT INTO memory_ids DEFAULT VALUES")
+        db.conn.execute(
+            "INSERT INTO heads (id, title, previous_id, linked_by, consolidated) "
+            "SELECT id, 'título ' || id, NULL, NULL, 0 FROM memory_ids"
+        )
 
-    assert [p.memory_id for p in db.pending_creates()] == ids
-    assert [p.memory_id for p in db.pending_exits()] == ids
+    started = time.perf_counter()
+    heads = db.heads_list()
+    elapsed = time.perf_counter() - started
+
+    assert len(heads) == 5000
+    assert heads[0] == (1, "título 1")
+    assert elapsed < 1.0
 
 
 def test_a_failing_query_is_a_storage_error_with_the_path(db):
@@ -1243,6 +1037,9 @@ def test_a_failing_query_is_a_storage_error_with_the_path(db):
         db.get_event(1)
 
     assert str(db.path) in str(error.value)
+
+
+# ---------------------------------------------------------------- transações
 
 
 def test_transaction_takes_the_write_lock_at_once_with_begin_immediate(db):

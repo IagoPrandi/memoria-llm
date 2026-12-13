@@ -1,9 +1,9 @@
 # memoria-llm
 
 Memória persistente para LLMs, local e em Python, para Windows. O projeto está na etapa E1
-(armazenamento): o pacote `llm_memory` guarda `event`s, `memory`s e `trigger`s num SQLite, grava os
-`head`s como `.md`, tira uma `memory` da superfície sem que uma queda a corrompa e confere a
-integridade com `llm-memory check`. Os comandos `ingest`, `consolidate` e `serve` ainda são
+(armazenamento): o pacote `llm_memory` guarda `event`s, `memory`s, `head`s e `trigger`s num só
+SQLite, tira uma `memory` da superfície sem que uma queda a corrompa (cada operação é uma
+transação) e confere a integridade com `llm-memory check`. Os comandos `ingest`, `consolidate` e `serve` ainda são
 esqueleto (E2 a E4). O plano completo está em
 [`docs/PRDs/PRD_memoria-llm.md`](docs/PRDs/PRD_memoria-llm.md) e o da etapa em
 [`docs/PRDs/PRD-E1-armazenamento.md`](docs/PRDs/PRD-E1-armazenamento.md).
@@ -66,7 +66,7 @@ uv run llm-memory check
 ```
 
 Só lê: abre `memory.db` com `mode=ro`, não cria pasta nem arquivo, não apaga nada, não conserta
-nada e não roda o `recovery`. Pode levar um tempo com milhares de `head`s (lê cada `.md`).
+nada. Todas as verificações são consultas SQL sobre `memory.db`.
 
 | Código | Saída | Quando |
 |---|---|---|
@@ -77,11 +77,11 @@ nada e não roda o `recovery`. Pode levar um tempo com milhares de `head`s (lê 
 Exemplo de saída com problemas (código 3):
 
 ```
-leftover_temp_file: ana-lives-in-santos.md.tmp: temporary file left by an interrupted write
-pending_create: memory 12: head creation interrupted; the recovery is pending
+head_in_depths: head 12 is also in memories
+orphan_trigger: memory 31 has triggers for events [7] but is neither a head nor in memories
 ```
 
-A ordem é fixa: pelos `code`s da tabela abaixo e, dentro de cada um, por nome de arquivo ou `id`. O
+A ordem é fixa: pelos `code`s da tabela abaixo e, dentro de cada um, por `id`. O
 `detail` traz só `id`s, nomes de arquivo, nomes de tabela e contagens, nunca o `title` nem o texto
 de um `event`.
 
@@ -92,56 +92,45 @@ abre o armazenamento para gravar (nunca por `check`), e fica **fora** do reposit
 
 ```
 LLM_MEMORY_HOME/
-├── memory.db      SQLite: events, memories, triggers e os registros de intenção (a verdade)
-└── heads/         um .md por head ainda na superfície (a superfície, gerada do SQLite)
+└── memory.db      SQLite: events, memories, heads, triggers (a verdade, num só arquivo)
 ```
 
-- **`memory.db`** tem as tabelas `events`, `memory_ids`, `memories`, `triggers`, `pending_creates` e
-  `pending_exits`; `events`, `memories` e `triggers` nunca mudam (o banco recusa `UPDATE` e
-  `DELETE`). O esquema é a versão 1 (`PRAGMA user_version`); outra versão é recusada, nunca migrada
-  em silêncio. Um `memory.db-journal` ao lado dele é uma transação interrompida.
-- **Nome do arquivo de um `head`** vem do `title`: tudo em minúsculas, cada espaço vira `-` e os
-  caracteres que o Windows proíbe (`<>:"/\|?*` e controles) viram `_`, com no máximo 100
-  caracteres; por exemplo, "Ana lives in Santos." vira `ana-lives-in-santos..md`. Se o nome já
-  existe, o arquivo novo se chama `<nome> (<id>).md` (com um espaço antes do `(`, o que nunca
-  coincide com o nome de outro `title`; D-E1-13). O `title` verdadeiro, o `id` e os `event`s ficam
-  **dentro** do arquivo; o nome é só um rótulo.
-- **`.md.tmp`** é um arquivo temporário de uma escrita em andamento; só sobra depois de uma queda.
-- **Limite de 120 caracteres:** `LLM_MEMORY_HOME` tem de ter no máximo 120 caracteres depois de
-  resolvido (o Windows sem `LongPathsEnabled` aceita 259 no caminho inteiro, e a pasta ainda recebe
-  `\heads\<nome>.md.tmp`). Mais que isso é erro de configuração (código 1), não truncamento.
-- **Ninguém edita os arquivos à mão** e só um processo usa a pasta por vez (D15); não há trava
+- **`memory.db`** tem as tabelas `events`, `memory_ids`, `memories`, `triggers` e `heads`. Os `head`s
+  (as memórias na superfície) são linhas de `heads`; criar um `head` e tirá-lo da superfície são
+  uma transação cada, então uma queda deixa tudo como estava antes, nunca pela metade. `events`,
+  `memories` e `triggers` nunca mudam (o banco recusa `UPDATE` e `DELETE`); `heads` aceita os dois.
+  O esquema é a versão 1 (`PRAGMA user_version`); outra versão é recusada, nunca migrada em
+  silêncio. Um `memory.db-journal` ao lado dele é uma transação interrompida.
+- **`title` repetido** não é problema: dois `head`s podem ter o mesmo `title` (o `id` os distingue) e
+  a consulta por `title` devolve todos eles.
+- **Ninguém edita o `memory.db` à mão** e só um processo usa a pasta por vez (D15); não há trava
   contra dois processos ao mesmo tempo.
 
 ## Quando o `check` acusa um problema
 
-O `recovery` termina o que uma queda deixou registrado (`pending_creates` e `pending_exits`). Ele
-roda **quando um comando abre o armazenamento para gravar**, a partir da E2; não existe comando
-`recover` (D-E1-8), e na E1 ele é função de biblioteca, provada pelos testes. Por isso, depois de
-uma queda, um `pending_create` ou `pending_exit` não se resolve com `check`: o próximo comando que
-grava o termina sozinho, e os problemas derivados somem junto.
+Uma queda no meio de uma gravação não deixa problema a consertar: toda gravação é uma transação, e o
+SQLite a desfaz sozinho. O único rastro possível é um `memory.db-journal`, que o `check` acusa como
+`hot_journal` e o próximo comando que grava resolve ao abrir o banco.
 
 | Código | O que é | O que fazer |
 |---|---|---|
-| `pending_create`, `pending_exit` | uma criação de `head` ou uma saída da superfície foi interrompida; o `recovery` está pendente | nada à mão: o `recovery` roda quando um comando abre a pasta para gravar. Enquanto isso, é normal o `check` acusar também `orphan_trigger`, `head_in_depths`, `head_events_mismatch`, `lost_chain` e `leftover_temp_file` da mesma operação |
-| `leftover_temp_file` | `.md.tmp` em `heads/`: escrita interrompida | o `recovery` o apaga na próxima abertura para gravação |
-| `hot_journal` | existe `memory.db-journal`: uma transação foi interrompida e não foi desfeita; o `check` **não abre o banco** (abrir o desfaria) | um comando que grava abre o banco e o SQLite desfaz o diário. Não apague o arquivo: sem ele o banco fica inconsistente |
-| `head_in_depths` | um `.md` cujo `id` já está em `memories` (por exemplo, um arquivo apagado que reapareceu depois de queda de energia) | se vier com `pending_exit`, o `recovery` o apaga; sem `pending_exit`, é o caso de `recover(full_scan=True)`, que a E4 decide quando chamar |
+| `hot_journal` | existe `memory.db-journal`: uma transação foi interrompida e não foi desfeita; o `check` **não abre o banco** (abrir o desfaria), então só este problema é relatado | um comando que grava abre o banco e o SQLite desfaz o diário. Não apague o arquivo: sem ele o banco fica inconsistente |
+| `sqlite_integrity` | banco ilegível, corrompido ou com chave estrangeira quebrada (`integrity_check` e `foreign_key_check`) | sem conserto automático: restaure `memory.db` da última cópia de segurança |
 | `unknown_schema_version` | `memory.db` de outra versão do esquema | use a versão do programa que o criou; não há migração silenciosa |
-| `sqlite_integrity` | banco ilegível, corrompido ou com chave estrangeira quebrada | sem conserto automático: restaure `memory.db` e `heads/` da última cópia de segurança |
-| `head_malformed`, `head_duplicate_id` | `.md` fora do formato, com nome que não é o do `title`, arquivo que não é `.md` nem `.md.tmp`, `heads/` ilegível ou dois `.md` com o mesmo `id` | sem conserto automático: restaure da cópia de segurança. O texto do problema diz o arquivo e a regra |
-| `broken_previous`, `previous_cycle`, `lost_chain`, `broken_merge` | ligações entre `memories` quebradas (`previous`, `merge`) | sem conserto automático: restaure da cópia de segurança e guarde a saída do `check` para o relato |
-| `head_without_trigger`, `head_events_mismatch`, `orphan_trigger`, `collides_with_missing` | o `head` e o banco discordam (o banco é a verdade) | sem conserto automático: restaure da cópia de segurança e guarde a saída do `check` para o relato |
+| `head_in_depths` | um `id` que está em `heads` e em `memories` ao mesmo tempo | sem conserto automático: restaure da cópia de segurança e guarde a saída do `check` para o relato |
+| `lost_chain` | uma `memory` superada que nenhum `head` nem `memory` aponta como `previous` | idem |
+| `broken_merge` | `memory` fundida cujo destino não existe, ou cujos `trigger`s não chegaram ao destino | idem |
+| `head_without_trigger` | um `head` sem nenhum `trigger` | idem |
+| `orphan_trigger` | `trigger` de um `id` que não é `head` nem está em `memories` | idem |
 
-Não edite os `.md` nem o `memory.db` à mão para "consertar" (D15): um `.md` é regerado do SQLite, mas
-na E1 não há comando que o faça. Faça cópia de segurança de `memory.db` e de `heads/` juntos, com
+Não edite o `memory.db` à mão para "consertar" (D15). Faça cópia de segurança de `memory.db`, com
 nenhum processo usando a pasta.
 
 ## Variáveis de ambiente
 
 | Variável | Uso | Regra |
 |---|---|---|
-| `LLM_MEMORY_HOME` | Pasta de dados da memória | Obrigatória para os comandos, sem valor padrão. Caminho absoluto, **fora** do repositório (nem a raiz dele, nem uma subpasta), com no máximo 120 caracteres depois de resolvido. A pasta não é criada por `check` nem pela configuração: só por um comando que grava |
+| `LLM_MEMORY_HOME` | Pasta de dados da memória | Obrigatória para os comandos, sem valor padrão. Caminho absoluto, **fora** do repositório (nem a raiz dele, nem uma subpasta). A pasta não é criada por `check` nem pela configuração: só por um comando que grava |
 | `ANTHROPIC_API_KEY` | Chave da API da Anthropic | Reservada para a E2; a E1 não a lê |
 
 Exemplo (PowerShell), com uma pasta fora do repositório:

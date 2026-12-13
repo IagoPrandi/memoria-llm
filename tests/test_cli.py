@@ -1,8 +1,10 @@
 import os
 import runpy
+import sqlite3
 import subprocess
 import sys
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -10,7 +12,7 @@ import pytest
 import llm_memory
 from llm_memory import cli
 from llm_memory.config import ConfigError, load
-from llm_memory.storage import Layout, Store
+from llm_memory.storage import Layout, Store, Trigger
 
 HOME_VAR = "LLM_MEMORY_HOME"
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -32,9 +34,21 @@ def missing_home(monkeypatch) -> None:
 
 @pytest.fixture
 def initialized_home(valid_home) -> Path:
-    """Pasta de dados com `memory.db` e `heads/` criados (o que um comando de gravação faz)."""
+    """Pasta de dados com `memory.db` criado (o que um comando de gravação faz)."""
     Store.open(Layout(valid_home)).close()
     return valid_home
+
+
+def add_orphan_trigger(home: Path) -> None:
+    """Defeito de propósito: `trigger` de um `id` que não é `head` nem está em `memories`."""
+    with Store.open(Layout(home)) as store:
+        event_id = store.add_event("e", None, None, "2026-12-13T00:00:00Z")
+    with closing(sqlite3.connect(home / "memory.db", isolation_level=None)) as conn:
+        orphan = conn.execute("INSERT INTO memory_ids DEFAULT VALUES").lastrowid
+        conn.execute(
+            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, '[]')",
+            (event_id, orphan),
+        )
 
 
 def tree(home: Path) -> list[str]:
@@ -269,19 +283,15 @@ def test_error_message_with_non_ascii_path_is_utf8_when_redirected():
     assert "'memória'" in result.stderr.decode("utf-8")
 
 
-def test_check_problem_lines_with_a_non_ascii_file_name_are_utf8_on_stdout_when_redirected(
-    tmp_path,
-):
-    home = tmp_path / "dados"
-    Store.open(Layout(home)).close()
-    (home / "heads" / "memória.md.tmp").write_bytes(b"")
+def test_check_problem_lines_are_utf8_on_stdout_when_redirected(tmp_path):
+    home = tmp_path / "memória"
+    add_orphan_trigger(home)
 
     result = _run_redirected(["check"], str(home))
 
     assert result.returncode == 3
     lines = result.stdout.decode("utf-8").splitlines()
-    assert [line.split(":")[0] for line in lines] == ["leftover_temp_file"]
-    assert "memória.md.tmp" in lines[0]
+    assert [line.split(":")[0] for line in lines] == ["orphan_trigger"]
     assert result.stderr == b""
 
 
@@ -320,42 +330,40 @@ def test_check_with_no_problems_prints_the_message_on_stdout_and_returns_0(
 
 
 def test_check_with_one_problem_prints_one_line_on_stdout_and_returns_3(initialized_home, capsys):
-    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"")
+    add_orphan_trigger(initialized_home)
 
     code = cli.main(["check"])
 
     captured = capsys.readouterr()
     assert code == 3
-    assert captured.out == (
-        "leftover_temp_file: left.md.tmp: temporary file left by an interrupted write\n"
-    )
+    assert captured.out.splitlines() == [
+        "orphan_trigger: memory 1 has triggers for events [1] but is neither a head nor in memories"
+    ]
     assert captured.err == ""
 
 
 def test_check_with_several_problems_prints_one_per_line_in_order_and_returns_3(
     initialized_home, capsys
 ):
-    (initialized_home / "heads" / "z.md.tmp").write_bytes(b"")
-    (initialized_home / "heads" / "a.md.tmp").write_bytes(b"")
-    (initialized_home / "heads" / "notes.txt").write_bytes(b"x")
+    with Store.open(Layout(initialized_home)) as store:
+        event_id = store.add_event("e", None, None, "2026-12-13T00:00:00Z")
+        head = store.create_head("t", triggers=[Trigger(event_id, ("x",))])
+    with closing(sqlite3.connect(initialized_home / "memory.db")) as conn:
+        conn.execute("INSERT INTO memories (id, title, isolated) VALUES (?, 't', 1)", (head,))
+        conn.commit()
+    add_orphan_trigger(initialized_home)
 
     code = cli.main(["check"])
 
     captured = capsys.readouterr()
     lines = captured.out.splitlines()
     assert code == 3
-    assert [line.split(":")[0] for line in lines] == [
-        "head_malformed",
-        "leftover_temp_file",
-        "leftover_temp_file",
-    ]
-    assert lines[0].startswith("head_malformed: notes.txt: ")
-    assert lines[1].startswith("leftover_temp_file: a.md.tmp: ")
-    assert lines[2].startswith("leftover_temp_file: z.md.tmp: ")
+    assert [line.split(":")[0] for line in lines] == ["head_in_depths", "orphan_trigger"]
+    assert lines[0] == f"head_in_depths: head {head} is also in memories"
     assert captured.err == ""
 
 
-def test_check_reports_a_pending_recovery_with_the_hot_journal_code(initialized_home, capsys):
+def test_check_reports_a_hot_journal_with_its_code(initialized_home, capsys):
     (initialized_home / "memory.db-journal").write_bytes(b"journal bytes")
 
     code = cli.main(["check"])
@@ -401,19 +409,8 @@ def test_check_with_an_invalid_configuration_returns_1_on_stderr(monkeypatch, ca
     assert captured.out == ""
 
 
-def test_check_with_a_home_of_more_than_120_characters_returns_1(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv(HOME_VAR, str(tmp_path / ("x" * 120)))
-
-    code = cli.main(["check"])
-
-    captured = capsys.readouterr()
-    assert code == 1
-    assert "at most 120 characters" in captured.err
-    assert captured.out == ""
-
-
 def test_check_does_not_alter_the_data_folder(initialized_home, capsys):
-    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"x")
+    add_orphan_trigger(initialized_home)
     before = {
         path.relative_to(initialized_home).as_posix(): path.read_bytes()
         for path in initialized_home.rglob("*")
@@ -433,7 +430,7 @@ def test_check_does_not_alter_the_data_folder(initialized_home, capsys):
 
 @pytest.mark.parametrize("command", SKELETONS)
 def test_skeleton_commands_do_not_run_check(command, initialized_home, capsys):
-    (initialized_home / "heads" / "left.md.tmp").write_bytes(b"")
+    add_orphan_trigger(initialized_home)
 
     code = cli.main([command])
 
