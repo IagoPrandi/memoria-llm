@@ -4,6 +4,60 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E2: M2.4 (`ingest` na CLI e documentação) — aprovada por critérios
+
+**Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** relatórios do subagente (entrega e correção); `git status`, `git diff --stat`; `cli.py` (`run_ingest`).
+
+**Implementação:** subagente Sonnet (esforço medium), 1 rodada de correção (entrada inválida criava a pasta de dados e o `memory.db` antes de recusar; agora `prepare_event` valida tudo antes do cliente e do `Store`); conferência dos critérios, leitura dos pontos de integração e commits pelo orquestrador. Submilestones e evidências: entrada "M2.4 … — entregue" abaixo.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M2.4 é intermediário |
+| Subagente | `effort` medium: integração ao fluxo e documentação, especificação fechada |
+| Tudo atendido | M2.4.1 a M2.4.3 e os 3 critérios com teste nomeado, inclusive o critério de saída da E2 (`test_the_twenty_m21_events_become_pending_heads_and_check_is_clean`) |
+| Suíte limpa | Lint e formatação limpos; 514 passaram, 9 lentos à parte, 32,1 s; cobertura 100%; mutações 7/7 mortas (relatado pelo subagente, `<rascunho>/e2/mutar_m2_4.py`) |
+| Nada a decidir | Nenhuma D-E2 aberta. Refinos `*M2.4:*`: credencial ausente (o SDK levanta `TypeError` “Could not resolve authentication method” no envio) vira a `LLMError` da §5.4, só esse caso; preparo da entrada antes do `Store` (§5.3) |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M2.4`: sem `FALHA` |
+
+Próximo: M2.5 (ensaio real e encerramento), com custo real dentro de D-E2-4.
+
+---
+
+## 13/12/2026 — E2: M2.4 (`ingest` na CLI e documentação) — entregue
+
+**Branch:** `e2/ingestion`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; PRD da E2 (linhas 108–122, 144–153, 240–266, 363–380, D-E2-7); `cli.py`, `tests/test_cli.py`, `ingestion/ingest.py`, `errors.py`, `llm.py`, `config.py`, `tests/conftest.py`; `README.md` (seções de comandos, `check` e variáveis); SDK `anthropic` instalado (`_client.py`, onde nasce o `TypeError` sem credencial).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M2.4.1 | `cli.py`: `ingest FILE [--source] [--occurred-at]`; `main(argv, *, client_factory=AnthropicClient, repo_root=None)` (injeção só para teste); `FILE` ou `-` (bytes de `sys.stdin.buffer`); `NoValidMemoryError` → 4; `IngestionError`, `LLMError`, `ConfigError`, `StorageError` → 1; `load_api_key_from_dotenv` só no `ingest`, antes de criar o cliente; avisos em `stderr` |
+| M2.4.2 | Esqueletos `consolidate` e `serve` com “not implemented (E3–E4)”; ajuda do `ingest` sem “(not implemented)” |
+| M2.4.3 | `README.md`: seção `ingest` (exemplos com arquivo e `-`, códigos 0/1/4, avisos), credencial (`.env`, variável, `ant auth login`), `LLM_MEMORY_EXTRACTION_MODEL`, custo ≈ US$ 0,00015 por `event`; `event_without_trigger` já estava na tabela do `check` |
+| `llm.py` | `TypeError` “Could not resolve authentication method” (levantado ao enviar o pedido) vira `LLMError` com a mensagem da §5.4; outro `TypeError` sobe; anotado `*M2.4:*` na §5.4 |
+| Testes | `tests/test_cli_ingest.py` (27, 1 `slow`), `tests/ingestion/data/events_m21.json` (19 KB, 20 textos sintéticos com `title`s reais do Haiku e `excerpts` literais), `tests/test_llm.py` (+2), `tests/test_cli.py` adaptado (`ingest` deixa de ser esqueleto; “E3–E4”) |
+
+### Evidências (critérios da M2.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| CLI com `FakeClient` e rede bloqueada | `test_cli_ingest.py`: código 0 com a linha de saída; 4 sem nada gravado; 1 para arquivo ausente, UTF-8 inválido (arquivo e entrada padrão), `--occurred-at` inválido, configuração inválida, `LLMError` e pasta de dados que é arquivo; entrada padrão; avisos em `stderr`; saída UTF-8 redirecionada (`slow`, subprocesso); o cliente real não é construído quando há injeção; `.env` lido só pelo `ingest` |
+| 20 `event`s da M2.1 | `test_the_twenty_m21_events_become_pending_heads_and_check_is_clean` |
+| Lint, formatação, suíte, cobertura | limpos; 514 passaram; cobertura 100% |
+
+- **Mutações:** ver relatório; script em `C:/Users/iagoo/AppData/Local/Temp/claude/s/491103535331/scratchpad/e2/mutar_m2_4.py`. Exigida: sem a conversão do `TypeError` → `test_no_credentials_at_all_becomes_the_credentials_llm_error`.
+- **Correção da revisão:** `ingestion/ingest.py` ganhou `prepare_event` (`PreparedEvent`: texto normalizado, `source` e `occurred_at` validados); a CLI o chama antes do cliente e do `Store`. Entrada inválida (texto vazio ou acima do limite, `--occurred-at` ruim, `--source` com quebra de linha) é código 1 sem criar pasta nem `memory.db` (`test_invalid_input_returns_1_and_creates_neither_folder_nor_database`, 4 casos). Anotado `*M2.4:*` na §5.3. `ingest()` mantém a assinatura (testes da M2.3 intactos).
+
+### Pendente
+
+- Aprovação da M2.4. Próximo: M2.5 (ensaio real, do orquestrador).
+
+---
+
 ## 13/12/2026 — E2: M2.3 (Cliente LLM e extração) — aprovada por critérios
 
 **Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).

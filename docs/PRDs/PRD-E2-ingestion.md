@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E2** (§13.1), requisitos RF-01 a RF-06 (§7.1) e RF-27 (só `ingest`, §7.5), RNF-02, RNF-03, RNF-07, risco R6, decisões D1 a D3, D14, D18, D19, D20 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) e E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) concluídas (tags `e0-fundacao` e `e1-armazenamento`) |
 | Branch | `e2/ingestion`, criada a partir de `feat/memoria-llm` (tag `e2-ingestion` no commit de merge) |
-| Status | **M2.3 concluída e aprovada por critérios** (13/12/2026): cliente LLM real e falso, extração com até 2 novas tentativas, modelo configurável e chave lida do `.env`. Próximo: M2.4. Antes: **M2.2 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M2.4 concluída e aprovada por critérios** (13/12/2026): `llm-memory ingest` real, README e critério de saída da E2 com respostas roteirizadas. Próximo: M2.5. Antes: **M2.3 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -159,7 +159,7 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
 - Recusas antes de qualquer chamada: texto vazio ou só espaços; mais de 200.000 caracteres
   (D-E2-9); substituto isolado.
 - `occurred_at` (opcional): ISO 8601 aceito por `datetime.fromisoformat`, gravado como veio
-  (metadado, D10). `source` (opcional): texto de uma linha, até 200 caracteres.
+  (metadado, D10). `source` (opcional): texto de uma linha, até 200 caracteres. *M2.4:* a CLI valida tudo isso antes de criar o cliente e de abrir o `Store`, com `prepare_event` (`ingestion/ingest.py`, devolve `PreparedEvent`): entrada inválida é código 1 sem criar pasta de dados nem `memory.db`.
 - `received_at`: hora UTC da gravação, `YYYY-MM-DDTHH:MM:SSZ`. *M2.2:* `normalize_event_text` aceita `bytes` ou `str` (BOM inicial removido nos dois); `source` também recusa substituto isolado; `validate_received_at` exige o formato exato e `received_at_now` o produz; erros são `IngestionError(ValueError)`, sem o texto.
 
 ### 5.4 Cliente LLM (`llm.py`)
@@ -185,6 +185,7 @@ class LLMReply:
 - Erros do SDK viram `LLMError` com mensagem curta por classe (`AuthenticationError` → “no valid
   Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login”, `RateLimitError`,
   `APIStatusError`, `APIConnectionError`), sem cabeçalhos nem corpo da requisição.
+  *M2.4:* sem credencial nenhuma o SDK levanta `TypeError` (“Could not resolve authentication method…”) ao **enviar** o pedido, não ao criar o cliente; `AnthropicClient` converte só esse caso em `LLMError` com a mesma mensagem de credencial (qualquer outro `TypeError` sobe).
 - `FakeClient(replies)`: devolve respostas roteirizadas em ordem, registra as chamadas recebidas e
   falha se chamado além do roteiro.
 
@@ -364,19 +365,19 @@ Objetivo: o caminho do texto às `memory` conferidas, com o cliente falso nos te
 
 Objetivo: integrar ao fluxo principal.
 
-- [ ] **M2.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M2.4 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M2.4.1** — `llm-memory ingest` real (§5.8): arquivo ou `-`, `--source`, `--occurred-at`, saída e códigos 0, 1 e 4
-- [ ] **M2.4.2** — Esqueletos com “not implemented (E3–E4)”; ajuda do `ingest` atualizada
-- [ ] **M2.4.3** — `README.md`: credencial (`ANTHROPIC_API_KEY` ou `ant auth login`), `LLM_MEMORY_EXTRACTION_MODEL`, comando `ingest` com exemplos, códigos de saída, `event_without_trigger` no que fazer com cada `code`, custo estimado por `event`
+- [x] **M2.4.1** — `llm-memory ingest` real (§5.8): arquivo ou `-`, `--source`, `--occurred-at`, saída e códigos 0, 1 e 4 *`cli.py`: `run_ingest` e `main(argv, *, client_factory, repo_root)`; `prepare_event` antes do `Store`; `tests/test_cli_ingest.py`, 27 testes (1 `slow`)*
+- [x] **M2.4.2** — Esqueletos com “not implemented (E3–E4)”; ajuda do `ingest` atualizada *`consolidate` e `serve` dizem “(E3–E4)”; `test_ingest_help_no_longer_says_not_implemented`, `test_skeleton_*` em `test_cli.py`*
+- [x] **M2.4.3** — `README.md`: credencial (`ANTHROPIC_API_KEY` ou `ant auth login`), `LLM_MEMORY_EXTRACTION_MODEL`, comando `ingest` com exemplos, códigos de saída, `event_without_trigger` no que fazer com cada `code`, custo estimado por `event` *`README.md`: seção `ingest` (credencial, modelo, exemplos, códigos, custo ≈ US$ 0,00015), variáveis de ambiente; `event_without_trigger` já estava na tabela do `check`*
 
 **Critérios de aprovação**
 
-- [ ] Testes nomeados da CLI com o `FakeClient` injetado e a rede bloqueada: código 0 com a linha de saída; 4 sem nada gravado; 1 para arquivo ausente, UTF-8 inválido, `--occurred-at` inválido, configuração inválida e `LLMError`; entrada pela entrada padrão; saída em UTF-8 com redirecionamento.
-- [ ] `event`s de teste (os 20 da M2.1, com respostas roteirizadas) viram `head`s `pending` com `excerpts` conferidos, e `check` sem problemas depois (critério de saída da E2).
-- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes nomeados da CLI com o `FakeClient` injetado e a rede bloqueada: código 0 com a linha de saída; 4 sem nada gravado; 1 para arquivo ausente, UTF-8 inválido, `--occurred-at` inválido, configuração inválida e `LLMError`; entrada pela entrada padrão; saída em UTF-8 com redirecionamento. *`test_cli_ingest.py`: `test_ingest_saves_and_prints_the_event_and_memory_ids`, `…without_a_valid_memory_returns_4_and_saves_nothing`, `…missing_file…`, `…invalid_utf8_in_the_file…`, `…invalid_occurred_at…`, `…invalid_configuration…`, `…llm_error…`, `test_invalid_input_returns_1_and_creates_neither_folder_nor_database` (4 casos), `…reads_standard_input_as_bytes`, `…output_is_utf8_when_redirected` (`slow`); passam*
+- [x] `event`s de teste (os 20 da M2.1, com respostas roteirizadas) viram `head`s `pending` com `excerpts` conferidos, e `check` sem problemas depois (critério de saída da E2). *`test_the_twenty_m21_events_become_pending_heads_and_check_is_clean` com `tests/ingestion/data/events_m21.json` (19 KB); passa*
+- [x] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%. *limpos; 514 passaram, 9 `slow` não selecionados; cobertura 100%*
 
 ### M2.5 — Ensaio real e encerramento
 
