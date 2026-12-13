@@ -1,6 +1,8 @@
 """Configuração por variável de ambiente (PRD E0, §5.3; PRD E2, §5.2).
 
-`load` lê `LLM_MEMORY_HOME` e `LLM_MEMORY_EXTRACTION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`.
+`load` lê `LLM_MEMORY_HOME`, `LLM_MEMORY_EXTRACTION_MODEL` e (PRD E5a, §5.2)
+`LLM_MEMORY_CONSOLIDATION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`. `load_models` lê só os dois
+modelos, para o `eval` (que não usa `LLM_MEMORY_HOME`).
 `load_api_key_from_dotenv` é chamada só pelo `ingest` (D-E2-3, variante) e nunca expõe o valor.
 """
 
@@ -12,6 +14,8 @@ from pathlib import Path
 HOME_VAR = "LLM_MEMORY_HOME"
 MODEL_VAR = "LLM_MEMORY_EXTRACTION_MODEL"
 DEFAULT_EXTRACTION_MODEL = "claude-haiku-5-5"
+CONSOLIDATION_MODEL_VAR = "LLM_MEMORY_CONSOLIDATION_MODEL"
+DEFAULT_CONSOLIDATION_MODEL = "claude-sonnet-5-5"
 API_KEY_VAR = "ANTHROPIC_API_KEY"
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
@@ -26,6 +30,7 @@ class ConfigError(Exception):
 class Config:
     home: Path
     extraction_model: str = DEFAULT_EXTRACTION_MODEL
+    consolidation_model: str = DEFAULT_CONSOLIDATION_MODEL
 
 
 def find_repo_root(start: Path) -> Path:
@@ -84,17 +89,41 @@ def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None
     root_key = _comparable(root)
     if home_key == root_key:
         raise ConfigError(f"{HOME_VAR} must not be the repository root ({root}): {home}")
-    if home_key.startswith(root_key.rstrip(os.sep) + os.sep):
+    if _is_below(home_key, root_key):
         raise ConfigError(f"{HOME_VAR} must not be inside the repository ({root}): {home}")
-    return Config(home=home, extraction_model=_extraction_model(environ))
+    extraction_model, consolidation_model = load_models(environ)
+    return Config(
+        home=home, extraction_model=extraction_model, consolidation_model=consolidation_model
+    )
 
 
-def _extraction_model(environ: Mapping[str, str]) -> str:
-    if MODEL_VAR not in environ:
-        return DEFAULT_EXTRACTION_MODEL
-    value = environ[MODEL_VAR]
+def _is_below(path_key: str, root_key: str) -> bool:
+    return path_key.startswith(root_key.rstrip(os.sep) + os.sep)
+
+
+def within_repository(path: Path, repo_root: Path) -> bool:
+    """`True` se `path` é a raiz do repositório ou está dentro dela (mesma regra do `load`)."""
+    path_key = _comparable(path.resolve())
+    root_key = _comparable(repo_root.resolve())
+    return path_key == root_key or _is_below(path_key, root_key)
+
+
+def load_models(environ: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """`(modelo de extração, modelo de consolidação)`; sem `LLM_MEMORY_HOME` (PRD E5a, §5.2)."""
+    if environ is None:
+        environ = os.environ
+    return (
+        _model(environ, MODEL_VAR, DEFAULT_EXTRACTION_MODEL),
+        _model(environ, CONSOLIDATION_MODEL_VAR, DEFAULT_CONSOLIDATION_MODEL),
+    )
+
+
+def _model(environ: Mapping[str, str], variable: str, default: str) -> str:
+    if variable not in environ:
+        return default
+    value = environ[variable]
     if not value or any(character.isspace() for character in value):
-        raise ConfigError(f"{MODEL_VAR} must be a non-empty model name without whitespace")
+        raise ConfigError(f"{variable} must be a non-empty model name without whitespace")
     return value
 
 

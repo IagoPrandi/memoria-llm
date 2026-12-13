@@ -15,7 +15,7 @@ NO_CREDENTIALS = "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run a
 # Texto do `TypeError` que o SDK levanta ao enviar o pedido sem nenhuma credencial.
 _SDK_NO_AUTH_MARKER = "Could not resolve authentication method"
 MAX_TOKENS = 16_000
-EFFORT = "low"  # medido na M2.1 (achado 10)
+DEFAULT_EFFORT = "low"  # medido na M2.1 (achado 10); a E2 usa sempre este
 SDK_MAX_RETRIES = 2
 
 
@@ -35,7 +35,7 @@ class LLMClient(Protocol):
 
 
 def _matches(value: Any, schema: dict) -> bool:
-    """Valida o subconjunto de JSON Schema que o projeto usa (object, array, string)."""
+    """Valida o subconjunto de JSON Schema que o projeto usa (object, array, string, `enum`)."""
     kind = schema.get("type")
     if kind == "object":
         if not isinstance(value, dict):
@@ -49,15 +49,22 @@ def _matches(value: Any, schema: dict) -> bool:
     if kind == "array":
         return isinstance(value, list) and all(_matches(item, schema["items"]) for item in value)
     if kind == "string":
-        return isinstance(value, str)
+        # *M5a.2 (achado 14):* o `enum` de cada chamada fixa os `id`s que o modelo pode devolver.
+        return isinstance(value, str) and ("enum" not in schema or value in schema["enum"])
     raise ValueError(f"unsupported schema type: {kind!r}")
 
 
 class AnthropicClient:
-    """`anthropic.Anthropic` sem chave explícita; `client` só existe para os testes."""
+    """`anthropic.Anthropic` sem chave explícita; `client` só existe para os testes.
 
-    def __init__(self, model: str, *, client: anthropic.Anthropic | None = None):
+    `effort` vai em `output_config`; o padrão `low` mantém a E2 como estava (PRD E5a, §2.1).
+    """
+
+    def __init__(
+        self, model: str, *, effort: str = DEFAULT_EFFORT, client: anthropic.Anthropic | None = None
+    ):
         self.model = model
+        self.effort = effort
         self._client = client or anthropic.Anthropic(max_retries=SDK_MAX_RETRIES)
 
     def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
@@ -68,7 +75,7 @@ class AnthropicClient:
                 system=system,
                 messages=messages,
                 output_config={
-                    "effort": EFFORT,
+                    "effort": self.effort,
                     "format": {"type": "json_schema", "schema": schema},
                 },
             )

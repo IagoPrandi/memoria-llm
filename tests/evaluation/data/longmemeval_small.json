@@ -1,0 +1,88 @@
+[
+  {
+    "question_id": "ku-0001",
+    "question_type": "knowledge-update",
+    "question": "How many laps do I swim now?",
+    "answer": 40,
+    "question_date": "2023/07/01 (Sat) 09:00",
+    "haystack_dates": ["2023/06/20 (Tue) 18:30", "2023/05/02 (Tue) 07:15"],
+    "haystack_session_ids": ["answer_ku1_new", "answer_ku1_old"],
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I swim 40 laps at the pool now.", "has_answer": true},
+        {"role": "assistant", "content": "That is a lot of laps, nice work."},
+        {"role": "user", "content": "I also bought new goggles.", "has_answer": false}
+      ],
+      [
+        {"role": "user", "content": "I swim 20 laps at the pool.", "has_answer": true},
+        {"role": "assistant", "content": "Twenty laps is a good start."}
+      ]
+    ],
+    "answer_session_ids": ["answer_ku1_old", "answer_ku1_new"]
+  },
+  {
+    "question_id": "ms-0001",
+    "question_type": "multi-session",
+    "question": "Which type is this?",
+    "answer": "another type",
+    "question_date": "2023/07/01 (Sat) 09:00",
+    "haystack_dates": ["2023/05/02 (Tue) 07:15"],
+    "haystack_session_ids": ["ms1_a"],
+    "haystack_sessions": [[{"role": "user", "content": "Not a knowledge update."}]],
+    "answer_session_ids": ["ms1_a"]
+  },
+  {
+    "question_id": "ku-0002_abs",
+    "question_type": "knowledge-update",
+    "question": "What is the name of my cat?",
+    "answer": "The information is not available.",
+    "question_date": "2023/08/01 (Tue) 10:00",
+    "haystack_dates": ["2023/07/10 (Mon) 12:00", "2023/07/12 (Wed) 12:00"],
+    "haystack_session_ids": ["answer_ku2_old", "answer_ku2_new"],
+    "haystack_sessions": [
+      [{"role": "user", "content": "I adopted a dog named Rex.", "has_answer": true}],
+      [{"role": "user", "content": "Rex loves the café near my home.", "has_answer": true}]
+    ],
+    "answer_session_ids": ["answer_ku2_old", "answer_ku2_new"]
+  },
+  {
+    "question_id": "ku-0003",
+    "question_type": "knowledge-update",
+    "question": "Where do I work?",
+    "answer": "At the library",
+    "question_date": "2023/09/01 (Fri) 08:00",
+    "haystack_dates": ["2023/08/01 (Tue) 08:00", "2023/08/20 (Sun) 20:05"],
+    "haystack_session_ids": ["answer_ku3_old", "answer_ku3_new"],
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I work at the bank."},
+        {"role": "assistant", "content": "Banks keep busy hours."},
+        {"role": "user", "content": "My desk is near the window.", "has_answer": true}
+      ],
+      [{"role": "user", "content": "I started working at the library.", "has_answer": true}]
+    ],
+    "answer_session_ids": ["answer_ku3_old", "answer_ku3_new"]
+  },
+  {
+    "question_id": "ku-0004",
+    "question_type": "knowledge-update",
+    "question": "Not selected: the third answerable question.",
+    "answer": "none",
+    "question_date": "2023/10/01 (Sun) 08:00",
+    "haystack_dates": ["2023/09/01 (Fri) 08:00"],
+    "haystack_session_ids": ["answer_ku4_old"],
+    "haystack_sessions": [[{"role": "user", "content": "A third answerable fact."}]],
+    "answer_session_ids": ["answer_ku4_old"]
+  },
+  {
+    "question_id": "ku-0005_abs",
+    "question_type": "knowledge-update",
+    "question": "Not selected: the second abstention question.",
+    "answer": "The information is not available.",
+    "question_date": "2023/10/01 (Sun) 08:00",
+    "haystack_dates": ["2023/09/01 (Fri) 08:00"],
+    "haystack_session_ids": ["answer_ku5_old"],
+    "haystack_sessions": [[{"role": "user", "content": "A second abstention fact."}]],
+    "answer_session_ids": ["answer_ku5_old"]
+  }
+]
