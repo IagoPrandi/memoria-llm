@@ -4,6 +4,203 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: revisão da M1.7 pelo orquestrador; D-E1-14 e D-E1-15 decididas
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação da M1.7 e assinatura da Definition of Done.
+
+**Documentos abertos antes da tarefa:** relatórios do subagente da M1.7 e da correção do achado 23, `git diff src/` (`db.py`), `docs/PRDs/PRD-E1-armazenamento.md` (M1.7, §8, §9), `WORKLOG.md` (entrada da M1.7).
+
+O responsável, sobre as duas questões da entrega: achado 23 — “Escrita mínima ao abrir (Recomendado)” (D-E1-14); sentinelas `sk-ant-` da E0 no histórico — “Aceitar como estão (Recomendado)” (D-E1-15).
+
+| Item | Conferência do orquestrador |
+|---|---|
+| Incidente da reexecução de mutações | `git diff HEAD -- src pyproject.toml uv.lock .gitignore` vazio antes da correção: `src/` idêntico ao commit `108f112` |
+| Correção D-E1-14 | `db.py`: `Database.open(write=True)` termina com `_discard_stale_journal()` (transação com `PRAGMA user_version = 1`); diff de 13 linhas, leitura inalterada; os 4 testes do ensaio real em `before_commit` sem `xfail`, passando |
+| Lint e formatação | `ruff check` e `ruff format --check` limpos (38 arquivos) |
+| Suíte inteira (com os lentos) | 3.13.18: 1.067 passaram, 0 `xfail`, 0 pulados, 307,7 s; 3.12.16: 1.067 passaram, 209,2 s; cobertura 100% (1.091 instruções) nas duas; o `uv run` seguinte voltou sozinho ao 3.13 |
+| Mutações reexecutadas pelo orquestrador, em sequência | 761/761 mortas: M1.2 116/116, M1.3 168/168, M1.4 101/101, M1.5 129/129, M1.6 150/150, M1.7 12/12, D-E1-14 4/4, M0.3 adaptada 62/62, M0.2 (E0) 19/19; saídas em `<rascunho>/e1/orq_m1_7/`; hash do `git diff` de `src/` e `tests/` igual antes e depois |
+| Documentos | `verificar_prd.py` OK nos três PRDs; números da revisão acrescentados à M1.7.4, ao critério da suíte e à §8 |
+
+Pendente: aprovação da M1.7 e assinatura da Definition of Done pelo responsável; depois, encerramento (commits, merge `--no-ff` em `feat/memoria-llm`, tag `e1-armazenamento`, PRD mãe).
+
+---
+
+## 13/12/2026 — E1: M1.7 (ensaio de falha e encerramento) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação e assinatura da Definition of Done.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md` do repositório (sem arquivo inútil, sem *fallback* que esconda erro, grafia, UTF-8 na interface), skill `prd-etapas` (`SKILL.md` §3, §5, §7 e §8; `references/modelo-worklog.md` §2 e §5), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §1, §4, §5.8, §5.9, M1.7, §8, decisões, §10, anotações `*M1.2:*` a `*M1.6:*`), `docs/PRDs/PRD_memoria-llm.md` (cabeçalho, §12, §13.4; só leitura), `WORKLOG.md` (entradas de 13/12/2026 da M1.2 à M1.6 e "E0: M0.4 — entregue", "E0 concluída"), `src/llm_memory/storage/{store,surface,recovery,heads,check}.py` e `cli.py`, `tests/storage/test_check.py` (estado rico, `Crash`, `crash_at`, queda seguida de `recover`), `README.md` (linha de `hot_journal`), `<rascunho>/e1/mutar_m1_2.py` a `mutar_m1_6.py` e `mutar_m0_3_e1.py`, `mutar_m0_2.py` e `busca_m0_4.py` da E0.
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos em `tmp_path`; o nome de usuário do Windows e o e-mail do git só foram lidos dentro do script de busca, que imprime contagens e nomes de arquivo. Nenhum arquivo de `src/`, `pyproject.toml`, `uv.lock`, `.gitignore`, `CLAUDE.md` ou do PRD mãe foi alterado (SHA-256 conferido depois de todas as mutações).
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele. M1.7.5 (PRD mãe, assinatura da DoD, merge e tag) **não é desta entrega**: ***Pendente de autorização do responsável***.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.7.1 | `tests/storage/test_ensaio_falha.py`: 23 casos por exceção no `hook` (`test_a_crash_by_exception_then_check_recover_check_ends_without_problems`) e 23 com `Store.recover()` explícito, mais a conferência da cobertura da matriz |
+| M1.7.2 | o mesmo arquivo: 19 casos com queda real (`os._exit(1)` num subprocesso; `python -m llm_memory check`, reabertura da `Store` em outro processo, `check` de novo) e 20 testes do diário do SQLite (4 operações × 5 testes, 4 deles `xfail` estritos: achado 23) |
+| M1.7.3 | `tests/storage/test_ensaio_5000_heads.py`: 2 execuções `slow` (5.000 `head`s, `check`, `recover()`, `recover(full_scan=True)`, queda e `.md` velho) e 1 teste rápido do construtor |
+| M1.7.4 | suíte inteira em 3.13 e 3.12; busca no histórico (`<rascunho>/e1/busca_m1_7.py`); 8 scripts de mutação reexecutados |
+| M1.7.5 | não feito: ***Pendente de autorização do responsável*** |
+| Documentos | PRD da E1: Status, §2.5 (achados 23 a 25), refino `*M1.7:*` na §5.9, evidências ao lado de cada submilestone, critério e item da §8 (caixas **desmarcadas**), linha nova na §10; este WORKLOG |
+
+### Evidências (critérios da M1.7)
+
+**Matriz operação × ponto de queda.** Estado de partida: 10 `head`s e `memories` (dois `title`s iguais com `collides_with`, cadeia `c1 → c2 → c3` com `previous`, `isolated`, `merged`, mais `Op Old` e `Op New`); `check` = `[]` antes de cada caso. A coluna “check antes” é a lista **assertada** (ordem da §5.9), igual na exceção (M1.7.1) e na queda real (M1.7.2). “Depois” é `check` = `[]` e o estado igual ao da execução sem queda.
+
+| Operação | Ponto | `check` antes do `recover` | Depois | M1.7.1 (exceção) | M1.7.2 (queda real) |
+|---|---|---|---|---|---|
+| `create_head` | `before_commit` | nada (exceção desfaz); **queda real: `hot_journal`** | nada; estado de antes | passa | **não passa** (ver abaixo) |
+| `create_head` | `after_step_1` | `orphan_trigger`, `pending_create` | nada | passa | passa |
+| `create_head` | `after_tmp` | `leftover_temp_file`, `orphan_trigger`, `pending_create` | nada | passa | passa |
+| `create_head` | `after_link` | `leftover_temp_file`, `pending_create` | nada | passa | passa |
+| `create_head` | `after_step_2` | `pending_create` | nada | passa | passa |
+| `create_head` | `after_step_3` | nada (estado final) | nada | passa | passa |
+| `superseded` | `before_commit` | nada; **queda real: `hot_journal`** | nada; estado de antes | passa | **não passa** |
+| `superseded` | `after_step_1` | `head_in_depths`, `lost_chain`, `pending_exit` | nada | passa | passa |
+| `superseded` | `after_tmp` | `leftover_temp_file`, `head_in_depths`, `lost_chain`, `pending_exit` | nada | passa | passa |
+| `superseded` | `after_step_2` | `head_in_depths`, `pending_exit` | nada | passa | passa |
+| `superseded` | `after_step_3` | `pending_exit` | nada | passa | passa |
+| `superseded` | `after_step_4` | nada (estado final) | nada | passa | passa |
+| `isolated` | `before_commit` | nada; **queda real: `hot_journal`** | nada; estado de antes | passa | **não passa** |
+| `isolated` | `after_step_1` | `head_in_depths`, `pending_exit` | nada | passa | passa |
+| `isolated` | `after_step_2` | `head_in_depths`, `pending_exit` | nada | passa | passa |
+| `isolated` | `after_step_3` | `pending_exit` | nada | passa | passa |
+| `isolated` | `after_step_4` | nada (estado final) | nada | passa | passa |
+| `merged` | `before_commit` | nada; **queda real: `hot_journal`** | nada; estado de antes | passa | **não passa** |
+| `merged` | `after_step_1` | `head_in_depths`, `head_events_mismatch`, `pending_exit` | nada | passa | passa |
+| `merged` | `after_tmp` | `leftover_temp_file`, `head_in_depths`, `head_events_mismatch`, `pending_exit` | nada | passa | passa |
+| `merged` | `after_step_2` | `head_in_depths`, `pending_exit` | nada | passa | passa |
+| `merged` | `after_step_3` | `pending_exit` | nada | passa | passa |
+| `merged` | `after_step_4` | nada (estado final) | nada | passa | passa |
+
+`isolated` não tem passo 2 e, por isso, nem `after_tmp`. Os `code`s derivados somem com o `recover()` (§5.9, `*M1.6:*`). O estado final foi comparado linha a linha (7 tabelas) e byte a byte (cada `.md`) com o de uma execução idêntica sem queda.
+
+**Diário do SQLite (queda real em `before_commit`).** Saída exata, observada nas quatro operações (script `probe_real3.py`, `superseded`):
+
+```text
+subprocesso: código 1, stdout "crash:before_commit", stderr vazio
+memory.db-journal: 12824 bytes; primeiros 32 bytes: 000000000000000000000000155ab91a0000000a000002000000100000000000
+memory.db: 40960 bytes; select count(*) from memories -> (0,); user_version -> (1,)
+check: [Problem(code='hot_journal', detail='memory.db-journal exists: a transaction was interrupted and is not rolled back; the database was not opened')]
+depois de Store.open (recover): memory.db-journal existe? True
+depois da primeira transação de escrita (add_event): memory.db-journal existe? False; check -> []
+```
+
+| Caso | `check` antes | Reabertura da `Store` | `check` depois |
+|---|---|---|---|
+| Queda natural em `before_commit` (4 operações) | só `hot_journal`; hash, `mtime` e lista de arquivos de `memory.db` e do diário iguais antes e depois; banco não aberto | banco igual ao de antes (sem `memories`, sem intenção, sem `.md`); **diário continua** | **`hot_journal` (não passa)**; 4 `xfail` estritos |
+| Idem, e depois a primeira gravação | — | — | diário apagado; `check` = `[]` |
+| Diário quente de verdade (cabeçalho gravado; transação grande com cache de 5 páginas dentro do `hook`; 4 operações) | só `hot_journal`, banco intacto | o SQLite desfaz a transação e apaga o diário; banco igual ao de antes | `[]` |
+
+**Achado 23 (PRD §2.5):** o SQLite só grava o cabeçalho do diário ao sincronizá-lo, antes do `COMMIT`; uma queda dentro da transação do passo 1 (`before_commit`) deixa um arquivo com cabeçalho zerado, que o SQLite não trata como quente e que **só some na próxima transação de escrita** (não na abertura, nem no `recover()`). O banco está íntegro e a operação não aconteceu; nada se perde, mas o `check` acusa `hot_journal` até a próxima gravação, o que contradiz o critério da M1.7 e a frase da §5.9. **Não corrigi o código.** Propostas (decisão do responsável; escolha que muda a especificação): **A (recomendada)** `Database.open(write=True)` termina com uma escrita mínima (`PRAGMA user_version = 1` dentro de `BEGIN IMMEDIATE … COMMIT`; medido em `<rascunho>/e1/exp_fix.py`: o diário some e o `check` fica limpo; custo de uma transação, ≈ 7 ms, achado 14), com teste e mutação em `db.py`; os 4 `xfail` passam a passar e o marcador sai. **B** manter, ajustar a linha de `hot_journal` do `README.md` (“a primeira gravação desfaz o diário”) e reduzir o critério neste ponto a “`check` acusa só `hot_journal`”.
+
+**5.000 `head`s (M1.7.3)** — `pytest -m slow -s`, 3.13.18, NTFS; só registrados (achado 24):
+
+| Operação | Execução 1 (começa por `check`) | Execução 2 (começa por `recover(full_scan=True)`) |
+|---|---|---|
+| Escrever 5.000 `.md` e o banco | 3,710 s | 3,902 s |
+| `check`, logo depois de escrever | **27,593 s** | — |
+| `check`, aquecido | 1,420 s | 1,491 s e 1,519 s |
+| `recover(full_scan=True)`, logo depois de escrever | — | **21,305 s** |
+| `recover(full_scan=True)`, aquecido | 1,150 s e 1,251 s | 1,436 s |
+| `recover()` guiado (sem varredura) | 0,009 s | 0,009 s |
+| `check` depois de uma queda de `superseded` no meio | 1,322 s | 1,590 s |
+| `recover()` guiado com um `.md` velho reaparecido (não o vê) | 0,010 s | 0,013 s |
+| `recover(full_scan=True)` com o `.md` velho (o apaga) | 1,236 s | 1,323 s |
+
+`check` = `[]` e `recover()` sem nada a refazer no estado de 5.000; depois da queda: `head_in_depths`, `lost_chain`, `pending_exit`, e a abertura da `Store` fecha a linha, atualiza o sucessor e apaga o `.md`; `check` limpo.
+
+**Suíte inteira (M1.7.4)** — `uv run pytest` (com os lentos), lint e formatação limpos (38 arquivos):
+
+| Python | Aprovados | `xfail` | Pulados | Tempo | Cobertura |
+|---|---|---|---|---|---|
+| 3.13.18 | 1.063 | 4 (estritos, achado 23) | 0 | 210,45 s | 100% (1.086 instruções; todos os módulos 100%) |
+| 3.12.16 | 1.063 | 4 | 0 | 230,29 s | 100% |
+| 3.13.18, rápida (`-m "not slow"`) | 1.060 | 4 | 0 (3 desmarcados) | 52,31 s | 100% |
+
+A suíte rápida era de 977 testes e 26 s na M1.6: +87 testes (86 do ensaio e 1 do construtor de 5.000) e +26 s (cada caso de queda real leva 0,6 a 0,83 s, abaixo do limite de 1 s para `slow`). Depois do `uv run --python 3.12`, o `uv run` seguinte voltou sozinho ao 3.13 (achado 21 da E0).
+
+**Busca no histórico** (`<rascunho>/e1/busca_m1_7.py`; só contagens; 22 commits, 3 branches, 14.820 linhas de `git log --all -p`, 40 caminhos em `git log --all --name-only`, 40 arquivos em `HEAD`; a árvore sem commit também varrida):
+
+| Padrão | `log --all -p` | `git grep` em `HEAD` | Árvore sem commit | Classificação |
+|---|---|---|---|---|
+| `sk-ant` | 10 linhas em 3 arquivos | 3 linhas em 2 arquivos | 0 | texto em PRD e WORKLOG da E0 (o padrão, sem valor) e os sentinelas falsos de teste |
+| `sk-ant-` com corpo de 10+ caracteres | **4 linhas** (`tests/test_config.py`) | 0 | 0 | **2 sentinelas falsos de teste da E0** (adicionados em `a682927`, removidos de `HEAD` em `2d54216`; achado 20 da E0); só no histórico |
+| `sk-` com corpo de 20+ caracteres | 4 (as mesmas) | 0 | 0 | idem |
+| `ANTHROPIC_API_KEY=` com valor | 0 | 0 | 0 | — (5 linhas de documentos com o nome, sem valor) |
+| `ANTHROPIC_API_KEY`, `api_key` (o nome) | 37 em 6 arquivos | 20 em 6 arquivos | 0 | nome, sem valor |
+| `Bearer `, `password` | 5 e 5 (documentos da E0) | 2 e 2 | 0 | texto dos PRDs |
+| `*.db`, `*.db-journal`, `*.sqlite*`, `memory.db`, `heads/` (qualquer arquivo), `heads/*.md`, `*.md.tmp` (nomes) | 0 em 40 caminhos | 0 em `git ls-files` | — | — |
+| Nome de usuário do Windows | 0 | 0 | 0 | — |
+| E-mail do git | 0 | 0 | 0 | — |
+| `user.name` do git | 0 | 0 | 0 | — |
+
+Ressalva ao critério “sem chave de API”: o prefixo `sk-ant-` com corpo existe em 4 linhas do histórico, mas são os sentinelas **falsos** já classificados no achado 20 da E0; zerar até isso exigiria reescrever o histórico (como no achado 19 da E0): decisão do responsável.
+
+**Mutações reexecutadas** (nenhum script precisou de adaptação: todos os trechos ainda ocorrem uma vez e as suítes-base estão verdes; saídas em `<rascunho>/e1/*.reexec_m1_7.saida.txt`; cada mutação roda só os testes do módulo, restauração byte a byte; `git status` e SHA-256 de `pyproject.toml`, `uv.lock`, `.gitignore` e `CLAUDE.md` iguais depois):
+
+| Script | Escopo | Mortas / total | Vivas |
+|---|---|---|---|
+| `mutar_m1_2.py` | M1.2: `config`, `layout`, `db` | 116/116 | 0 |
+| `mutar_m1_3.py` | M1.3: `filenames`, `head_format` | 168/168 | 0 |
+| `mutar_m1_4.py` | M1.4: `heads`, `store` (já adaptado na M1.5) | 101/101 | 0 |
+| `mutar_m1_5.py` | M1.5: `surface`, `recovery`, `heads`, `store` | 129/129 | 0 |
+| `mutar_m1_6.py` | M1.6: `check`, `storage/__init__`, `cli` | 150/150 | 0 |
+| `mutar_m0_3_e1.py` | M0.3 da E0, adaptada na M1.6 | 62/62 | 0 |
+| `mutar_m0_2.py` (E0) | M0.2: pacote, `pyproject`, `pytest`, `ruff` (ainda se aplica) | 19/19 | 0 |
+| `mutar_m1_7.py` (novo) | o próprio ensaio: `recover` sem cada passo, `previous` perdido, passo 2 de `superseded` e `merged` removidos, passos 3 e 4 removidos, `hot_journal` removido | 12/12 | 0 |
+
+Total: 757/757 mortas, 0 vivas. A primeira tentativa de reexecução foi interrompida por engano (o laço rodou `mutar_m1_2.py` sem a variável `DRY`, que esse script não tem, e o redirecionamento cortava a saída); parei a tarefa, `db.py` ficou com uma mutação, que restaurei a partir de `HEAD` (`git show`), e reexecutei tudo do zero com a saída em arquivo; o resultado acima é só dessa segunda execução.
+
+### Decisões de implementação e desvios
+
+- **Achado 23 (reprovado, não corrigido):** ver acima e PRD §2.5. Os 4 testes que exprimem a expectativa do PRD (`test_after_the_crash_in_before_commit_the_reopening_leaves_check_without_problems[<operação>]`) são `xfail(strict=True)`: passam a falhar (como erro) no dia em que a correção entrar, e o marcador sai. Nenhum teste foi enfraquecido: o caso de diário quente de verdade, o do banco igual ao de antes e o da primeira gravação passam.
+- **Ponto `before_commit` fora da matriz da queda real:** nele o `check` antes é `hot_journal` (não o `[]` da exceção); fica na seção do diário do mesmo arquivo, não na matriz.
+- **Construção do estado de 5.000 `head`s** direto no SQLite e em arquivos (criar 5.000 pela API custaria uma transação e um `fsync` cada); o estado passa no `check`, e o construtor tem um teste rápido com 30 `head`s.
+- **Não feito (fora da entrega):** M1.7.5 (PRD mãe: §13.4, §12.2, §12.3, cabeçalho; DoD assinada; merge `--no-ff`; tag `e1-armazenamento`) — ***Pendente de autorização do responsável***. O `README.md` não foi alterado (só PRD, WORKLOG e testes): a linha de `hot_journal` acompanha a decisão do achado 23.
+
+### Correção do achado 23 (D-E1-14)
+
+O responsável decidiu pela proposta A (D-E1-14, PRD §9): `Database.open(write=True)` termina com uma transação mínima de escrita, para o SQLite apagar o `memory.db-journal` que uma queda real antes do `COMMIT` deixa. Subagente Sonnet (esforço high), por delegação do orquestrador; sem commit, aguarda a revisão dele.
+
+**Arquivos**
+
+| Arquivo | Mudança |
+|---|---|
+| `src/llm_memory/storage/db.py` | `Database.open(write=True)`, depois de `_configure()` e `_ensure_schema()`, chama o novo `_discard_stale_journal()`: `with self.transaction(): PRAGMA user_version = 1` (`BEGIN IMMEDIATE … COMMIT` do `transaction()` existente). `write=False` não muda. Docstring de `open` cita D-E1-14 e o achado 23 |
+| `tests/storage/test_db.py` | 4 testes novos (abaixo) e `from pathlib import Path` |
+| `tests/storage/test_ensaio_falha.py` | os 4 `xfail(strict=True)` de `test_after_the_crash_in_before_commit_the_reopening_leaves_check_without_problems[<operação>]` saíram, e o teste passou a conferir também que o diário sumiu; removido `test_after_the_crash_in_before_commit_the_next_write_transaction_discards_the_journal` (exigia o diário ainda presente depois da reabertura; a correção o torna falso, e o que ele provava está no teste acima); docstring do módulo atualizada |
+| `docs/PRDs/PRD-E1-armazenamento.md` | Status, achado 23 (`*D-E1-14 (13/12/2026):* corrigido; …`), refino `*M1.7:*` da §5.9, evidências de M1.7.2, M1.7.4 e da §8 (caixas **desmarcadas**), D-E1-14 (“Aplicada”) e linha de risco. PRD mãe e `README.md` não foram alterados: a linha de `hot_journal` do README (“um comando que grava abre o banco e o SQLite desfaz o diário”) passa a valer também para este caso |
+
+**Testes novos em `tests/storage/test_db.py`**
+
+- `test_open_for_write_discards_a_journal_with_a_zeroed_header_and_keeps_the_database` (regressão): `memory.db-journal` de 4.612 bytes (512 zerados e páginas depois), montado à mão, sem subprocesso; depois de `Database.open(write=True)` o arquivo some, esquema, `user_version` e linhas (`iterdump`) iguais, o uso segue e a pasta só tem `heads` e `memory.db`. Compara o estado lógico, não o SHA-256: a transação regrava a página 1 e o contador de alterações do arquivo muda.
+- `test_open_for_read_does_not_discard_a_journal_with_a_zeroed_header`: leitura não escreve; diário e banco com os mesmos bytes.
+- `test_new_database_ends_the_opening_with_user_version_1_and_no_journal`: o caso de banco novo (esquema, versão 1, sem transação aberta, sem diário).
+- `test_schema_creation_sets_user_version_in_its_own_transaction`: a versão nasce com o esquema (uma queda entre o esquema e a transação mínima não pode deixar tabelas com `user_version` 0). Existe porque a mutação “`user_version` não gravado no banco novo” ficou viva na primeira reexecução (a transação mínima regrava a versão): nenhum teste distinguia.
+
+**Suíte** (3.13.18, `uv run pytest -m "not slow"`): 1.064 passaram, 0 `xfail`, 0 pulados, 3 desmarcados (lentos), 44,60 s; cobertura 100% (1.091 instruções; `db.py` 176/176); `ruff check` e `ruff format --check` limpos (38 arquivos); `verificar_prd.py` OK. Antes: 1.060 passaram e 4 `xfail`, 52 s. A suíte inteira com os lentos e em 3.12 não foi reexecutada depois da correção (só `db.py`, que a `Store` usa, mudou).
+
+**Mutações**
+
+| Script | Escopo | Mortas / total |
+|---|---|---|
+| `<rascunho>/e1/mutar_d_e1_14.py` (novo; saída em `mutar_d_e1_14.saida.txt`) | sem a transação mínima; transação vazia (`BEGIN IMMEDIATE; COMMIT` sem escrever, que não apaga o diário); transação também na abertura para ler; transação antes de conferir o esquema | 4/4 |
+| `<rascunho>/e1/mutar_m1_2.py` (saída em `mutar_m1_2.d_e1_14.saida.txt`) | as 116 de `db.py`, `config` e `layout` reexecutadas, sem adaptar | 116/116 |
+
+A mutação “sem a transação mínima” é morta pelo teste de regressão e pelos 4 do ensaio, cada um sozinho; a “transação vazia” também (o SQLite só apaga o diário se algo é gravado). A primeira reexecução de `mutar_m1_2.py` deu 115/116 (saída em `mutar_m1_2.d_e1_14.1a_execucao.saida.txt`); o teste do esquema acima a matou. Restauração byte a byte e `git status` conferidos depois.
+
+**Efeito colateral a registrar:** abrir para gravar passa a pedir o bloqueio de escrita já na abertura (o `sqlite3` espera até 5 s por outro processo gravando; a primeira escrita já fazia isso). Custo ≈ 7 ms por abertura (achado 14).
+
+### Pendente
+
+- Revisão do orquestrador e aprovação da M1.7 (último milestone: DoD assinada pelo responsável).
+- (Decisão sobre o achado 23 tomada e aplicada: D-E1-14, ver acima.) Decisão sobre o prefixo `sk-ant-` dos sentinelas da E0 no histórico (aceitar como está ou reescrever).
+- M1.7.5: PRD mãe, merge, tag.
+
+---
+
 ## 13/12/2026 — E1: M1.6 aprovada por critérios
 
 **Branch:** `e1/armazenamento`.

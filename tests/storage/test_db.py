@@ -1,6 +1,7 @@
 import hashlib
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -410,6 +411,86 @@ def test_empty_database_file_is_not_initialized_when_opened_to_read(layout):
         Database.open(layout, write=False)
 
     assert layout.db_path.read_bytes() == b""
+
+
+def leave_journal_with_zeroed_header(layout) -> Path:
+    """O que uma queda real (`os._exit`) dentro da transação deixa antes do `COMMIT`.
+
+    O SQLite só grava o cabeçalho do diário ao sincronizá-lo, antes do `COMMIT`: o arquivo existe,
+    com páginas depois de um cabeçalho de 512 bytes zerado, e o SQLite não o trata como quente.
+    """
+    journal = layout.home / "memory.db-journal"
+    journal.write_bytes(bytes(512) + b"\xab" * 4100)
+    return journal
+
+
+def logical_state(database: Database) -> tuple:
+    schema = database.conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name")
+    return (
+        database.conn.execute("PRAGMA user_version").fetchone()[0],
+        schema.fetchall(),
+        list(database.conn.iterdump()),
+    )
+
+
+def test_open_for_write_discards_a_journal_with_a_zeroed_header_and_keeps_the_database(layout):
+    """D-E1-14 (achado 23): a transação mínima da abertura faz o SQLite apagar o diário."""
+    with Database.open(layout, write=True) as first:
+        new_event(first, "um")
+        new_event(first, "dois")
+        before = logical_state(first)
+    journal = leave_journal_with_zeroed_header(layout)
+
+    with Database.open(layout, write=True) as second:
+        assert not journal.exists()
+        assert logical_state(second) == before
+        assert [e.text for e in (second.get_event(1), second.get_event(2))] == ["um", "dois"]
+        assert new_event(second, "tres") == 3  # a abertura seguiu para o uso normal
+
+    assert sorted(p.name for p in layout.home.iterdir()) == ["heads", "memory.db"]
+
+
+def test_open_for_read_does_not_discard_a_journal_with_a_zeroed_header(layout):
+    """Leitura não escreve (`mode=ro`): o diário fica, e o `check` segue acusando-o."""
+    with Database.open(layout, write=True):
+        pass
+    journal = leave_journal_with_zeroed_header(layout)
+    content = journal.read_bytes()
+    database_before = digest(layout.db_path)
+
+    with Database.open(layout, write=False) as reader:
+        assert reader.get_event(1) is None
+
+    assert journal.read_bytes() == content
+    assert digest(layout.db_path) == database_before
+
+
+def test_new_database_ends_the_opening_with_user_version_1_and_no_journal(layout):
+    with Database.open(layout, write=True) as database:
+        assert database.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert not database.conn.in_transaction
+        assert count(database, "events") == 0
+
+    assert sorted(p.name for p in layout.home.iterdir()) == ["heads", "memory.db"]
+
+
+def test_schema_creation_sets_user_version_in_its_own_transaction(layout):
+    """A versão nasce junto com o esquema, antes da transação mínima da abertura (D-E1-14).
+
+    Uma queda entre as duas não pode deixar um banco com tabelas e `user_version` 0, que a abertura
+    seguinte recusaria como esquema alheio.
+    """
+    layout.create()
+    conn = sqlite3.connect(layout.db_path, isolation_level=None)
+    database = Database(layout.db_path, conn, writable=True)
+    try:
+        database._configure()
+        database._ensure_schema()
+
+        assert database.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert count(database, "events") == 0
+    finally:
+        conn.close()
 
 
 def test_failed_open_does_not_leave_the_connection_open(layout):

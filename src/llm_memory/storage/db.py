@@ -147,8 +147,14 @@ class Database:
     def open(cls, layout: Layout, *, write: bool) -> Self:
         """Abre o banco.
 
-        Para gravar: cria `home` e `heads/` e, num banco novo, o esquema v1 (sob demanda).
-        Para ler: nunca cria nada; banco ausente é `StorageError`, e a conexão é `mode=ro`.
+        Para gravar: cria `home` e `heads/` e, num banco novo, o esquema v1 (sob demanda); termina
+        com uma transação mínima de escrita (D-E1-14, achado 23 do PRD E1). Uma queda dentro da
+        transação, antes do `COMMIT`, deixa um `memory.db-journal` com cabeçalho zerado, que o
+        SQLite não trata como quente e só apaga na próxima transação de escrita; essa transação,
+        feita já na abertura, o apaga (o banco não muda). Quem abre para gravar nunca deixa para
+        trás um diário assim.
+        Para ler: nunca cria nada e não escreve; banco ausente é `StorageError`, e a conexão é
+        `mode=ro`.
         """
         path = layout.db_path
         with _storage_errors(path):
@@ -165,6 +171,8 @@ class Database:
         try:
             database._configure()
             database._ensure_schema()
+            if write:
+                database._discard_stale_journal()
         except BaseException:
             conn.close()
             raise
@@ -230,6 +238,11 @@ class Database:
             f"{self.path}: unsupported schema version {version}; this build supports only "
             f"version {SCHEMA_VERSION} and never migrates silently"
         )
+
+    def _discard_stale_journal(self) -> None:
+        """Escrita mínima (D-E1-14): o SQLite apaga o diário sem cabeçalho que a queda deixou."""
+        with self.transaction():
+            self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _rows(self, sql: str, params: Sequence[Any] = ()) -> list[tuple[Any, ...]]:
         with _storage_errors(self.path):
