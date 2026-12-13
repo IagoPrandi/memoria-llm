@@ -4,6 +4,89 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.2 aprovada por critérios; D-E1-11 e D-E1-12 decididas
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M1.2, `git diff` (`config.py`, PRD da E1), `src/llm_memory/storage/{__init__,layout,db}.py`, `docs/PRDs/PRD-E1-armazenamento.md` (M1.2, §9), `docs/PRDs/PRD_memoria-llm.md` (§13.4).
+
+O responsável, sobre as duas questões da entrega: D-E1-11 “pontos de código, não é para ter emoji no caminho”; D-E1-12 “Recusar (Recomendado)”.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M1.2 é intermediário |
+| Tudo atendido | 4 submilestones e 3 critérios com teste nomeado e número (PRD, M1.2) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos (22 arquivos); `pytest -m "not slow"`: 217 passaram, 9,2 s; cobertura 100% (`db.py` 171/171, `layout.py` 19/19, `config.py` 51/51); mutações 116/116 mortas (relatado pelo subagente; `<rascunho>/e1/mutar_m1_2.py`) |
+| Nada a decidir | D-E1-11 (pontos de código: confirma o implementado) e D-E1-12 (recusa de lista vazia, regra da M1.4) decididas pelo responsável; refinos `*M1.2:*` (classe `Database`, `Store` só na M1.4, `StorageError` em `errors.py`, conferência dos `PRAGMA`s) não mudam regra |
+| Documentos consistentes | `verificar_prd.py` OK nos três PRDs; `verificar_portao.py --milestone M1.2` OK |
+| Escopo do diff | Só `config.py`, `storage/`, `tests/`, PRD da E1 e WORKLOG; `cli.py`, `pyproject.toml`, `uv.lock` e PRD mãe intocados pelo subagente |
+
+Commits: `feat(e1): M1.2 — esquema SQLite, ids e layout` e `docs(e1): M1.2 aprovada por critérios; D-E1-11 e D-E1-12 decididas`.
+
+---
+
+## 13/12/2026 — E1: M1.2 (esquema SQLite, `id`s e layout) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5, §7; `references/modelo-worklog.md` §2), `WORKLOG.md` (entradas de 12 e 13/12/2026 da E1 e "M0.3 … entregue" da E0, como formato), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §4, §5.1 a §5.4, §5.8 e §5.11, M1.2, D-E1-2, D-E1-3, D-E1-9, D-E1-10, achados 14 a 16, 20 e 21), `src/llm_memory/config.py`, `src/llm_memory/cli.py`, `src/llm_memory/storage/__init__.py`, `tests/test_config.py`, `tests/test_cli.py`, `tests/test_package.py`, `pyproject.toml`, `mutar_m0_3.py` (`<rascunho>`, script-modelo).
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos em `tmp_path`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.2.1 | `config.py`: `MAX_HOME_LENGTH = 120` e `_plain` (caminho sem o prefixo `\\?\`); `storage/layout.py`: `Layout` (`db_path`, `heads_dir`, `create()` sob demanda) |
+| M1.2.2 | `storage/db.py`: `Database.open(layout, write=...)`, `PRAGMA`s conferidos em toda conexão, `SCHEMA_STATEMENTS` (seis tabelas `STRICT`, índice `memories_previous`, oito gatilhos), `user_version = 1`, recusa de versão desconhecida; `storage/errors.py`: `StorageError` |
+| M1.2.3 | `Database.add_event`, `create_memory_record` (alocação, `trigger`s e `pending_creates` numa transação), `record_exit` (`memories` + `pending_exits`, e cópia dos `trigger`s em `merged`), `delete_pending_create`/`delete_pending_exit`, consultas `get_event`, `triggers_of`, `get_memory`, `pending_creates`, `pending_exits` |
+| M1.2.4 | `<rascunho>/e1/mutar_m1_2.py`, saída em `mutar_m1_2.saida.txt`: 116/116 mortas |
+| Testes | `tests/storage/test_layout.py` (8), `tests/storage/test_db.py` (127), `tests/test_config.py` (+8, total 45) |
+
+### Evidências (critérios da M1.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Pasta e banco criados sob demanda; nada criado em leitura | `test_open_for_write_creates_folder_heads_and_database_on_demand`, `test_open_for_read_creates_nothing_when_home_is_missing`, `test_open_for_read_creates_nothing_when_only_home_exists`, `test_open_for_read_keeps_database_bytes_and_creates_no_heads_folder`, `test_create_makes_home_and_heads_on_demand_including_missing_parents` (layout): verdes |
+| `foreign_keys` ligada em toda conexão | `test_foreign_keys_is_on_in_every_connection[write\|read]` (duas conexões cada), `test_foreign_keys_refuse_a_row_that_points_to_an_unallocated_id`; `test_storage_error_is_raised_when_a_pragma_does_not_hold` (um pragma que não pega derruba a abertura) |
+| `id` nunca reaproveitado depois de queda simulada | `test_memory_id_is_never_reused_after_a_simulated_crash` (confirma, fecha a conexão, abre outra: `id` maior) e `test_memory_id_is_not_reused_even_if_the_last_allocation_row_disappears` (remove a última linha avulsa de `memory_ids`: o próximo `id` continua maior) |
+| `UPDATE` e `DELETE` recusados em `events`, `memories`, `triggers` | `test_update_and_delete_are_refused_in_immutable_tables` (3 tabelas × 2 comandos; contagens intactas), `test_update_with_a_real_change_is_refused_and_the_row_is_unchanged` |
+| `memories` recusa `previous_id` sem `linked_by`, `isolated` com `previous_id`, `merged_into` com `previous_id` ou `isolated`, `id` não alocado | `test_memories_refuses_previous_id_without_linked_by`, `..._isolated_with_previous_id`, `..._merged_into_with_previous_id`, `..._merged_into_with_isolated`, `..._an_id_that_was_not_allocated`, mais os formatos válidos em `test_memories_accepts_the_valid_shapes` |
+| `pending_exits` recusa `isolated` com sucessor e `superseded`/`merged` sem sucessor | `test_pending_exits_refuses_isolated_with_successor`, `test_pending_exits_refuses_superseded_or_merged_without_successor[superseded\|merged]` |
+| `UPDATE` recusado em `pending_creates` e `pending_exits` | `test_update_is_refused_in_the_intent_tables[pending_creates\|pending_exits]`; `test_intent_tables_accept_insert_and_delete` |
+| `triggers` recusa `excerpts` que não é lista JSON | `test_triggers_refuses_excerpts_that_are_not_a_json_array` (objeto, texto, número, `null`, malformado, vazio, truncado) e `test_triggers_accepts_excerpts_that_are_a_json_array` |
+| Transação de criação desfeita não deixa `trigger` nem `pending_creates` | `test_create_memory_record_undone_by_an_exception_leaves_nothing` (exceção no `before_commit`), `test_create_memory_record_with_an_invalid_second_trigger_leaves_nothing`, `test_create_memory_record_runs_in_a_single_transaction` |
+| Versão de esquema desconhecida | `test_unknown_newer_schema_version_is_a_storage_error[write\|read]` (banco intacto, caminho na mensagem), `test_version_zero_with_existing_tables_is_a_storage_error_and_is_not_migrated` |
+| `LLM_MEMORY_HOME` com mais de 120 caracteres | `test_load_rejects_home_with_more_than_120_characters` (121) e `test_load_accepts_home_with_exactly_120_characters` em `tests/test_config.py`; com prefixo `\\?\` (Windows): `test_load_does_not_count_the_extended_length_prefix` |
+| Cobertura ≥ 90%; lint e formatação limpos; suíte inteira verde | 217 passaram, 0 pulados, 5,6 s; cobertura total 100% (`db.py` 171/171, `layout.py` 19/19, `errors.py` 1/1, `config.py` 51/51); `ruff check` limpo; `ruff format --check`: 22 arquivos já formatados; sem `ResourceWarning` (`-W error::ResourceWarning` em `tests/storage`) |
+| Todas as mutações mortas | 116/116 |
+
+- **Mutações (116/116 mortas):** script `<rascunho>/e1/mutar_m1_2.py`, saída completa em `mutar_m1_2.saida.txt` (mesma pasta). Cada mutação roda só o arquivo de teste do módulo afetado (`tests/test_config.py`, `tests/storage/test_layout.py` ou `tests/storage/test_db.py`), com `uv run --no-sync`, sem `.pyc`, restauração byte a byte e suíte dos três arquivos verde depois. `config.py` (11): limite 121 e 119, `>` virando `>=`, regra removida, comprimento do valor escrito, prefixo contado, mensagem sem a variável e sem o limite, truncamento em vez de erro, `_plain` sem os dois prefixos. `layout.py` (8): nomes do banco e de `heads`, `create()` sem `heads/`, sem `parents`, com `exist_ok=False`, construção que já cria, erro do sistema de arquivos sem `StorageError` e sem caminho. `db.py` conexão e transação (23): sem `create()` ao gravar, criação ao ler, leitura sem recusar banco ausente e sem `mode=ro`, sem `isolation_level=None` (gravação e leitura), cada `PRAGMA` removido, trocado ou não conferido, conexão que não fecha ao falhar, `BEGIN` no lugar de `BEGIN IMMEDIATE`, sem `COMMIT`, sem `ROLLBACK`, escrita em conexão de leitura, erro do SQLite sem virar `StorageError` e sem caminho. Versão (7). Esquema (47): `STRICT` por tabela (6), `AUTOINCREMENT` (2), índice (2), colunas, cada chave estrangeira e cada `CHECK` de `memories`, `triggers`, `pending_creates` e `pending_exits`, e os gatilhos por tabela, por comando e os dois de `pending_*`. Operações e consultas (22). A primeira execução deixou 3 vivas: `isolation_level` da conexão de leitura (o teste só olhava a de gravação; ganhou o caso `read`) e os dois `ORDER BY memory_id` de `pending_creates`/`pending_exits`, **equivalentes** (a coluna é o `rowid`, que já sai em ordem; nenhum teste os distingue); as duas ficam listadas no script como "equivalente, não executada".
+- **Suíte:** lint e formatação limpos; 217 passaram, 0 pulados, 5,6 s; cobertura total 100%.
+
+### Decisões de implementação e desvios
+
+Refinos `*M1.2:*` anotados nas §5.1 a §5.4 do PRD, sem mudar regra decidida:
+
+- **120 caracteres (§5.2):** conta os pontos de código do caminho resolvido sem `\\?\`; a regra roda depois das duas do repositório (uma pasta longa dentro do repositório é recusada por estar dentro).
+- **`StorageError` e `Database` (§5.1):** `storage/errors.py` evita ciclo de importação; as operações vivem na classe `Database`; a fachada `Store` fica para a M1.4 (nada a passar entre `db` e `heads` ainda).
+- **`PRAGMA`s conferidos (§5.3):** depois de aplicar, a conexão lê cada valor e recusa o que não pegou (princípio 5). Banco novo = versão 0 sem tabela, aberto para gravar (inclui `memory.db` de zero byte); versão 0 com tabelas é erro; leitura nunca inicializa.
+- **Erros do SQLite (§5.3, §5.11):** viram `StorageError` com o caminho do banco e a mensagem do SQLite (restrição e coluna, nunca valores; testado com texto sentinela).
+- **`record_exit` (§5.4, §5.8):** deriva `isolated` e `merged_into` de `kind`; em `merged` copia os `trigger`s dentro da mesma transação (passo 1 completo, sem arquivos). `memory_linked_by` (coluna de `memories`) e `linked_by` (coluna de `pending_exits`) são parâmetros separados; a pré-condição do passo 0 (sem `event` compartilhado) é da M1.5, mas o banco já recusa (`UNIQUE`) e desfaz tudo.
+- **Não feito (fora da M1.2):** `Store`, `create_head` completo, `.md`, `recover`, `check`, CLI (`cli.py` intacto).
+
+### Questões para o responsável (sem decisão do subagente)
+
+- **Unidades do limite de 120:** o PRD diz "caracteres"; `len()` conta pontos de código, e o Windows conta unidades UTF-16 (o achado 10 mede o caminho em unidades). Um caminho com caractere fora do plano básico (por exemplo, um *emoji*) pesa 1 aqui e 2 no Windows, e o orçamento da D-E1-4 (120 + 127 = 247 de 259) tem folga de 12. Proposta: manter pontos de código (caso raro, folga cobre até 12 desses caracteres); se preferir rigor, contar unidades UTF-16 (`len(texto.encode("utf-16-le")) // 2`), mudança de uma linha.
+- **`create_memory_record` com lista vazia de `trigger`s:** o banco aceita e o `check` a acusaria depois (`head_without_trigger`). O PRD não diz se a criação deve recusar. Proposta: recusar com `StorageError` na M1.4 (`create_head`), onde a regra "todo `head` tem `trigger`" é do chamador; aqui o primitivo continua permissivo.
+
+### Pendente
+
+- Aprovação da M1.2.
+- Próximo: M1.3 (nome de arquivo e formato do `head`).
+
+---
+
 ## 13/12/2026 — E1: PRD (v1.0) e M1.1 (reconhecimento) aprovados; D-E1-1 a D-E1-10 decididas
 
 **Branch:** `e1/armazenamento`.
