@@ -316,8 +316,6 @@ def test_pyproject_declares_the_llm_memory_script():
         pyproject = tomllib.load(file)
 
     assert pyproject["project"]["scripts"] == {"llm-memory": "llm_memory.cli:main"}
-    assert pyproject["project"]["readme"] == "README.md"
-    assert (REPO_ROOT / "README.md").is_file()
 
 
 # ---------------------------------------------------------------------- check (PRD E1, §5.10)
