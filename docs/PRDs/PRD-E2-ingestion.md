@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E2** (§13.1), requisitos RF-01 a RF-06 (§7.1) e RF-27 (só `ingest`, §7.5), RNF-02, RNF-03, RNF-07, risco R6, decisões D1 a D3, D14, D18, D19, D20 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) e E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) concluídas (tags `e0-fundacao` e `e1-armazenamento`) |
 | Branch | `e2/ingestion`, criada a partir de `feat/memoria-llm` (tag `e2-ingestion` no commit de merge) |
-| Status | **M2.5 aprovada e Definition of Done assinada** (13/12/2026), com o item do README removido pelo responsável (“eu removi readme.md. remova do planejamento, não é para implementar readme. restante está aprovado”). Antes: **M2.5 entregue, aguardando aprovação e assinatura da DoD** (13/12/2026). |
+| Status | **E2 concluída** (13/12/2026): M2.5 aprovada e Definition of Done assinada pelo responsável (“eu removi readme.md. remova do planejamento, não é para implementar readme. restante está aprovado”); merge `de27679` em `feat/memoria-llm` e tag `e2-ingestion`. Antes: M2.5 aprovada e Definition of Done assinada (13/12/2026). |
 
 ---
 

@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.13 |
+| Versão | 1.14 |
 | Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1 concluída (13/12/2026; `head`s no SQLite, D-E1-16 a D-E1-19); E2: PRD v1.0 e M2.1 aprovados (13/12/2026; D19 e D20 decididas) |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1 concluída (13/12/2026; `head`s no SQLite, D-E1-16 a D-E1-19); E2 concluída (13/12/2026; `ingest` real com Haiku 5.5); próxima: PRD da E5a |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4 · v1.10 E1: `head`s no SQLite (D-E1-16 a D-E1-19); D8, D9 e D13 alteradas; sem `rename` e sem consolidação na leitura; E5a (medição antecipada) entre E2 e E3; E5 vira E5b · v1.11 E1 concluída (merge `0fd42a0`, tag `e1-armazenamento`); desvios em §13.4 · v1.12 E2: PRD em rascunho (assume D19 e D20 como D-E2-4 e D-E2-5; propõe RF-07 na E3, D-E2-6) · v1.13 E2: PRD v1.0 e M2.1 aprovados; D19 (US$ 2 na E2) e D20 (2 novas tentativas) decididas; RF-07 vai para a E3
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4 · v1.10 E1: `head`s no SQLite (D-E1-16 a D-E1-19); D8, D9 e D13 alteradas; sem `rename` e sem consolidação na leitura; E5a (medição antecipada) entre E2 e E3; E5 vira E5b · v1.11 E1 concluída (merge `0fd42a0`, tag `e1-armazenamento`); desvios em §13.4 · v1.12 E2: PRD em rascunho (assume D19 e D20 como D-E2-4 e D-E2-5; propõe RF-07 na E3, D-E2-6) · v1.13 E2: PRD v1.0 e M2.1 aprovados; D19 (US$ 2 na E2) e D20 (2 novas tentativas) decididas; RF-07 vai para a E3 · v1.14 E2 concluída (merge `de27679`, tag `e2-ingestion`); desvios em §13.4; projeto sem README
 
 ---
 
@@ -404,8 +404,18 @@ flowchart LR
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
 | E1 | **Concluída** (13/12/2026): PRD v1.1; M1.1 aprovada pelo responsável; M1.2 a M1.6 aprovadas por critérios; M1.7 substituída pela M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19), aprovada pelo responsável; Definition of Done assinada; merge `0fd42a0` em `feat/memoria-llm`, tag `e1-armazenamento` | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
-| E2 | **Em andamento** (13/12/2026): PRD v1.0 e M2.1 a M2.4 aprovados (M2.2 a M2.4 por critérios); D-E2-1 a D-E2-9 decididas (D19 → D-E2-4: US$ 2; D20 → D-E2-5: 2 novas tentativas); M2.1 gastou US$ 0,0076 | [PRD-E2-ingestion.md](PRD-E2-ingestion.md) |
+| E2 | **Concluída** (13/12/2026): PRD v1.0; M2.1 e M2.5 aprovadas pelo responsável; M2.2 a M2.4 aprovadas por critérios; D-E2-1 a D-E2-9 decididas; Definition of Done assinada (README removido); merge `de27679` em `feat/memoria-llm`, tag `e2-ingestion` | [PRD-E2-ingestion.md](PRD-E2-ingestion.md) |
 | E5a, E3, E4, E5b | Não iniciadas | — |
+
+**Desvios da E2 em relação a este PRD** (13/12/2026):
+- RF-01: o `text` do `event` é gravado com fim de linha `\n` e em NFC (D-E2-2); limite de 200.000 caracteres (D-E2-9).
+- RF-04 e D20: até 2 novas tentativas por `event`, devolvendo todas as `memory`; a recusada depois disso é descartada; nenhuma válida → nada gravado, código 4 (D-E2-5).
+- RF-07 fica para a E3 (D-E2-6).
+- `event` e `head`s gravados numa única transação (`add_event_with_heads`, D-E2-1); o `check` passa a 9 `code`s (`event_without_trigger`).
+- Primeira dependência de execução: SDK `anthropic` (D-E2-3); credencial também lida do `.env` da raiz pelo `ingest` (variante do responsável); variável `LLM_MEMORY_EXTRACTION_MODEL` (D-E2-8); `effort` `low` (achado 10 da E2).
+- `title` em primeira pessoa sem nome usa “The user” (*M2.1*, refino do D1).
+- Sem README: apagado pelo responsável e fora do planejamento.
+- Duração: ≈ 1 dia de calendário; custo real ≈ US$ 0,014 (orçamento US$ 2, D19).
 
 **Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):
 - *13/12/2026, M1.8:* os `head`s vão para a tabela `heads` do SQLite e cada gravação é uma transação (D-E1-16): os itens abaixo sobre `pending_exits`, `pending_creates`, `recover(full_scan=True)`, nomes de arquivo, `collides_with` e o limite de 120 caracteres ficam sem efeito; sem `collides_with` nem `rename` (D-E1-17, RF-06, RF-12, D13); sem consolidação na leitura e sem `linked_by = read` (D-E1-19, RF-13, RF-14, RF-21, D9); o `check` verifica 8 problemas (§5.0 do PRD da E1).
