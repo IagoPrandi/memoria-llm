@@ -10,12 +10,14 @@ from llm_memory.storage.db import (
     Trigger,
 )
 from llm_memory.storage.errors import StorageError
+from llm_memory.storage.head_format import Head
 from llm_memory.storage.layout import Layout
 
 __all__ = [
     "SCHEMA_VERSION",
     "Database",
     "Event",
+    "Head",
     "Layout",
     "MemoryRow",
     "PendingCreate",
