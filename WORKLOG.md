@@ -4,6 +4,102 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E5a: PRD v1.0 e M5a.1 aprovados
+
+**Branch:** `e5a/medicao-antecipada`. Commit `docs(e5a): PRD da medição antecipada e M5a.1 (reconhecimento) aprovada`; sem remoto (D23).
+
+**Documentos abertos antes da tarefa:** `verificar_portao.py` da skill prd-etapas (linhas 40–130).
+
+O responsável: “aprovado, pode corrigir o verificar_portao e seguir”.
+
+| Item | Registro |
+|---|---|
+| M5a.1 | Aprovada pelo responsável; PRD da E5a v1.0; PRD mãe v1.18 |
+| Portão | `verificar_portao.py` da skill corrigido (pedido do responsável): títulos e linha de aprovação comparados sem distinguir maiúsculas, para aceitar `M5a.x`; antes, `--etapa E5a` procurava `M5A.1` e falhava |
+| Fora do commit | `.claude/skills/readme/SKILL.md`, não rastreado, criado fora desta etapa |
+
+Próximo: M5a.2 delegada a um subagente.
+
+---
+
+## 13/12/2026 — E5a: PRD v0.2 aprovado; M5a.1 (Reconhecimento) — entregue
+
+**Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda a aprovação da M5a.1.
+
+**Documentos abertos antes da tarefa:** PRD da E5a v0.2 (já no contexto); `src/llm_memory/ingestion/ingest.py` (`ingest`), `storage/layout.py`, `config.py` (`load_api_key_from_dotenv`), `llm.py` (`_matches`).
+
+Custo real autorizado: orçamento da E5a US$ 1 (D-E5a-1), teto do piloto US$ 0,20.
+
+O responsável: “aprovado, pode rodar o piloto”.
+
+| Item | Registro |
+|---|---|
+| Decisões | D-E5a-1 a D-E5a-9 decididas (propostas da v0.2); D19 decidida para a E5a: US$ 1 |
+| Piloto | `<rascunho>/e5a/scripts/piloto.py` nas 5 primeiras perguntas do subconjunto (`6a1eabeb`, `6aeb4375`, `830ce83f`, `852ce960`, `945e3d21`): 6 chamadas por pergunta; `event` só com as falas do usuário; `claude-haiku-5-5` na extração e no juiz, `claude-sonnet-5-5` na `consolidation` e nas respostas, `effort` `low` |
+| Gasto | US$ 0,0097 (validação, 1 pergunta) + US$ 0,0575 (1.ª rodada) + US$ 0,0255 (depuração) + US$ 0,0515 (rodada final) = US$ 0,1442 de US$ 0,20; saldo da E5a US$ 0,856 |
+| Achado 14 | 1.ª rodada sem nenhum `supersede`: o Sonnet pôs o `title` ou `"[17]"` no campo `memory`; com `enum` dos `id`s no *schema*, 0 decisões ignoradas |
+| Resultado (rodada final) | `succession`: 5 `current`; `flat`: 3 `current`, 1 `obsolete`, 1 `wrong` |
+| `supersede`s | 9: 6 certos, 2 que seriam `merge`/refinamento, 1 errado (hospedagem em Chicago × Fort Myers) |
+| Juiz | 9 de 10 conferidos pelo orquestrador; regra de `abstained` refinada (§5.6) |
+| Diagnóstico | 4 de 5; 1 falso “obsoleto na `surface`” conferido no `memory.db` |
+| PRD | E5a v0.3: Status, §2.3 (achados 13–18), §5.4 e §5.6 (*M5a.1:*), notas da M5a.1, M5a.2.1, D-E5a-1 a D-E5a-9 decididas; PRD mãe v1.17 |
+
+Pendente: aprovação da M5a.1 (= PRD v1.0); depois, M5a.2 delegada a um subagente.
+
+---
+
+## 13/12/2026 — E5a: PRD v0.2 (teste reduzido, rascunho)
+
+**Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E5a v0.1 (já no contexto); nenhum outro.
+
+Nenhum custo real: medição local do conjunto.
+
+O responsável: “porque um orçamento tão alto?” e “reduza quantidade de teste, quantidade de perguntas e chamadas. 78 chamadas e 156 sessões é excessivo”.
+
+| Item | Registro |
+|---|---|
+| Achado 11 | Os 144 turnos `has_answer` das 78 perguntas são falas do usuário: o `event` leva só elas (D-E5a-4), texto ≈ 90% menor |
+| Achado 12 | Subconjunto de 20 perguntas (18 sem abstenção + 2 de abstenção, ordem do arquivo): 40 sessões, ≈ 15 mil *tokens* de falas do usuário |
+| Chamadas | 6 por pergunta (2 extrações, 1 `consolidation`, 2 respostas, 1 juiz com diagnóstico): 30 no piloto (5 perguntas), 120 no ensaio (20); a v0.1 previa ≈ 156 + 78 + 234 + 312 = 780 |
+| Condições | 2 (`succession`, `flat`); `flat_dated` vai para a E5b (D-E5a-5) |
+| Custo estimado | Piloto ≈ US$ 0,11 (teto US$ 0,20); ensaio ≈ US$ 0,42; D-E5a-1 proposta US$ 1 (v0.1: US$ 5) |
+| PRD | E5a v0.2: Status, §1, §2.2 (achados 11 e 12), §3, §4, §5.1, §5.3, §5.5 a §5.7, M5a.1, M5a.2, M5a.3, M5a.4, §8, D-E5a-1, -3, -4, -5, -6, -7, riscos; PRD mãe v1.16 |
+
+Pendente: aprovação do PRD v0.2 e das decisões D-E5a-1 a D-E5a-9.
+
+---
+
+## 13/12/2026 — E5a: PRD Medição antecipada (rascunho)
+
+**Branch:** `e5a/medicao-antecipada` criada a partir de `feat/memoria-llm`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skill prd-etapas (`SKILL.md`, `references/modelo-prd-etapa.md`, `references/modelo-worklog.md` §1 e §6) e skill claude-api (preços e `effort` do Sonnet 5.5 e do Haiku 5.5); `WORKLOG.md` (entrada de encerramento da E2); PRD mãe (inteiro); PRD da E2 (§1 a §6); `src/llm_memory/storage/store.py` e `surface.py` (`exit_surface`), `llm.py` (`AnthropicClient`).
+
+Nenhum custo real: conjunto baixado e medido localmente, sem chamada à API.
+
+O responsável: “implemente e5a”.
+
+`verificar_portao.py --etapa E5a`: `FALHA sem PRD da E5A` antes da tarefa; nenhum código escrito.
+
+### Entregue
+- `docs/PRDs/PRD-E5a-medicao-antecipada.md` v0.1: objetivo, achados 1–10, escopo, princípios, especificação (§5.1 a §5.10), rastreabilidade, 4 milestones (M5a.1 piloto pago em 10 perguntas; M5a.2 conjunto, `effort` e consolidação mínima; M5a.3 leitor, juiz, relatório e `eval`; M5a.4 ensaio real nas 78 perguntas e encerramento), Definition of Done, D-E5a-1 a D-E5a-9 propostas, riscos.
+- PRD mãe v1.15: cabeçalho, histórico, situação das etapas (“PRD em rascunho”); D19 assumida como D-E5a-1.
+
+### Medições que sustentam o PRD (scripts descartáveis em `<rascunho>/e5a/scripts/`)
+- LongMemEval *cleaned* (MIT): `longmemeval_oracle.json` 15.388.478 bytes, SHA-256 `821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c`; 500 perguntas, 78 *knowledge update* (6 de abstenção).
+- Cada pergunta *knowledge update* tem 2 sessões (antiga e nova), em ordem de data; sessão de 5.407 a 23.055 caracteres (mediana 13.710), só usuário 804 a 3.514; total ≈ 540 mil *tokens*.
+- `exit_surface(kind="superseded")` basta para o `supersede`, mas não confere `siblings` (RF-15); `AnthropicClient` tem `effort` fixo em `low`.
+- Custo estimado do ensaio completo ≈ US$ 3,00 (Sonnet 5.5 a US$ 2/10, Haiku 5.5 a US$ 0,10/0,50 por milhão de *tokens*).
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E5a-1 (orçamento, proposta US$ 5), D-E5a-3, D-E5a-4, D-E5a-6 e D-E5a-7 necessárias na M5a.1; D-E5a-2, D-E5a-5, D-E5a-8 e D-E5a-9 nas seguintes.
+- A M5a.1 gasta até US$ 0,60 só depois da decisão do orçamento.
+- Nenhum código da E5a antes da aprovação.
+
+---
+
 ## 13/12/2026 — E2 concluída: M2.5 aprovada, merge e tag `e2-ingestion`
 
 **Branch:** `e2/ingestion` → `feat/memoria-llm`.
