@@ -4,6 +4,88 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.5 aprovada por critérios
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M1.5, `src/llm_memory/storage/recovery.py` (inteiro), `git diff --stat`, `docs/PRDs/PRD-E1-armazenamento.md` (§5.8, M1.5), `docs/PRDs/PRD_memoria-llm.md` (§13.4).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M1.5 é intermediário |
+| Tudo atendido | 3 submilestones e 5 critérios com teste nomeado; matriz operação × ponto de queda completa (`create_head` 6 pontos; `superseded` e `merged` 6; `isolated` 5, sem `after_tmp` porque não tem passo 2), por `recover()` direto e por reabertura da `Store`, comparada byte a byte com a execução sem queda |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos (34 arquivos); `pytest -m "not slow"`: 856 passaram, 15,7 s; cobertura 100% (`surface.py` 87/87, `recovery.py` 74/74, `heads.py` 196/196, `store.py` 50/50); mutações 129/129 da M1.5 e 101/101 da M1.4 reexecutada após o refactor de `heads.py` (relatado pelo subagente; 0 vivas nas duas saídas; `<rascunho>/e1/mutar_m1_5.py`, `mutar_m1_4.reexec_m1_5.saida.txt`) |
+| Nada a decidir | Refinos `*M1.5:*` mais estritos que o PRD, sem mudar regra decidida: `Store.open` falha com `StorageError` se o `recover` achar o que não sabe consertar (princípio 5; o `check` da M1.6 lê sem a `Store`); passo 0 recusa também o que o banco recusaria depois; o `recover` não apaga `leaving_file` cujo `id` é outro (nome reaproveitado); `full_scan` nunca roda no `Store.open` (decisão da E4) |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M1.5` OK |
+| Escopo do diff | `storage/surface.py`, `storage/recovery.py` (novos), `heads.py` (primitivos por nome; `replace_head`/`delete_head` delegam sem mudar comportamento), `store.py`, `__init__.py`, testes, PRD da E1 e WORKLOG; `db.py`, `filenames.py`, `head_format.py` intocados |
+
+Commits: `feat(e1): M1.5 — saída da surface e recovery` e `docs(e1): M1.5 aprovada por critérios`.
+
+---
+
+## 13/12/2026 — E1: M1.5 (saída da `surface` e `recovery`) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5, §7; `references/modelo-worklog.md` §2), `WORKLOG.md` (entradas de 13/12/2026 "M1.4 … — entregue" e "M1.4 aprovada por critérios", com a nota para a M1.5), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §4, §5.3, §5.7 com as anotações `*M1.3:*` e `*M1.4:*`, §5.8, M1.5, D-E1-1, D-E1-7, D-E1-9, D-E1-10, achados 13, 17, 20 e 21, §10), `src/llm_memory/storage/{db,heads,store,filenames,head_format,__init__}.py`, `tests/storage/{test_heads,test_store}.py`, `<rascunho>/e1/mutar_m1_4.py` (script-modelo) e `<rascunho>/e1/prototipo_12_2.py` (cenário de queda da M1.1).
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos (títulos e trechos inventados) e `tmp_path`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.5.1 | `storage/surface.py`: `exit_surface` em quatro passos para `superseded`, `isolated` e `merged` (passo 0 só lê; passo 1 por `Database.record_exit`, com os nomes dos dois `.md` tirados do índice; passo 2 por `replace_file` do sucessor; passos 3 e 4), com os pontos de `hook`; `step_2_done` e `apply_step_2` (compartilhados com o `recovery`); `Store.exit_surface` |
+| M1.5.2 | `storage/recovery.py`: `recover(db, heads, full_scan, hook)` guiado por `pending_creates` e `pending_exits`, sem varrer (lê no máximo dois `.md` por linha); `RecoveryReport`; `full_scan` (regra do PRD mãe); `Store.recover`; `Store.open` roda `recover()` e guarda `Store.recovery_report`. Em `storage/heads.py`, primitivos por nome de arquivo: `read_file`, `replace_file`, `delete_file`, `published_name`, `finish_create`, `remove_temp_files` (`replace_head` e `delete_head` agora delegam a `replace_file` e `delete_file`, sem mudar o comportamento) |
+| M1.5.3 | `<rascunho>/e1/mutar_m1_5.py`, saída em `mutar_m1_5.saida.txt`: 129/129 mortas |
+| Testes | `tests/storage/test_surface.py` (74), `tests/storage/test_recovery.py` (77), `tests/storage/test_heads.py` (+16), `tests/storage/test_store.py` (+5) |
+
+### Evidências (critérios da M1.5)
+
+Matriz operação × ponto de queda (cada célula é um teste parametrizado: depois da exceção injetada, `recover()` direto e, à parte, abertura de uma `Store` nova; o resultado é igual, linha a linha e byte a byte, ao de uma execução idêntica sem queda; `before_commit` volta ao estado de antes):
+
+| Operação | `before_commit` | `after_step_1` | `after_tmp` | `after_link` | `after_step_2` | `after_step_3` | `after_step_4` |
+|---|---|---|---|---|---|---|---|
+| `create_head` | sim | sim | sim | sim | sim | sim (passo 3 é o último) | — |
+| `exit_surface` `superseded` | sim | sim | sim | — | sim | sim | sim |
+| `exit_surface` `isolated` | sim | sim | **não existe** (sem passo 2) | — | sim | sim | sim |
+| `exit_surface` `merged` | sim | sim | sim | — | sim | sim | sim |
+
+| Critério | Teste e resultado |
+|---|---|
+| Saída: um teste por ponto, nos três resultados | `test_superseded_crash_then_recover_reaches_the_normal_end[<ponto>]` (6), `test_merged_crash_then_recover_reaches_the_normal_end[<ponto>]` (6), `test_isolated_crash_then_recover_reaches_the_normal_end[<ponto>]` (5), `test_reopening_the_store_after_a_crash_reaches_the_normal_end[<tipo>-<ponto>]` (17); `isolated` sem `after_tmp`: `test_isolated_has_no_step_2_and_therefore_no_after_tmp_point` |
+| `create_head`: um teste por ponto | `test_create_head_crash_then_recover_leaves_one_md_with_the_id_and_the_stored_triggers[<ponto>]` (6), `..._then_reopening_the_store_...[<ponto>]` (6); com o nome natural ocupado: `test_create_head_crash_with_the_natural_name_taken_recovers_with_the_id_suffix[<ponto>]` (6) |
+| Idempotência | `test_recover_repeated_gives_the_same_state_and_the_second_run_does_nothing`; `test_recover_interrupted_in_the_middle_and_repeated_gives_the_same_state[<ponto>-<ocorrência>-recover\|reopen]` (32: oito pontos de `hook` do `recover`, cada ocorrência) |
+| `full_scan` | `test_full_scan_deletes_an_md_whose_id_is_already_in_memories_with_no_pending_row[superseded\|isolated\|merged]`; sem `full_scan` o `.md` fica (`test_recover_without_full_scan_leaves_a_stale_md_with_no_pending_row_alone`, `test_opening_the_store_does_not_run_the_full_scan`) |
+| Pré-condições do passo 0 | 20 funções `test_step_0_refuses_…` (e a de bytes) em `test_surface.py`: cada um confere `StorageError`, `hook` nunca chamado, nada de texto de `event` na mensagem e banco e bytes de `heads/` iguais antes e depois |
+| Sem varredura | `test_recover_reads_at_most_two_files_per_row_and_never_scans_the_heads` |
+| Suíte | `ruff check` e `ruff format --check` limpos; 856 passaram, 0 pulados, 17 s (os 684 da M1.4 incluídos); 1 lento passou (27 s: montagem 22,4 s logo depois de escrever, 0,73 s aquecida; consulta mediana 7,4 µs, p99 12,1 µs, máxima 162 µs); cobertura `surface.py` 100% (87/87), `recovery.py` 100% (74/74), `heads.py` 100% (196/196), `store.py` 100% (50/50), total 100% |
+
+- **Mutações (129/129 mortas):** script `<rascunho>/e1/mutar_m1_5.py`, saída em `mutar_m1_5.saida.txt`; cada uma roda só os arquivos de teste dos módulos afetados (`surface.py`: `test_surface` e `test_recovery`; `recovery.py`: `test_recovery`, `test_surface` e `test_store`; `heads.py`: `test_heads`, `test_recovery` e `test_surface`; `store.py`: `test_store`, `test_surface` e `test_recovery`), com `uv run --no-sync`, sem `.pyc`, restauração byte a byte e as suítes verdes depois. 53 em `surface.py`: cada pré-condição do passo 0 (16), passo 1 (`previous_id`, `linked_by` por tipo, `title`, nomes dos arquivos, `successor_id`, `linked_by` da linha, `hook`, `after_step_1` removido e antes de gravar), passo 2 (não feito, `previous`, `linked_by`, `consolidated`, `events` do `merged` não regerados, `consolidated`/`previous` do sucessor sobrescritos no `merged`, arquivo errado, `hook`, `step_2_done` em cada ramo), passos 3 e 4 e a ordem dos quatro. 39 em `recovery.py`: (a) limpeza, (b) criação (não refeita, sempre relatada, linha apagada antes, fora de ordem, `hook`), (c) saída (passo 2, `leaving`, linha, ordem, sucessor ausente, `id` do sucessor, `id` do `leaving_file`, índice), `full_scan` (não aplicado, sempre, condição invertida, antes da guiada, sem apagar, sem relato), relatório e os sete pontos de `hook`. 27 em `heads.py` (os primitivos novos) e 10 em `store.py` (abertura e fachada). A primeira execução deixou 1 viva (`remove_temp_files` sem virar `StorageError` quando o `unlink` falha): 1 teste novo, e as 129 reexecutadas, todas mortas. Nenhuma equivalente.
+- **Script da M1.4:** `replace_head` e `delete_head` passaram a delegar a `replace_file` e `delete_file`; nove trechos de `mutar_m1_4.py` foram adaptados (os textos movidos de lugar) e as 101 mutações da M1.4 reexecutadas: 101/101 mortas, `mutar_m1_4.reexec_m1_5.saida.txt`. A M1.7.4 reexecuta todos os scripts.
+
+### Decisões de implementação e desvios
+
+Refinos `*M1.5:*` anotados nas §5.1, §5.7 e §5.8 do PRD, sem mudar regra decidida (o PRD é omisso; escolhido o mais estrito):
+
+1. **Passo 0 recusa mais do que a §5.8 lista (proposta):** `kind` desconhecido, `linked_by` em `isolated`, `linked_by` fora dos três valores, sucessor igual a `leaving`, `leaving` ou sucessor já em `memories`, `isolated` com `leaving` que tem `previous` (o `CHECK` do esquema recusaria no passo 1), `previous` de `leaving` fora de `memories` (chave estrangeira) e `.md` cujo `id` não é o do índice. Tudo isso o banco recusaria (ou descartaria em silêncio, no caso de `linked_by` em `isolated`); aqui recusa antes de qualquer gravação.
+2. **`recover` recusa em vez de sobrescrever (proposta):** sucessor ausente ou com outro `id`, ou `superseded` cujo sucessor já tem outro `previous`, é `StorageError`; a linha fica e nada muda. **Consequência a decidir:** como `Store.open` roda o `recover`, um `.md` malformado ou uma linha nesse estado impede a abertura até o operador corrigir. **Alternativa:** `Store.open` capturar o erro e abrir mesmo assim, deixando o `check` (M1.6) reportar a linha. **Proposta:** manter (princípio 5: erro sobe, nada se esconde); reavaliar na M1.6/M1.7 se o operador precisar abrir para diagnosticar.
+3. **`.md` do `leaving_file` com outro `id` não é apagado:** o nome pode ter sido reaproveitado depois do passo 3 por um `head` vivo; apagar seria perda de dado. Não está na §5.8 ("apaga o `.md` de `memory_id` (por `leaving_file`) se existir"): leio como "o `.md` que tem o `id` de `memory_id`".
+4. **`isolated` chama `after_step_2`** (fronteira sem efeito) e não tem `after_tmp`; o critério do PRD já previa a ausência.
+5. **Pontos de `hook` do `recover`** (a §5.8 pede, sem dar nomes): `after_temp_cleanup`, `after_create_step_2/3`, `after_exit_step_2/3/4`, `after_stale_delete`, e `after_tmp`/`after_link` repassados do passo 2 refeito.
+6. **`full_scan` depois da guiada;** `Store.open` nunca o roda (§5.8: decisão da E4).
+7. **Refactor em `heads.py` sem mudar comportamento:** `replace_head` e `delete_head` delegam aos primitivos por nome. `db.py`, `filenames.py` e `head_format.py` não foram alterados; `cli.py`, `config.py`, `pyproject.toml`, `uv.lock`, `.gitignore`, `CLAUDE.md` e o PRD mãe também não.
+8. **Custo de `exit_surface`:** usa o índice (nome dos arquivos, como a §5.8 manda), então a primeira chamada de um processo paga a montagem (0,7 s aquecida; 19 a 25 s logo depois de escrever 5.000 arquivos, achado 11); o `recover` não paga.
+- **Não feito (fora da M1.5):** `check` (M1.6), CLI e README (M1.6), queda real de processo com `os._exit` e 5.000 `head`s (M1.7), decisão de quando chamar `recover(full_scan=True)` (E4).
+
+### Pendente
+
+- Aprovação da M1.5.
+- Decisão sobre o ponto 2 (abertura que falha enquanto uma linha de recuperação não pode ser terminada).
+- Próximo: M1.6 (`check`, CLI e documentação operacional).
+
+---
+
 ## 13/12/2026 — E1: M1.4 aprovada por critérios
 
 **Branch:** `e1/armazenamento`.

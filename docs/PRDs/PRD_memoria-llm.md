@@ -391,7 +391,7 @@ flowchart LR
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
-| E1 | **Em implementação** (13/12/2026): PRD v1.0 e M1.1 (reconhecimento, achados 1 a 22) aprovados pelo responsável; M1.2 a M1.4 aprovadas por critérios; D-E1-1 a D-E1-13 decididas; próxima: M1.5 | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
+| E1 | **Em implementação** (13/12/2026): PRD v1.0 e M1.1 (reconhecimento, achados 1 a 22) aprovados pelo responsável; M1.2 a M1.5 aprovadas por critérios; D-E1-1 a D-E1-13 decididas; próxima: M1.6 | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
 | E2–E5 | Não iniciadas | — |
 
 **Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):
