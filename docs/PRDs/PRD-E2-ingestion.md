@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E2** (§13.1), requisitos RF-01 a RF-06 (§7.1) e RF-27 (só `ingest`, §7.5), RNF-02, RNF-03, RNF-07, risco R6, decisões D1 a D3, D14, D18, D19, D20 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) e E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) concluídas (tags `e0-fundacao` e `e1-armazenamento`) |
 | Branch | `e2/ingestion`, criada a partir de `feat/memoria-llm` (tag `e2-ingestion` no commit de merge) |
-| Status | **M2.2 concluída e aprovada por critérios** (13/12/2026): texto, conferência literal, gravação conjunta e `event_without_trigger`. Próximo: M2.3. Antes: **PRD v1.0 e M2.1 aprovados** (13/12/2026). |
+| Status | **M2.3 concluída e aprovada por critérios** (13/12/2026): cliente LLM real e falso, extração com até 2 novas tentativas, modelo configurável e chave lida do `.env`. Próximo: M2.4. Antes: **M2.2 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -218,9 +218,9 @@ Mensagem do usuário: `<event>\n{texto normalizado}\n</event>`. Nova tentativa (
 - Novas tentativas (D-E2-5 (D20)): se alguma `memory` falha, uma nova mensagem na mesma conversa
   lista, por posição, as `memory` e os `excerpts` recusados e pede só a correção delas; no máximo
   2 novas tentativas por `event`. Depois, a `memory` que continua falhando é descartada e contada
-  no aviso (`discarded 1 memory: excerpts not literal after 2 retries`).
+  no aviso (`discarded 1 memory: excerpts not literal after 2 retries`). *M2.3:* toda `memory` recusada entra na nova tentativa; a recusada só pelo `title` (`Refusal.title_error`) ganha a linha `memory N: invalid title`; as outras formas seguem a regra acima. A resposta anterior entra como `{"role": "assistant", "content": <o JSON devolvido, como texto>}` (o `LLMClient` não expõe blocos do SDK). `extract` devolve `ExtractionResult(memories, discarded, discard_reasons, calls, input_tokens, output_tokens)`; os motivos (`invalid title`, `no excerpts`, `excerpts not literal`) vêm da primeira regra violada de cada `memory` descartada.
 - `title`s iguais dentro do mesmo `event`: uma `memory` só, com a união dos `excerpts`.
-- Nenhuma `memory` válida: nada é gravado (D-E2-1), código de saída 4.
+- Nenhuma `memory` válida: nada é gravado (D-E2-1), código de saída 4. *M2.3:* `ingest` levanta `NoValidMemoryError` (subclasse de `IngestionError`, com `discarded`, `reasons` e os *tokens* gastos); a CLI da M2.4 a mapeia no código 4, antes dos demais `IngestionError`. `IngestResult` traz `event_id`, `memory_ids`, `title_warnings` (`TitleWarning(position, existing_ids)`, conferidos antes da gravação), descartes, chamadas e *tokens*. A chave do `.env` é copiada por `config.load_api_key_from_dotenv(repo_root, environ)`, chamada pelo `ingest` da CLI; `config.load` não a toca.
 
 ### 5.6 Gravação (`storage/db.py`) — RF-01, RF-03, RF-05
 
@@ -342,23 +342,23 @@ transação.
 
 Objetivo: o caminho do texto às `memory` conferidas, com o cliente falso nos testes.
 
-- [ ] **M2.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M2.3 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M2.3.1** — `llm.py`: `LLMClient`, `LLMReply`, `LLMError`, `AnthropicClient` (§5.4) e `FakeClient`
-- [ ] **M2.3.2** — `ingestion/extract.py`: *prompt* e JSON Schema fixados na M2.1, conferência, novas tentativas e descarte (§5.5, D-E2-5)
-- [ ] **M2.3.3** — `ingestion/ingest.py`: `ingest(store, client, text, source, occurred_at)` → `IngestResult` (ids, avisos de `title` repetido, descartes), sem gravar nada se nenhuma `memory` sobra
-- [ ] **M2.3.4** — `config.py`: `LLM_MEMORY_EXTRACTION_MODEL` (§5.2, D-E2-8) e leitura de `ANTHROPIC_API_KEY` do `.env` quando a variável falta (§5.2, D-E2-3 variante)
+- [x] **M2.3.1** — `llm.py`: `LLMClient`, `LLMReply`, `LLMError`, `AnthropicClient` (§5.4) e `FakeClient` *`tests/test_llm.py`, 23 testes; módulo a 100%*
+- [x] **M2.3.2** — `ingestion/extract.py`: *prompt* e JSON Schema fixados na M2.1, conferência, novas tentativas e descarte (§5.5, D-E2-5) *`tests/ingestion/test_extract.py`, 13 testes; módulo a 100%*
+- [x] **M2.3.3** — `ingestion/ingest.py`: `ingest(store, client, text, source, occurred_at)` → `IngestResult` (ids, avisos de `title` repetido, descartes), sem gravar nada se nenhuma `memory` sobra *`tests/ingestion/test_ingest.py`, 14 testes; módulo a 100%*
+- [x] **M2.3.4** — `config.py`: `LLM_MEMORY_EXTRACTION_MODEL` (§5.2, D-E2-8) e leitura de `ANTHROPIC_API_KEY` do `.env` quando a variável falta (§5.2, D-E2-3 variante) *`tests/test_config.py`, 24 testes novos (modelo e `.env`); módulo a 100%*
 
 **Critérios de aprovação**
 
-- [ ] Testes nomeados com o `FakeClient`: resposta toda literal grava na 1.ª chamada; paráfrase corrigida na 1.ª e na 2.ª nova tentativa; paráfrase depois de 2 novas tentativas descarta só aquela `memory` (3 chamadas no total); todas descartadas não gravam nada; `title`s iguais no mesmo `event` viram uma `memory`; `title` igual a `head` existente gera o aviso com os `id`s.
-- [ ] Testes nomeados do `AnthropicClient` com transporte falso (sem rede): parâmetros enviados (modelo, `output_config` com o schema e o `effort`), `refusal` e `max_tokens` viram `LLMError`, erros do SDK viram `LLMError` com a mensagem da §5.4, sem o valor da chave falsa.
-- [ ] Rede bloqueada em `tests/ingestion/` e em `tests/test_llm.py`; nenhum teste chama a API (RNF-02).
-- [ ] Testes nomeados do `.env`: chave copiada quando a variável falta; variável definida vence o arquivo; `.env` ausente ou sem a linha não é erro; o valor não aparece em nenhuma mensagem nem saída.
-- [ ] Mutação (regra de risco): sem o limite de 2 novas tentativas, o teste do descarte falha.
-- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes nomeados com o `FakeClient`: resposta toda literal grava na 1.ª chamada; paráfrase corrigida na 1.ª e na 2.ª nova tentativa; paráfrase depois de 2 novas tentativas descarta só aquela `memory` (3 chamadas no total); todas descartadas não gravam nada; `title`s iguais no mesmo `event` viram uma `memory`; `title` igual a `head` existente gera o aviso com os `id`s. *`test_ingest.py`: `test_a_literal_reply_saves_the_event_and_its_memories`, `test_a_paraphrase_is_fixed_on_the_first_retry_and_saved`, `test_a_paraphrase_after_two_retries_saves_only_the_other_memory`, `test_all_memories_discarded_save_nothing`, `test_equal_titles_in_one_event_become_one_memory`, `test_a_title_equal_to_an_existing_head_warns_with_the_ids`; `test_extract.py`: `test_a_paraphrase_is_fixed_by_the_second_retry`; todos passam*
+- [x] Testes nomeados do `AnthropicClient` com transporte falso (sem rede): parâmetros enviados (modelo, `output_config` com o schema e o `effort`), `refusal` e `max_tokens` viram `LLMError`, erros do SDK viram `LLMError` com a mensagem da §5.4, sem o valor da chave falsa. *`test_llm.py`: `test_request_carries_model_schema_and_effort`, `test_a_stop_reason_other_than_end_turn_is_an_llm_error` (2 casos), `test_sdk_status_errors_become_short_llm_errors_without_the_key` (4 casos), `test_a_connection_error_becomes_an_llm_error_without_the_key`; passam*
+- [x] Rede bloqueada em `tests/ingestion/` e em `tests/test_llm.py`; nenhum teste chama a API (RNF-02). *fixture `block_network` em `tests/conftest.py` (autouse em `tests/ingestion/conftest.py`); `test_llm.py::test_the_network_is_blocked`; transporte falso `httpx2.MockTransport`*
+- [x] Testes nomeados do `.env`: chave copiada quando a variável falta; variável definida vence o arquivo; `.env` ausente ou sem a linha não é erro; o valor não aparece em nenhuma mensagem nem saída. *`test_config.py`: `test_dotenv_key_is_copied_when_the_variable_is_missing`, `test_a_defined_variable_wins_over_the_dotenv`, `test_a_missing_dotenv_is_not_an_error`, `test_a_dotenv_without_the_line_is_not_an_error` (4 casos), `test_the_key_value_is_never_printed`, `test_an_unreadable_dotenv_is_a_config_error_without_content`; passam*
+- [x] Mutação (regra de risco): sem o limite de 2 novas tentativas, o teste do descarte falha. *17/17 mortas; sem o limite, `test_a_paraphrase_after_two_retries_discards_only_that_memory` falha; `mutar_m2_3.py` no rascunho*
+- [x] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%. *489 passaram, 8 `slow` não selecionados; cobertura 100%*
 
 ### M2.4 — `ingest` na CLI e documentação
 

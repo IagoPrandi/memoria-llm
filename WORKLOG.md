@@ -4,6 +4,73 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E2: M2.3 (Cliente LLM e extração) — aprovada por critérios
+
+**Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente; `git status`; diff de `config.py`; estrutura de `llm.py` (`grep`).
+
+**Implementação:** subagente Sonnet (esforço medium), 0 rodada de correção; conferência dos critérios, leitura dos pontos de integração e commits pelo orquestrador. Submilestones e evidências: entrada "M2.3 … — entregue" abaixo.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M2.3 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (cliente, *prompt* e novas tentativas fixados na M2.1) |
+| Tudo atendido | M2.3.1 a M2.3.4 e os 6 critérios com teste nomeado (entrada abaixo) |
+| Suíte limpa | Lint e formatação limpos; 489 passaram, 8 lentos à parte, 13,4 s; cobertura 100%; mutações 17/17 mortas (relatado pelo subagente, `<rascunho>/e2/mutar_m2_3.py`) |
+| Nada a decidir | Nenhuma D-E2 aberta. Questões do subagente, todas refinos sem mudar regra: variável vazia definida vence o `.env` e valor vazio no `.env` conta como ausente; `.env` ilegível é `ConfigError` (sem esconder erro); `NoValidMemoryError` para o código 4; linha `invalid title` só quando o `title` é o único erro; validação própria do schema (só os tipos usados); credencial ausente faz o SDK levantar `TypeError` — tratado na M2.4: o `ingest` converte esse caso específico na mensagem da §5.4, sem captura genérica |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M2.3`: sem `FALHA` |
+
+Próximo: M2.4 (`ingest` na CLI e documentação), delegada a subagente novo.
+
+---
+
+## 13/12/2026 — E2: M2.3 (Cliente LLM e extração) — entregue
+
+**Branch:** `e2/ingestion`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; PRD da E2 (linhas 108–122, 144–153, 165–224, 258–266, 341–362 e as decisões D-E2-3, D-E2-5, D-E2-8); `ingestion/verify.py`, `text.py`, `errors.py`; `storage/store.py` (`add_event_with_heads`, `ids_for_title`); `config.py`; `tests/test_config.py`, `tests/ingestion/test_verify.py`, `tests/storage/test_store.py`; SDK `anthropic` 2.20.0 instalado (assinatura do cliente, hierarquia das exceções, transporte falso); rascunho `medir_api_final.py` e `mutar_m2_2.py`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M2.3.1 | `llm.py`: `LLMClient` (Protocol), `LLMReply`, `LLMError`, `AnthropicClient(model, *, client=None)` (`max_tokens` 16.000, `effort` `low`, saída estruturada, `max_retries=2` do SDK; `stop_reason` ≠ `end_turn`, bloco de texto ausente, JSON inválido ou fora do schema e erros do SDK viram `LLMError` curto) e `FakeClient(replies)` |
+| M2.3.2 | `ingestion/extract.py`: `SYSTEM_PROMPT` e `SCHEMA` da M2.1, `extract(client, text)` → `ExtractionResult`; até 2 novas tentativas na mesma conversa, lista inteira de volta; descarte do que continua recusado |
+| M2.3.3 | `ingestion/ingest.py`: `ingest(store, client, raw_text, *, source, occurred_at)` → `IngestResult`; `TitleWarning`; `NoValidMemoryError` em `errors.py` (nada gravado) |
+| M2.3.4 | `config.py`: `Config.extraction_model` (`LLM_MEMORY_EXTRACTION_MODEL`, padrão `claude-haiku-5-5`) e `load_api_key_from_dotenv(repo_root, environ)` |
+| Testes | `tests/test_llm.py` (23), `tests/ingestion/test_extract.py` (13), `tests/ingestion/test_ingest.py` (14), `tests/test_config.py` (+24; 1 adaptado); `tests/conftest.py` (fixture `block_network`) e `tests/ingestion/conftest.py` (autouse) |
+
+### Evidências (critérios da M2.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Cenários do `FakeClient` | `test_ingest.py` e `test_extract.py`: literal na 1.ª chamada; paráfrase corrigida na 1.ª (`test_a_paraphrase_is_fixed_on_the_first_retry_and_saved`) e na 2.ª nova tentativa (`test_a_paraphrase_is_fixed_by_the_second_retry`); descarte só daquela `memory` com 3 chamadas; todas descartadas não gravam; `title`s iguais viram uma; aviso de `title` igual a `head` com os `id`s |
+| `AnthropicClient` com transporte falso | `test_llm.py`: parâmetros enviados (modelo, `max_tokens`, `output_config`), `refusal` e `max_tokens`, 401/429/500/400, erro de conexão e *timeout*, nenhuma mensagem contém a chave falsa |
+| Rede bloqueada | `block_network` autouse em `tests/ingestion/` e `usefixtures` em `test_llm.py`; `test_the_network_is_blocked` |
+| `.env` | chave copiada; variável vence; arquivo ausente ou sem a linha; aspas, BOM, CRLF; valor nunca impresso; arquivo ilegível ou não UTF-8 é `ConfigError` sem o conteúdo |
+| Mutação | 17/17 mortas |
+| Lint, formatação, suíte, cobertura | limpos; 489 passaram; cobertura 100% |
+
+- **Mutações:** 17 de 17 mortas; script em `C:/Users/iagoo/AppData/Local/Temp/claude/s/491103535331/scratchpad/e2/mutar_m2_3.py`. Exigidas: (a) sem o limite de 2 novas tentativas e (b) limite de 3 → `test_a_paraphrase_after_two_retries_discards_only_that_memory`; (c) `.env` vence a variável definida → `test_a_defined_variable_wins_over_the_dotenv`. Extras (todas mortas): aspas do `.env`, valor vazio copiado, modelo com espaço, `ingest` grava sem `memory`, aviso sem `id`s, entrada sem validar antes do LLM, nova tentativa sem a resposta anterior, linha `invalid title`, `stop_reason` ignorado, `effort`, `max_tokens`, saída fora do schema aceita, 401 como status genérico, descartes não contados.
+- **Suíte:** 489 passaram, 8 `slow` não selecionados, cerca de 14 s; cobertura total 100%; `llm.py`, `extract.py`, `ingest.py`, `config.py` e `errors.py` a 100%.
+
+### Decisões de implementação e desvios
+
+- *Refino da M2.2 (anotado na §5.5):* toda `memory` recusada entra na nova tentativa; a recusada só pelo `title` ganha `memory N: invalid title`. Se um `title` inválido vem junto de `excerpts` ruins, a linha é a dos `excerpts` (a forma da §5.5).
+- `NoValidMemoryError(IngestionError)` é a escolha para “nenhuma `memory` válida” (a CLI mapeia no código 4, antes do tratamento geral de `IngestionError`). Uma lista vazia devolvida pelo LLM também cai aí, sem nova tentativa (a conferência não recusa nada).
+- Sem `jsonschema` (não há dependência nova): `llm.py` valida só o subconjunto usado (`object`, `array`, `string`, `required`, `additionalProperties`, `items`); outro tipo de schema é `ValueError`.
+- `FakeClient` devolve 100 *tokens* de entrada e 10 de saída por chamada; chamada além do roteiro é `AssertionError`.
+- `load_api_key_from_dotenv` devolve `bool`; variável definida, mesmo vazia, vence o arquivo; valor vazio no arquivo é como linha ausente; primeira ocorrência da chave vale. Arquivo ilegível ou que não é UTF-8 é `ConfigError` (sem o conteúdo).
+- `test_load_reads_only_the_home_variable` virou `test_load_reads_only_the_home_and_model_variables` (a chave continua fora).
+
+### Pendente
+
+- Aprovação da M2.3.
+- Sem a chave, o SDK só falha na chamada, com `TypeError` (“Could not resolve authentication method”), que o `AnthropicClient` não converte em `LLMError`. Proposta para a M2.4: o `ingest` da CLI testa `ANTHROPIC_API_KEY` no ambiente depois de `load_api_key_from_dotenv` e, se falta, recusa com a mensagem da §5.4 (credenciais do `ant` também resolvem pelo SDK, então a conversão em `AnthropicClient` pode ser preferível; decisão do orquestrador).
+
+---
+
 ## 13/12/2026 — E2: M2.2 (Texto, conferência literal e gravação conjunta) — aprovada por critérios
 
 **Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).
