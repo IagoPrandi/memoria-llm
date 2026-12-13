@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5a** (§13.1), objetivos O1 e O5 (§2, medição inicial), RF-11 (só `supersede` e `new root`), RF-15, RNF-02, RNF-03, riscos R1, R2 e R7, decisões D5, D10, D18, D19, D22 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)), E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) e E2 ([PRD-E2-ingestion.md](PRD-E2-ingestion.md)) concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`) |
 | Branch | `e5a/medicao-antecipada`, criada a partir de `feat/memoria-llm` (tag `e5a-medicao-antecipada` no commit de merge) |
-| Status | **M5a.2 concluída e aprovada por critérios** (13/12/2026): `effort` e `enum` no cliente, conjunto das 20 perguntas e consolidação mínima descartável; próximo: M5a.3. Antes: **PRD v1.0 e M5a.1 aprovados** (13/12/2026). |
+| Status | **M5a.3 concluída e aprovada por critérios** (13/12/2026): leitor, juiz numa chamada, preços, execução com retomada e teto, `llm-memory eval`; próximo: M5a.4 (ensaio real). Antes: **M5a.2 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -240,6 +240,10 @@ dizer que não sabe quando a informação não está lá. A data da pergunta (`q
 mensagem nas duas condições. Saída por JSON Schema `{"answer": string}`; modelo do leitor
 (D-E5a-6).
 
+*M5a.3:* `build_context(store, condition, superseded_ids)` reaproveita o formato `[id] title` + `excerpts` da consolidação
+mínima. O `Store` não lista as `memories` superadas; `flat` recebe os `id`s antigos dos `supersedes` da consolidação e lê
+cada um com `get_memory` (`id` que não é `memory` superada é `ValueError`).
+
 ### 5.6 Juiz e diagnóstico (`evaluation/judge.py`) — D-E5a-7
 
 Uma única chamada por pergunta (Haiku 5.5, `effort` `low`) faz o julgamento e o diagnóstico
@@ -255,6 +259,11 @@ Uma única chamada por pergunta (Haiku 5.5, `effort` `low`) faz o julgamento e o
 - Diagnóstico, na mesma chamada: com os `title`s dos `head`s,
   `{"surface_has_obsolete": bool, "surface_has_current": bool}`, para separar erro da consolidação
   de erro do leitor. *M5a.1 (achado 18):* indício, não métrica (errou 1 de 5 no piloto).
+
+*M5a.3:* o *schema* usa `label_a`, `label_b`, `surface_has_obsolete` e `surface_has_current` (`"yes"`/`"no"`, convertidos a
+`bool`); a evidência vai como `(older session) …` e `(newer session) …`, e os `title`s dos `head`s por `id`. Nas perguntas
+de abstenção o *prompt* diz que “não sei” é `abstained` (o acerto) e que dar um valor é `wrong`, como a lista acima; o
+*prompt* do piloto dizia `current` para esse caso, que o piloto não exercitou (só perguntas com resposta).
 
 ### 5.7 Execução e relatório (`evaluation/run.py`, `pricing.py`) — D-E5a-9, O5
 
@@ -274,6 +283,13 @@ Uma única chamada por pergunta (Haiku 5.5, `effort` `low`) faz o julgamento e o
 - `--limit N` e `--question-id ID` (repetível) para o piloto e para depurar.
 - Sem paralelismo: uma pergunta por vez (simples; 20 perguntas cabem em ≈ 15 min).
 
+*M5a.3:* `memory_ids` é a lista de `id`s por `event`, alinhada a `event_ids`. O `result.json` é gravado por inteiro e por
+último; ausente, ilegível, sem algum campo ou de outra pergunta, conta como incompleto e a pasta é refeita. O teto é
+“acima”: acumulado igual ao teto não para; o custo de uma pergunta interrompida por erro não entra no acumulado (não há
+`result.json`); ao parar no teto o `summary.json` não é gravado. Modelo sem preço na tabela e `question_id` que não é
+nome simples de pasta são erros (código 1) antes de qualquer chamada. Custo por `event` = custo da extração ÷ `event`s;
+por `consolidation` = custo ÷ chamadas (`null` se não houve nenhuma). Progresso: uma linha por pergunta em `stderr`.
+
 ### 5.8 CLI (`cli.py`)
 
 ```
@@ -284,6 +300,11 @@ llm-memory eval DATASET --out DIR --max-cost-usd X [--limit N] [--question-id ID
 Códigos: 0 concluído; 1 configuração, entrada inválida ou `LLMError`; 5 teto de custo atingido. O
 2 continua para `consolidate` e `serve` (“not implemented (E3–E4)”). Saída em inglês (D-E0-7);
 mensagens sem conteúdo de `event`, `title` ou resposta, só `id`s e contagens (princípio 5 da E2).
+
+*M5a.3:* o `eval` não lê `LLM_MEMORY_HOME`: `main` o despacha antes de `config.load`, e os modelos vêm de
+`config.load_models` (as mesmas variáveis e regras do `load`, que passa a usá-la). `--out` é conferido por
+`config.within_repository` (a regra do `load`). Padrões: leitor `claude-sonnet-5-5` e juiz `claude-haiku-5-5` (D-E5a-6).
+Erro de disco (`OSError`) também é código 1.
 
 ### 5.9 Dependências
 
@@ -366,24 +387,24 @@ PRD: o código de produção da etapa começa depois dela (Portão do SKILL.md;
 
 ### M5a.3 — Leitor, juiz, relatório e `eval` na CLI
 
-- [ ] **M5a.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M5a.3 aprovado** (13/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M5a.3.1** — `evaluation/answer.py` (§5.5) e `evaluation/judge.py` (§5.6)
-- [ ] **M5a.3.2** — `evaluation/pricing.py` e `evaluation/run.py` (§5.7): retomada, teto, `result.json`, `summary.json`
-- [ ] **M5a.3.3** — `eval` na CLI (§5.8), ajuda e códigos de saída
+- [x] **M5a.3.1** — `evaluation/answer.py` (§5.5) e `evaluation/judge.py` (§5.6) *`test_answer.py` (10 testes) e `test_judge.py` (11); `answer.py` e `judge.py` 100%*
+- [x] **M5a.3.2** — `evaluation/pricing.py` e `evaluation/run.py` (§5.7): retomada, teto, `result.json`, `summary.json` *`test_pricing.py` (5 testes) e `test_run.py` (45); `pricing.py` e `run.py` 100%*
+- [x] **M5a.3.3** — `eval` na CLI (§5.8), ajuda e códigos de saída *`tests/test_cli_eval.py` (29 testes) e 10 novos em `test_config.py` (`load_models`, `within_repository`); `cli.py` e `config.py` 100%*
 
 **Critérios de aprovação**
 
-- [ ] As duas condições recebem as mesmas `memory`, e só a `succession` omite as superadas (teste nomeado).
-- [ ] O leitor nunca recebe a evidência nem a resposta esperada; o juiz não recebe o nome da condição (testes).
-- [ ] Exatamente 6 chamadas ao LLM por pergunta com duas sessões (teste com `FakeClient`).
-- [ ] Retomada: pergunta com `result.json` completo não chama o LLM de novo; pergunta incompleta é refeita do zero (teste e mutação).
-- [ ] Teto: com o acumulado acima de `--max-cost-usd`, código 5 antes de qualquer chamada (teste e mutação).
-- [ ] `--out` dentro do repositório é recusado (teste).
-- [ ] Nenhuma mensagem ou arquivo contém o valor de uma chave falsa definida no ambiente (teste).
-- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%.
+- [x] As duas condições recebem as mesmas `memory`, e só a `succession` omite as superadas (teste nomeado). *`test_both_conditions_get_the_same_memories_and_only_succession_omits_the_superseded`; mutações “succession recebe as superadas”, “flat não recebe”, “fora da ordem de `id`” e “flat sem as superadas no `run`” mortas*
+- [x] O leitor nunca recebe a evidência nem a resposta esperada; o juiz não recebe o nome da condição (testes). *`test_the_reader_never_receives_the_evidence_or_the_expected_answer`, `test_the_judge_never_receives_the_name_of_the_condition`; mutações “leitor recebe a resposta esperada”, “leitor recebe a evidência” e “juiz recebe o nome da condição” mortas*
+- [x] Exatamente 6 chamadas ao LLM por pergunta com duas sessões (teste com `FakeClient`). *`test_a_question_with_two_sessions_makes_exactly_6_calls_to_the_llm` (2 + 1 + 2 + 1) e `test_the_6_calls_come_in_order_when_one_client_serves_every_stage`*
+- [x] Retomada: pergunta com `result.json` completo não chama o LLM de novo; pergunta incompleta é refeita do zero (teste e mutação). *`test_a_complete_question_is_skipped_without_calling_the_llm`, `test_an_incomplete_question_is_redone_from_scratch`; 5 mutações mortas (completo ignorado, pasta não apagada, `result.json` parcial, de outra pergunta, com custo inválido)*
+- [x] Teto: com o acumulado acima de `--max-cost-usd`, código 5 antes de qualquer chamada (teste e mutação). *`test_the_ceiling_stops_with_the_accumulated_cost_before_any_call` (0 chamadas), `test_the_ceiling_returns_5_with_the_spent_value_before_any_call`; 7 mutações mortas (sem teto, `>=`, sem os existentes, só antes da 1.ª, sem somar, código 1, código 6)*
+- [x] `--out` dentro do repositório é recusado (teste). *`test_eval_refuses_an_out_folder_inside_the_repository` (3 casos: pasta, raiz, mais fundo; nada criado); mutações “aceito” e “não vê a própria raiz” mortas*
+- [x] Nenhuma mensagem ou arquivo contém o valor de uma chave falsa definida no ambiente (teste). *`test_no_message_and_no_output_file_contains_the_value_of_the_key` (5 execuções, códigos 1, 1, 0, 5, 1; `stdout`, `stderr` e todos os arquivos de `--out`); 2 mutações (mensagem e `summary.json` com a chave) mortas*
+- [x] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%. *703 passaram, 9 `slow` fora, 31,6 s; cobertura total 100%; 35 de 35 mutações mortas*
 
 ### M5a.4 — Ensaio real e encerramento
 

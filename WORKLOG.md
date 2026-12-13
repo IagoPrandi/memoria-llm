@@ -4,6 +4,76 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E5a: M5a.3 (Leitor, juiz, relatório e `eval` na CLI) — aprovada por critérios
+
+**Branch:** `e5a/medicao-antecipada`. Commits `feat(e5a): M5a.3 — …` e `docs(e5a): M5a.3 aprovada por critérios`; sem remoto (D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente; `git diff` de `src/llm_memory/cli.py` e `config.py`.
+
+Nenhum custo real.
+
+Implementação delegada a um subagente Sonnet com `effort` `high` (retomada depois de falha e teto de custo).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Elegível | M5a.3 não é a M5a.1 nem o último milestone |
+| Tudo atendido | 3 submilestones e 8 critérios com teste nomeado (notas no PRD) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos; 703 aprovados, 9 `slow` fora, 33,4 s; cobertura 100% (meta 90%); mutações 35 de 35 mortas (relatado pelo subagente, `<rascunho>/e5a/m5a3/mutar_m5a_3.py`) |
+| Nada a decidir | 8 questões do subagente classificadas como refinos `*M5a.3:*` ou como aplicação da regra já escrita: `eval` despachado antes do `config.load` (não exige `LLM_MEMORY_HOME`, §5.2; `check` e `ingest` iguais); “não sei” é `abstained` (§5.6), acerto nas perguntas de abstenção; teto com `>` e conferido antes de cada pergunta (§5.7); `memory_ids` por `event`; erros viram `EvalError` sem conteúdo; `question_id` fora de `[A-Za-z0-9][A-Za-z0-9._-]*` recusado; progresso em `stderr`; evidência vazia não é erro. A conferir no ensaio: rótulo do juiz e evidência nas 2 perguntas de abstenção |
+| Documentos | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M5a.3`: OK |
+| Escopo | `answer.py`, `judge.py`, `pricing.py`, `run.py`, `cli.py`, `config.py`, testes, PRD da E5a e WORKLOG; `storage/`, `ingestion/`, `llm.py`, `pyproject.toml` e `uv.lock` intocados |
+
+---
+
+## 13/12/2026 — E5a: M5a.3 (Leitor, juiz, relatório e eval na CLI) — entregue
+
+**Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `references/modelo-worklog.md` (linhas 28–96) da skill prd-etapas, `PRD-E5a-medicao-antecipada.md` (achados 13 a 18; §5.5 a §5.10; M5a.3; D-E5a-5, 7 e 9; notas *M5a.2*), `evaluation/dataset.py`, `evaluation/minimal_consolidation.py`, `cli.py`, `config.py`, `ingestion/ingest.py` (linhas 60–100), `storage/store.py` (linhas 40–100), `llm.py`, `tests/test_cli_ingest.py`, `tests/evaluation/conftest.py` e `tests/evaluation/data/longmemeval_small.json`; no rascunho, `scripts/piloto.py` e `m5a2/mutar_m5a_2.py`.
+
+Nenhum custo real: só `FakeClient`, rede bloqueada; nenhum dado do LongMemEval e nenhum `.env` real nos testes.
+
+**Implementação:** subagente Sonnet, por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M5a.3.1 | `evaluation/answer.py`: `build_context` (`succession` só com `head`s; `flat` com `head`s e as `memories` superadas, `id` crescente, `title` e `excerpts`, sem datas; formato de `_block`) e `answer_question` (mesmo *prompt* do piloto, “Today is …”, `{"answer": string}`). `evaluation/judge.py`: `judge_question` (1 chamada; `A`/`B` sorteados com `random.Random(question_id)`; rótulos de volta às condições; `surface_has_*` como `bool`) com a regra refinada de `abstained` |
+| M5a.3.2 | `evaluation/pricing.py` (tabela do achado 9, data de referência, modelo desconhecido é `PricingError`). `evaluation/run.py`: `run_eval` (por pergunta `memory.db` e `result.json`; `ingest` + `consolidate_event` por `event`; duas respostas; juiz; retomada; teto antes de cada pergunta; `summary.json`) e `format_summary` (tabela) |
+| M5a.3.3 | `cli.py`: `llm-memory eval DATASET --out DIR --max-cost-usd X [--limit N] [--question-id ID ...] [--answer-model M] [--judge-model M]`; códigos 0, 1 e 5 (`EXIT_COST_CEILING`); `--out` dentro do repositório recusado. `config.py`: `load_models` e `within_repository` |
+| Testes | `tests/evaluation/test_answer.py` (10), `test_judge.py` (11), `test_pricing.py` (5), `test_run.py` (45); `tests/test_cli_eval.py` (29); 10 novos em `tests/test_config.py` |
+
+### Evidências (critérios da M5a.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Mesmas `memory` nas duas condições; só a `succession` omite as superadas | `test_both_conditions_get_the_same_memories_and_only_succession_omits_the_superseded`: `succession` = [2, 3, 4], `flat` = [1, 2, 3, 4] |
+| Leitor sem evidência nem resposta esperada; juiz sem a condição | `test_the_reader_never_receives_the_evidence_or_the_expected_answer`, `test_the_judge_never_receives_the_name_of_the_condition`: marcadores ausentes no leitor, presentes no juiz |
+| 6 chamadas por pergunta com duas sessões | `test_a_question_with_two_sessions_makes_exactly_6_calls_to_the_llm`: 2 + 1 + 2 + 1 |
+| Retomada | `test_a_complete_question_is_skipped_without_calling_the_llm` (0 chamadas); `test_an_incomplete_question_is_redone_from_scratch` (6 chamadas, pasta refeita, `check` limpo) |
+| Teto, código 5 antes de qualquer chamada | `test_the_ceiling_stops_with_the_accumulated_cost_before_any_call`, `test_the_ceiling_returns_5_with_the_spent_value_before_any_call`: 0 chamadas |
+| `--out` dentro do repositório | `test_eval_refuses_an_out_folder_inside_the_repository` (3 casos): código 1, nada criado |
+| Sem a chave em mensagem ou arquivo | `test_no_message_and_no_output_file_contains_the_value_of_the_key`: `stdout`, `stderr`, `memory.db`, `result.json`, `summary.json` |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 35 de 35 mortas (retomada 5, teto 7, contextos 6, juiz 5, custo e preços 3, contagens 2, CLI 5, chave 2); `<rascunho>/e5a/m5a3/mutar_m5a_3.py`; código restaurado, SHA-256 conferido a cada uma.
+- **Suíte:** lint e formatação limpos; 703 passaram, 9 `slow` fora, 31,6 s; cobertura total 100%; `answer.py`, `judge.py`, `pricing.py`, `run.py`, `cli.py` e `config.py` 100%.
+
+### Decisões de implementação e desvios
+
+- **`config.py`:** `config.load` exige `LLM_MEMORY_HOME`, e o `eval` não a usa (§5.2). Em vez de tornar a variável opcional, `main` despacha o `eval` antes de `load()`, e dois acréscimos pequenos saem do `load`: `load_models` (os dois modelos) e `within_repository` (regra de “dentro do repositório” do `--out`, que o `load` também usa). `check` e `ingest` não mudam. Registrado no PRD (§5.8, nota *M5a.3*).
+- **Juiz e abstenção:** o PRD (§5.6) diz que, nas perguntas de abstenção, `abstained` é o acerto; o *prompt* do piloto dizia `current`. Segui o PRD. Registrado na §5.6. Pendente: o piloto nunca exercitou esse caso; a M5a.4 mostra se o juiz o aplica.
+- **Teto:** “acima” é `>`; o custo de uma pergunta interrompida por erro não entra no acumulado; ao parar no teto não há `summary.json`. Registrado na §5.7.
+- **`memory_ids`:** lista por `event`, alinhada a `event_ids` (a §5.7 não diz o formato). Registrado na §5.7.
+- **Nada alterado fora do previsto:** `storage/`, `ingestion/`, `consolidation/`, `llm.py`, `dataset.py`, `minimal_consolidation.py`, `pyproject.toml`, `uv.lock` e `.claude/` intocados; `answer.py` importa `_block` de `minimal_consolidation.py`.
+- **Não feito (fora da M5a.3):** nenhuma chamada real; o ensaio das 20 perguntas é a M5a.4.
+
+### Pendente
+
+- Aprovação da M5a.3.
+- Conferir no ensaio (M5a.4) o rótulo do juiz nas 2 perguntas de abstenção.
+
+---
+
 ## 13/12/2026 — E5a: M5a.2 (Conjunto, `effort` e consolidação mínima) — aprovada por critérios
 
 **Branch:** `e5a/medicao-antecipada`. Commits `feat(e5a): M5a.2 — …` e `docs(e5a): M5a.2 aprovada por critérios`; sem remoto (D23).
