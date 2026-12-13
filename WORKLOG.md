@@ -4,6 +4,46 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.2 (Esquema v2 e primitivos de aplicação) — entregue
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** M3.2 e §5.3 do PRD da E3; `storage/db.py`, `surface.py`, `store.py` e `check.py`; `test_surface.py` e `test_ensaio_falha.py`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M3.2.1 | `storage/db.py`: `SCHEMA_VERSION = 2`; tabela `decisions` (`UNIQUE` em `memory_id`, `CHECK` de `outcome`, de `linked_by` e de `new_root` ⇔ `target_id` nulo) e gatilhos `decisions_no_update`/`decisions_no_delete`; banco de versão ≠ 2 recusado com `StorageError` que diz a versão encontrada, a suportada e que o banco deve ser recriado (sem migração, D-E3-3); `Decision` e `get_decision`. `check.py` só passou a esperar a versão 2 (nenhum `code` novo) |
+| M3.2.2 | `storage/outcomes.py`: `record_merge`, `record_supersede`, `record_branch`, `record_late_event`, `record_new_root`, cada uma numa transação com as pré-condições, o efeito, a linha de `decisions` e `hook("before_commit")`; `storage/surface.py`: o corpo de `exit_surface` virou `apply_exit` (roda numa transação aberta; `exit_surface` público inalterado para `evaluation/`); `store.py`: fachada das cinco operações e de `get_decision` |
+| M3.2.3 | `storage/db.py`: `path_to_root(memory_id)` (de `head` ou de `memory`, começando pela própria; `id` desconhecido, laço e `previous` fora de `memories` são `StorageError`); fachada em `Store` |
+| Testes | `tests/storage/test_outcomes.py` (107 testes, sem rede nem LLM); `test_db.py` e `test_check.py` atualizados para a v2 e com o caso do banco v1 recusado |
+
+### Evidências (critérios da M3.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Um teste por resultado: efeito e `decisions` juntos | `test_merge_exits_…`, `test_supersede_exits_…`, `test_branch_gives_…`, `test_late_event_exits_…`, `test_new_root_consolidates_…`: efeito em `heads`/`memories`/`triggers` e linha com `outcome`, `target_id`, `linked_by`, `model`, `decided_at` certos |
+| Falha em `before_commit` nos cinco | `test_failure_at_before_commit_leaves_every_table_as_before` (5): seis tabelas e `sqlite_sequence` iguais; a mesma operação sem falha funciona. `test_hook_runs_inside_the_transaction_after_effect_and_decision` (5): o `hook` roda dentro, com efeito e `decisions` já gravados |
+| Recusas de `previous` e de N | `test_branch_and_late_event_refuse_a_target_outside_the_open_depths` (10: `head` `pending`, `head` consolidado, `isolated`, `merged`, inexistente); `test_merge_and_supersede_refuse_a_target_that_is_not_a_consolidated_head` (8); `test_a_consolidated_new_is_refused`, `test_a_new_that_is_not_a_head_is_refused`, `test_a_new_that_already_has_a_previous_is_refused`, `test_a_new_that_already_has_a_decision_is_refused` (5 cada); `linked_by`, `model` e `decided_at` inválidos; mensagens sem `title` nem texto |
+| `UPDATE` e `DELETE` em `decisions` | `test_update_and_delete_on_decisions_are_refused_by_the_database`: o banco recusa (“decisions is immutable”), tabelas iguais; mais os testes dos `CHECK`, do `UNIQUE` e das chaves estrangeiras |
+| `path_to_root` | `test_path_to_root_of_a_head_with_a_two_level_chain`, `…_of_a_memory_of_the_depths`, `…_of_a_root_is_only_itself`, `…_follows_a_branch`, `…_of_an_unknown_id_is_an_error_not_an_empty_list`, laço e `previous` ausente |
+| Banco v1 e `check` | `test_a_v1_database_is_refused_with_a_message_that_says_to_recreate_it` (escrita e leitura; arquivo intacto); `test_check_is_clean_on_a_v2_database_with_the_five_outcomes_applied`: lista vazia |
+
+- **Mutações:** 45 de 45 mortas (`<rascunho>/e3/mutar_m3_2.py`; uma é o laço sem guarda, morta por tempo esgotado); código restaurado (SHA-256 conferido, `.pyc` limpo a cada mutação).
+- **Suíte:** lint e formatação limpos; 814 passaram, 9 desmarcados, 44 s; cobertura total 100%; `storage/outcomes.py` 100%.
+
+### Decisões de implementação e desvios
+- Nomes: `record_*` em vez de `branch_from` e `mark_new_root`; as cinco operações compartilham uma função interna `_record`. Refino anotado na §5.3 (`*M3.2:*`).
+- `merge` e `supersede` exigem que H seja `head` já consolidado; `branch` e `late_event`, que o alvo seja `memory` das `depths` sem `isolated` nem `merged`; `model` e `decided_at` não vazios; `decided_at` vem do chamador (o `storage` não lê relógio).
+- `path_to_root` recusa laço e `previous` fora de `memories` (o esquema não os impede): `StorageError`, nunca repetição sem fim.
+- O mutante “`.pyc` velho”: mutação e restauração na mesma hora e com o mesmo tamanho enganam o cache de bytecode; o script apaga os `.pyc` a cada mutação.
+
+### Pendente
+- Aprovação da M3.2.
+
+---
+
 ## 13/12/2026 — E3: M3.1 aprovada; portão do código aberto
 
 **Branch:** `e3/consolidation`. Commit `docs(e3)` da M3.1; sem push (D23).

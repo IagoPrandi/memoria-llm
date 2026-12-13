@@ -25,6 +25,7 @@ TABLES = {
     "memories": ["id", "title", "previous_id", "isolated", "merged_into", "linked_by"],
     "triggers": ["event_id", "memory_id", "excerpts"],
     "heads": ["id", "title", "previous_id", "linked_by", "consolidated"],
+    "decisions": ["id", "memory_id", "outcome", "target_id", "linked_by", "model", "decided_at"],
 }
 
 
@@ -283,10 +284,10 @@ def test_storage_error_is_raised_when_a_pragma_does_not_hold(db, pragma, substit
     refusing.conn.close()
 
 
-# ---------------------------------------------------------------- esquema v1
+# ---------------------------------------------------------------- esquema v2
 
 
-def test_new_database_has_exactly_the_five_strict_tables(db):
+def test_new_database_has_exactly_the_six_strict_tables(db):
     rows = db.conn.execute("PRAGMA table_list").fetchall()
 
     tables = {
@@ -323,7 +324,7 @@ def test_events_and_memory_ids_use_autoincrement(db):
     assert "AUTOINCREMENT" in sql["memory_ids"]
 
 
-def test_schema_has_only_the_six_immutability_triggers(db):
+def test_schema_has_only_the_eight_immutability_triggers(db):
     names = {
         row[0] for row in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
     }
@@ -335,12 +336,14 @@ def test_schema_has_only_the_six_immutability_triggers(db):
         "memories_no_delete",
         "triggers_no_update",
         "triggers_no_delete",
+        "decisions_no_update",
+        "decisions_no_delete",
     }
 
 
-def test_new_database_has_user_version_1(db):
-    assert SCHEMA_VERSION == 1
-    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+def test_new_database_has_user_version_2(db):
+    assert SCHEMA_VERSION == 2
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_reopening_keeps_the_data_and_does_not_recreate_the_schema(layout):
@@ -356,13 +359,31 @@ def test_reopening_keeps_the_data_and_does_not_recreate_the_schema(layout):
 def test_unknown_newer_schema_version_is_a_storage_error(layout, write):
     with Database.open(layout, write=True):
         pass
-    set_user_version(layout.db_path, 2)
+    set_user_version(layout.db_path, 3)
     before = digest(layout.db_path)
 
-    with pytest.raises(StorageError, match="unsupported schema version 2") as error:
+    with pytest.raises(StorageError, match="unsupported schema version 3") as error:
         Database.open(layout, write=write)
 
     assert str(layout.db_path) in str(error.value)
+    assert digest(layout.db_path) == before
+
+
+@pytest.mark.parametrize("write", [True, False], ids=["write", "read"])
+def test_a_v1_database_is_refused_with_a_message_that_says_to_recreate_it(layout, write):
+    """D-E3-3: sem migração; o banco v1 não é tocado e a mensagem manda recriá-lo."""
+    with Database.open(layout, write=True):
+        pass
+    set_user_version(layout.db_path, 1)
+    before = digest(layout.db_path)
+
+    with pytest.raises(StorageError) as error:
+        Database.open(layout, write=write)
+
+    message = str(error.value)
+    assert "unsupported schema version 1" in message
+    assert "supports only version 2" in message
+    assert "recreate the database" in message
     assert digest(layout.db_path) == before
 
 
@@ -384,7 +405,7 @@ def test_empty_database_file_gets_the_schema_when_opened_to_write(layout):
     layout.db_path.write_bytes(b"")
 
     with Database.open(layout, write=True) as database:
-        assert database.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert database.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert count(database, "events") == 0
 
 
@@ -453,7 +474,7 @@ def test_open_for_read_does_not_discard_a_journal_with_a_zeroed_header(layout):
     assert digest(layout.db_path) == database_before
 
 
-def test_new_database_ends_the_opening_with_user_version_1_and_no_journal(layout):
+def test_new_database_ends_the_opening_with_the_schema_version_and_no_journal(layout):
     with Database.open(layout, write=True) as database:
         assert database.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert not database.conn.in_transaction
@@ -1019,7 +1040,7 @@ def test_add_event_with_heads_stores_the_title_in_nfc(db):
 def test_add_event_with_heads_leaves_the_schema_version_alone(db):
     joint(db, [("T.", ["Ana"])])
 
-    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
 
 
 def test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_nothing(db):

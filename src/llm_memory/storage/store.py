@@ -1,4 +1,4 @@
-"""Fachada do armazenamento (PRD E1, §5.0): fina, sobre `Database` e `exit_surface`.
+"""Fachada do armazenamento (PRD E1, §5.0): fina, sobre `Database`, `exit_surface` e `outcomes`.
 
 `Store` só abre para gravar (cria a pasta sob demanda, D-E0-4) e não roda nenhuma recuperação: toda
 operação é uma transação, então uma queda não deixa estado a consertar. O `check` lê por conta
@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from types import TracebackType
 from typing import Self
 
-from llm_memory.storage.db import Database, HeadRow, Hook, MemoryRow, Trigger
+from llm_memory.storage import outcomes
+from llm_memory.storage.db import Database, Decision, HeadRow, Hook, MemoryRow, Trigger
 from llm_memory.storage.layout import Layout
 from llm_memory.storage.surface import exit_surface as run_exit_surface
 
@@ -79,6 +80,87 @@ class Store:
         run_exit_surface(
             self.db, leaving, kind=kind, successor=successor, linked_by=linked_by, hook=hook
         )
+
+    def record_merge(
+        self,
+        new: int,
+        head: int,
+        *,
+        linked_by: str,
+        model: str,
+        decided_at: str,
+        hook: Hook | None = None,
+    ) -> None:
+        """`merge`: `new` sai como `merged` em `head` e a `decision` é gravada (§5.3)."""
+        outcomes.record_merge(
+            self.db, new, head, linked_by=linked_by, model=model, decided_at=decided_at, hook=hook
+        )
+
+    def record_supersede(
+        self,
+        new: int,
+        head: int,
+        *,
+        linked_by: str,
+        model: str,
+        decided_at: str,
+        hook: Hook | None = None,
+    ) -> None:
+        """`supersede`: `head` sai como `superseded`, `new` ganha `previous` e a `decision`."""
+        outcomes.record_supersede(
+            self.db, new, head, linked_by=linked_by, model=model, decided_at=decided_at, hook=hook
+        )
+
+    def record_branch(
+        self,
+        new: int,
+        previous: int,
+        *,
+        linked_by: str,
+        model: str,
+        decided_at: str,
+        hook: Hook | None = None,
+    ) -> None:
+        """`branch` (`branch_from` do PRD): `new` ganha `previous` das `depths` e a `decision`."""
+        outcomes.record_branch(
+            self.db,
+            new,
+            previous,
+            linked_by=linked_by,
+            model=model,
+            decided_at=decided_at,
+            hook=hook,
+        )
+
+    def record_late_event(
+        self,
+        new: int,
+        older: int,
+        *,
+        linked_by: str,
+        model: str,
+        decided_at: str,
+        hook: Hook | None = None,
+    ) -> None:
+        """`late_event`: `new` sai como `isolated`; `older` fica só na `decision`."""
+        outcomes.record_late_event(
+            self.db, new, older, linked_by=linked_by, model=model, decided_at=decided_at, hook=hook
+        )
+
+    def record_new_root(
+        self, new: int, *, linked_by: str, model: str, decided_at: str, hook: Hook | None = None
+    ) -> None:
+        """`new_root` (`mark_new_root` do PRD): `new` fica consolidada e a `decision` é gravada."""
+        outcomes.record_new_root(
+            self.db, new, linked_by=linked_by, model=model, decided_at=decided_at, hook=hook
+        )
+
+    def get_decision(self, memory_id: int) -> Decision | None:
+        return self.db.get_decision(memory_id)
+
+    def path_to_root(self, memory_id: int) -> list[int]:
+        """`id`s de `memory_id` (`head` ou `memory`) até a raiz, começando por ele."""
+        return self.db.path_to_root(memory_id)
 
     def get_head(self, memory_id: int) -> HeadRow | None:
         return self.db.get_head(memory_id)
