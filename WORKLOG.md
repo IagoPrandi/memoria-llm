@@ -4,6 +4,27 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E5a: M5a.2 (Conjunto, `effort` e consolidação mínima) — aprovada por critérios
+
+**Branch:** `e5a/medicao-antecipada`. Commits `feat(e5a): M5a.2 — …` e `docs(e5a): M5a.2 aprovada por critérios`; sem remoto (D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente; `git diff` de `src/llm_memory/llm.py` e `config.py`; `src/llm_memory/evaluation/minimal_consolidation.py` linhas 36–88; notas `*M5a.2:*` do PRD (§5.3, §5.4).
+
+Nenhum custo real.
+
+Implementação delegada a um subagente Sonnet com `effort` `high` (regras de integridade sobre dados gravados: `supersede` por `exit_surface`, `siblings`, um `supersede` por `memory`).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Elegível | M5a.2 não é a M5a.1 nem o último milestone |
+| Tudo atendido | 3 submilestones e 6 critérios com teste nomeado (notas no PRD) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos; 593 aprovados, 9 `slow` fora, 32,4 s; cobertura 100% (meta 90%); mutações 28 de 28 mortas (relatado pelo subagente, `<rascunho>/e5a/m5a2/mutar_m5a_2.py`) |
+| Nada a decidir | 6 questões do subagente classificadas como refinos `*M5a.2:*` (texto do *prompt* medido no piloto, `""` = `new root`, `new_roots` = novas sem `supersede`, erro com menos de 18 + 2 perguntas, `ValueError` em `event` sem `head`, tuplas); nenhuma muda regra decidida |
+| Documentos | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M5a.2`: OK |
+| Escopo | Só `llm.py`, `config.py`, `evaluation/`, testes, PRD da E5a e WORKLOG; `storage/`, `ingestion/`, `cli.py`, `pyproject.toml` e `uv.lock` intocados |
+
+---
+
 ## 13/12/2026 — E5a: M5a.2 (Conjunto, effort e consolidação mínima) — entregue
 
 **Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda aprovação.
