@@ -4,6 +4,73 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E5a: M5a.4 aprovada; Definition of Done assinada; seguir para a E3
+
+**Branch:** `e5a/medicao-antecipada`. Commit `docs(e5a): M5a.4 aprovada; Definition of Done assinada`.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M5a.4; `summary.json` e dois `result.json` do ensaio (`07741c44`, `031748ae`); `references/modelo-worklog.md` §5; §2.4, M5a.4 e §8 do PRD da E5a.
+
+O responsável: “seguir para a E3, DoD assinada, pode fazer merge e tag”.
+
+| Item | Registro |
+|---|---|
+| Decisão (D-E5a-7) | **Seguir para a E3** |
+| M5a.4 | Aprovada pelo responsável. Execução delegada a um subagente Sonnet com `effort` `medium` (ensaio e análise, sem código) |
+| Revisão do orquestrador | Suíte inteira com os `slow`: 712 aprovados, 58,0 s, cobertura 100%; `ruff` limpo; `summary.json` confere com o relatório (16 × 11 `current`; 28 `supersede`s; US$ 0,2117); `07741c44` e `031748ae` conferidos (perguntas sobre o valor anterior) |
+| Correção | Achado 25: 20 chamadas de `consolidation`, não 40 (US$ 0,086 ÷ US$ 0,0043) |
+| Definition of Done | Assinada; todos os itens marcados com evidência |
+| Gasto da E5a | US$ 0,3559 de US$ 1,00 |
+
+---
+
+## 13/12/2026 — E5a: M5a.4 (Ensaio real e encerramento) — entregue
+
+**Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda aprovação e assinatura da DoD.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `.claude/skills` (só `readme`, não aplicável), `references/modelo-worklog.md` (linhas 28–96) da skill prd-etapas, `PRD-E5a-medicao-antecipada.md` (achados 13 a 18; §5.7 e §5.8; M5a.4; §8; D-E5a-7), `evaluation/run.py` e `evaluation/judge.py`, `evaluation/answer.py`, `storage/db.py` (esquema); no rascunho, `m5a4/` com `analisar.py`, `credencial.py`, `docs_m5a4.py` e `worklog_m5a4.py`.
+
+Custo real: **US$ 0,2117** no ensaio (orçamento da execução US$ 0,80; D-E5a-1); gasto total da E5a US$ 0,1442 (piloto) + US$ 0,2117 = **US$ 0,3559** de US$ 1,00, saldo US$ 0,6441. Uma só execução de `llm-memory eval`, sem retomada; nenhuma outra chamada paga.
+
+**Implementação:** subagente Sonnet, por delegação do orquestrador; aguarda a revisão dele. Nenhum código, teste, configuração, `pyproject.toml`, `uv.lock`, `.claude/` nem PRD mãe alterado.
+
+| Submilestone | Entregue |
+|---|---|
+| M5a.4.1 | `llm-memory eval` nas 20 perguntas: código 0, 259 s, 20 de 20 `result.json`, 0 decisões ignoradas, 28 `supersede`s; `stdout` e `summary.json` no rascunho (`m5a4/saida/`, fora do repositório) |
+| M5a.4.2 | Análise de `result.json` e `memory.db` (somente leitura): 18 sem abstenção, `succession` 16 `current`, 1 `obsolete`, 0 `wrong`, 1 `abstained`; `flat` 11 `current`, 0 `obsolete`, 7 `wrong`, 0 `abstained`; 2 de abstenção: `abstained` nas duas condições. Conferido à mão (achado 20): `succession` 17 `current`, 1 `wrong`; `flat` 13 a 15 `current`. 28 `supersede`s: 20 certos, 5 `merge`, 2 refinamentos, 1 errado (perde “em casa”). Custo por `event` US$ 0,00045 e por `consolidation` US$ 0,0043 |
+| M5a.4.3 | Suíte inteira com os `slow`: 3.13, 712 passaram em 49,7 s; 3.12, 712 passaram em 88,5 s; cobertura 100%. `check`: 20 de 20 `memory.db` com código 0. Credencial: 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída (41 arquivos) e `git log --all -p` |
+| M5a.4.4 | Lugar da decisão deixado no PRD (M5a.4.4 e §8) e abaixo; **não decidido** |
+| Documentos | PRD da E5a: §2.4 (achados 19 a 27), notas de evidência com caixas desmarcadas, status; `WORKLOG.md` |
+
+### Evidências (critérios da M5a.4)
+
+| Critério | Medição |
+|---|---|
+| 20 de 20 `result.json` completos | 20 de 20; `summary.json` gravado; saída 0 |
+| Gasto total da E5a dentro do orçamento | US$ 0,3559 de US$ 1,00 |
+| Credencial: 0 ocorrências | 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p` (valor lido do `.env` dentro do script; só contagens impressas) |
+| Checklist da §8 completo e assinado | ***Pendente do responsável*** |
+
+### Resultados e o que o guia de D-E5a-7 indica (sem decidir)
+
+- **Respostas:** a `succession` tem mais `current` que a `flat` (16 × 11 pelo juiz; 17 × 13 a 15 conferido à mão). `obsolete`: 1 × 0 pelo juiz, mas o caso (`07741c44`, pergunta “inicialmente”) é erro do juiz; 0 × 0 à mão.
+- **Causas:** o `abstained` da `succession` (`031748ae`) vem de uma consolidação correta numa pergunta que pede também o valor inicial (o desenho descarta o histórico); os 7 `wrong` da `flat` são do leitor diante de dois valores sem data. Nenhum erro da `succession` por valor antigo na `surface` ou por valor novo não extraído.
+- **Juiz:** 36 das 40 respostas conferidas concordam (4 divergências, 2 limítrofes); as 2 perguntas de abstenção chegaram com evidência vazia ao juiz, sem erro.
+- **`surface`:** o diagnóstico do juiz marcou valor antigo em 12 de 20; conferido, 4 (3 nas 18 respondíveis), sem efeito na resposta.
+- **Guia:** pelas respostas (mais `current`), **seguir**; pelo diagnóstico (`surface_has_obsolete` em mais de 2 perguntas), **ajustar**; **parar** não se aplica.
+
+### Decisões de implementação e desvios
+
+- **Pytest e `uv --python 3.12` em série com o ensaio:** a suíte em 3.12 recria o `.venv`; foi rodada só depois do ensaio, para não mexer no ambiente da execução em curso.
+- **Não feito (fora da M5a.4 ou aguardando):** decisão do responsável, atualização do PRD mãe, merge e tag (orquestrador).
+
+### Pendente
+
+- Aprovação da M5a.4 (orquestrador).
+- **Decisão do responsável (D-E5a-7): seguir para a E3, ajustar ou parar.** Citação literal: ***Pendente do responsável***.
+- Assinatura da Definition of Done da E5a (§8), PRD mãe, merge `--no-ff` e tag `e5a-medicao-antecipada`: ***Pendente do orquestrador***.
+
+---
+
 ## 13/12/2026 — E5a: M5a.3 (Leitor, juiz, relatório e `eval` na CLI) — aprovada por critérios
 
 **Branch:** `e5a/medicao-antecipada`. Commits `feat(e5a): M5a.3 — …` e `docs(e5a): M5a.3 aprovada por critérios`; sem remoto (D23).

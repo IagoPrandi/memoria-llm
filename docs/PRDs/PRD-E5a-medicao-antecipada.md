@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5a** (§13.1), objetivos O1 e O5 (§2, medição inicial), RF-11 (só `supersede` e `new root`), RF-15, RNF-02, RNF-03, riscos R1, R2 e R7, decisões D5, D10, D18, D19, D22 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)), E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) e E2 ([PRD-E2-ingestion.md](PRD-E2-ingestion.md)) concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`) |
 | Branch | `e5a/medicao-antecipada`, criada a partir de `feat/memoria-llm` (tag `e5a-medicao-antecipada` no commit de merge) |
-| Status | **M5a.3 concluída e aprovada por critérios** (13/12/2026): leitor, juiz numa chamada, preços, execução com retomada e teto, `llm-memory eval`; próximo: M5a.4 (ensaio real). Antes: **M5a.2 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M5a.4 aprovada e Definition of Done assinada** (13/12/2026): responsável decidiu seguir para a E3 (“seguir para a E3, DoD assinada, pode fazer merge e tag”). Antes: **M5a.4 entregue** (13/12/2026): sucessão 16 `current` contra 11 da memória plana nas 18 perguntas; US$ 0,3559 de US$ 1. |
 
 ---
 
@@ -100,6 +100,22 @@ Scripts descartáveis em `<rascunho>/e5a/scripts/` (`piloto.py`, `depurar_cons.p
 | 16 | **Direção do efeito** | `succession`: 5 `current`; `flat`: 3 `current`, 1 `obsolete` (5K: dá 27:12), 1 `wrong` (Wells Fargo: lista US$ 350 mil e US$ 400 mil sem escolher) | Favorável à sucessão, em amostra pequena (risco do §10); o ensaio de 20 segue sem mudança de desenho |
 | 17 | **Concordância do juiz** | 9 de 10 julgamentos conferidos pelo orquestrador; a divergência: resposta que lista o valor antigo e o novo sem escolher foi `wrong` nesta rodada e `abstained` na 1.ª | Critério da M5a.1 atendido (≥ 9 de 10); juiz continua Haiku 5.5 (D-E5a-6); regra refinada na §5.6 |
 | 18 | **O diagnóstico da `surface` erra** | 4 de 5 certos; em `6a1eabeb` o juiz marcou `memories_have_obsolete = yes`, mas nenhum `head` nem `excerpt` da `surface` contém “27:12” (consulta ao `memory.db`) | O diagnóstico é indício, não métrica; a M5a.4.2 confere os `supersede`s à mão (já previsto) |
+
+### 2.4 Medições da M5a.4 (13/12/2026)
+
+Scripts descartáveis em `<rascunho>/e5a/m5a4/` (`analisar.py`, `credencial.py`, `docs_m5a4.py`); uma execução de `llm-memory eval` nas 20 perguntas (18 sem abstenção e 2 de abstenção, D-E5a-3) com `--max-cost-usd 0.80`: código de saída 0, 259 s (≈ 4 min 19 s), 20 de 20 `result.json`, 0 decisões ignoradas; conjunto com SHA-256 `821a2034…8620c` (o de sempre); credencial lida do `.env` pelo `eval`, nunca exibida. Gasto do ensaio: **US$ 0,2117** (US$ 0,0106 por pergunta); gasto total da E5a: US$ 0,1442 (piloto) + US$ 0,2117 = **US$ 0,3559** de US$ 1,00 (saldo US$ 0,6441). Resultados por condição na tabela do `stdout`; análise de `result.json` e `memory.db` somente leitura.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 19 | **Resultado por condição (juiz)** | 18 sem abstenção: `succession` 16 `current`, 1 `obsolete`, 0 `wrong`, 1 `abstained`; `flat` 11 `current`, 0 `obsolete`, 7 `wrong`, 0 `abstained`. 2 de abstenção: as duas condições `abstained` nas duas | Diferença de 5 perguntas a favor da `succession` em `current`; em `obsolete` a conta do juiz é 1 × 0 (contra a `succession`), mas o único caso é erro do juiz (achado 20) |
+| 20 | **Conferência dos rótulos do juiz** | Li as 40 respostas (36 + 4 de abstenção) com pergunta, resposta esperada e evidência: 36 concordam e 4 divergem. (a) `07741c44` (“onde guardo *inicialmente* os tênis?”, esperado “debaixo da cama”): a `succession` respondeu “debaixo da cama”, igual ao esperado, e o juiz marcou `obsolete`; certo é `current` (o conjunto pergunta pelo valor antigo). (b) `031748ae`: a `succession` deu só o valor atual (5) e disse não saber o inicial; o juiz marcou `abstained`, mas a resposta dá um valor; certo é parcial (`wrong` pela regra da §5.6). (c) `ce6d2d27` e (d) `08e075c7`, `flat`: dizem “há conflito” e concluem “sexta-feira” e “9 meses” (o valor certo); o juiz marcou `wrong`, mas elas escolhem. Em `945e3d21` e `f9e8c073` (`flat`) a resposta declara o conflito e inclina para o valor certo: limítrofes, mantive `wrong`. Nas 4 respostas de abstenção, 4 de 4 concordam | A regra da §5.6 (“lista os dois sem escolher é `wrong`”) deixa a classe limítrofe. Conferido à mão: `succession` 17 `current`, 0 `obsolete`, 0 `abstained`, 1 `wrong`; `flat` 13 a 15 `current`, 3 a 5 `wrong`. A ordem entre as condições não muda; a diferença cai de 5 para 2 a 4 perguntas |
+| 21 | **Evidência das 2 perguntas de abstenção** | Chegou **vazia** ao juiz nas duas (`6aeb4375_abs`, `031748ae_abs`): o conjunto não marca `has_answer` nelas. O juiz decidiu só pela resposta esperada (“a informação não basta”) e pelos `title`s | Sem erro: as 4 respostas “não sei” foram `abstained` e certas. A nota *M5a.3* da evidência vazia está confirmada; nenhuma correção |
+| 22 | **`supersede`s conferidos à mão (todos os 28)** | **20 certos**, **5 `merge`** (mesmo `title`: `830ce83f` viagem com amigos; `71315a70` série de esculturas; `07741c44` doação de sapatos; `031748ae` “Senior Software Engineer”; `6aeb4375_abs` jantar), **2 refinamentos inofensivos** (`184da446` “lendo o livro” → “lendo e na página 220”; `6aeb4375_abs` falafel “considerando” → “vai servir”) e **1 errado** (`71315a70`: “trabalha numa escultura de oceano abstrata em casa” → “passou 10 a 12 horas na escultura”; perde “em casa”, sem efeito em pergunta alguma). O fato perguntado foi superado nas 16 perguntas em que o valor muda (as outras 2 sem abstenção são a contagem dos restaurantes e `07741c44`, sem `supersede` do fato); `08e075c7` (“6 meses” → “tem um Fitbit”, valor só no `excerpt`) e `89941a93` (“três bicicletas” → “comprou uma híbrida”) trocam o valor sem repeti-lo no `title` novo | Taxa de erro do `supersede`: 1 de 28 (4%) e de baixo impacto, contra 1 de 9 no piloto (achado 15); nenhum erro do tipo “viagem diferente” (R1) apareceu. |
+| 23 | **Causa de cada erro** | `succession`: o `obsolete` (`07741c44`) é erro do juiz, não do sistema; o `abstained` (`031748ae`) vem da consolidação **correta** (superou “4 engenheiros” por “5”) numa pergunta que pede também o valor inicial: a `succession` descarta o histórico por desenho, o `flat` o mantém. `flat` (7 `wrong`, 3 a 5 depois da conferência): todos do **leitor** diante dos dois valores sem data no contexto (3 sem escolher: `6a1eabeb`, `852ce960`, `0f05491a`; 4 escolhendo ou inclinando). Nenhuma resposta da `succession` errou por valor antigo na `surface` ou por valor novo não extraído | O ganho da sucessão vem de o leitor não ver o valor antigo; o custo é não responder perguntas sobre o passado (1 de 18 aqui; o conjunto de *knowledge update* cobre pouco isso) |
+| 24 | **Diagnóstico da `surface`** | Juiz: `surface_has_obsolete` em 12 de 20 e `surface_has_current` em 17 de 20. Conferido nos 12 `title`s dos `head`s: em 8 não há valor antigo (`6a1eabeb`, `852ce960`, `945e3d21`, `ce6d2d27`, `a1eacc2a`, `184da446`, `4d6b87c8`, `0f05491a`); em 4 há resto do valor antigo, nenhum com efeito na resposta: `830ce83f` (“visitar Rachel em Chicago”), `9ea5eabc` (3 `head`s sobre a viagem ao Havaí), `07741c44` (a resposta esperada é o valor “antigo”), `031748ae_abs` (pergunta de abstenção). Em `08e075c7` o juiz deu `current` = não, mas o `title` 9 diz “tem um Fitbit” e o `excerpt`, “9 meses” | O diagnóstico exagera (12 do juiz, 4 conferidos, 3 nas 18 respondíveis) e erra nos dois sentidos, como no achado 18: é indício, não métrica; a decisão se apoia nas respostas |
+| 25 | **Custo por `event` e por `consolidation`** | 40 `event`s e 20 chamadas de `consolidation` (o 1.º `event` de cada pergunta não chama o LLM; *corrigido pelo orquestrador: o texto entregue dizia 40*). Por estágio (US$): extração 0,0179, `consolidation` 0,0860, respostas 0,1045, juiz 0,0033; total 0,2117. Por `event` (extração): **US$ 0,00045**; por chamada de `consolidation`: **US$ 0,0043**; por pergunta: US$ 0,0106 (piloto: 0,0103) | O5, medição inicial: a `consolidation` custa 9,6 vezes a extração por `event` (Sonnet × Haiku e *prompt* maior). Estimativa do achado 13 (US$ 0,21) confirmada |
+| 26 | **Guia de D-E5a-7 aplicado (sem decidir)** | Seguir: `succession` com mais `current` (16 × 11; à mão 17 × 13 a 15) e com **menos `obsolete`**? 1 × 0 pelo juiz, 0 × 0 à mão. Ajustar: diferença de até 1 pergunta? não (5; à mão 2 a 4); `surface_has_obsolete` em mais de 2 perguntas? sim pelo juiz (12), 3 a 4 conferidas (achado 24), nenhuma com resposta errada. Parar: `succession` com menos `current` que `flat`? não | O guia, lido à letra, aponta **seguir** pela métrica de respostas (mais `current`) e **ajustar** pelo diagnóstico da `surface` (mais de 2 perguntas); não aponta **parar**. O `obsolete` de 1 × 0 vem do erro do juiz. A leitura é do responsável |
+| 27 | **Verificações da M5a.4.3** | Suíte inteira com os `slow`: 3.13, 712 passaram em 49,7 s; 3.12, 712 passaram em 88,5 s; cobertura total 100% nas duas. `llm-memory check` nos 20 `memory.db`: 20 com código 0 (“no problems found”). Busca do valor da credencial (lido do `.env` no script, só contagens): `src/` 0, `tests/` 0, `docs/` 0, `WORKLOG.md` 0, pasta de saída (41 arquivos, com os 20 `memory.db`) 0, `git log --all -p` (2,4 MB) 0 | Critérios de credencial e de integridade dos bancos atendidos; nenhum dado do conjunto nem saída do ensaio no repositório |
 
 ## 3. Escopo
 
@@ -408,21 +424,21 @@ PRD: o código de produção da etapa começa depois dela (Portão do SKILL.md;
 
 ### M5a.4 — Ensaio real e encerramento
 
-- [ ] **M5a.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M5a.4 aprovado** (13/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência *aprovado pelo responsável: “seguir para a E3, DoD assinada, pode fazer merge e tag”*
 
 **Submilestones**
 
-- [ ] **M5a.4.1** — `llm-memory eval` nas 20 perguntas, com `--max-cost-usd` igual ao saldo do orçamento; números na §2.4 (medições da M5a.4)
-- [ ] **M5a.4.2** — Análise: por condição, `current`/`obsolete`/`wrong`/`abstained`; diagnósticos da `surface`; todos os `supersede`s conferidos à mão; custo por `event` e por `consolidation`
-- [ ] **M5a.4.3** — Suíte inteira (com os `slow`) em 3.13 e 3.12; busca da credencial; `check` limpo nos `memory.db` das perguntas
-- [ ] **M5a.4.4** — Decisão do responsável registrada: seguir para a E3, ajustar ou parar (D-E5a-7); PRD mãe atualizado
+- [x] **M5a.4.1** — `llm-memory eval` nas 20 perguntas, com `--max-cost-usd` igual ao saldo do orçamento; números na §2.4 (medições da M5a.4) *exit 0, 259 s, 20 `result.json`, US$ 0,2117 (achados 19 e 25)*
+- [x] **M5a.4.2** — Análise: por condição, `current`/`obsolete`/`wrong`/`abstained`; diagnósticos da `surface`; todos os `supersede`s conferidos à mão; custo por `event` e por `consolidation` *achados 19 a 26: 28 `supersede`s (20 certos, 5 `merge`, 2 refinamentos, 1 errado); juiz conferido em 40 respostas (36 concordam); custo por `event` US$ 0,00045 e por `consolidation` US$ 0,0043*
+- [x] **M5a.4.3** — Suíte inteira (com os `slow`) em 3.13 e 3.12; busca da credencial; `check` limpo nos `memory.db` das perguntas *3.13 e 3.12: 712 passaram (49,7 s e 88,5 s); `check` 20 de 20 com código 0; credencial 0 em tudo (achado 27)*
+- [x] **M5a.4.4** — Decisão do responsável registrada: seguir para a E3, ajustar ou parar (D-E5a-7); PRD mãe atualizado ***Seguir para a E3**, decidido pelo responsável em 13/12/2026:* “seguir para a E3, DoD assinada, pode fazer merge e tag”; *PRD mãe v1.21 (§13.4, lições da E5a)*
 
 **Critérios de aprovação**
 
-- [ ] 20 de 20 perguntas com `result.json` completo, ou a falta explicada.
-- [ ] Gasto total da E5a dentro do orçamento (D-E5a-1).
-- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, documentos, pasta de saída e `git log --all -p`.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [x] 20 de 20 perguntas com `result.json` completo, ou a falta explicada. *20 de 20; 0 decisões ignoradas*
+- [x] Gasto total da E5a dentro do orçamento (D-E5a-1). *US$ 0,3559 de US$ 1,00 (piloto 0,1442 + ensaio 0,2117)*
+- [x] Credencial: 0 ocorrências em `src/`, `tests/`, documentos, pasta de saída e `git log --all -p`. *0 em todos, valor lido do `.env` só dentro do script (achado 27)*
+- [x] Checklist da §8 completo e assinado pelo responsável. *Assinado em 13/12/2026: “seguir para a E3, DoD assinada, pode fazer merge e tag”*
 
 ### Resumo e sequência
 
@@ -436,14 +452,14 @@ PRD: o código de produção da etapa começa depois dela (Portão do SKILL.md;
 
 ## 8. Definition of Done da E5a
 
-- [ ] Todos os critérios de M5a.1–M5a.4 marcados, com evidência.
-- [ ] Números das duas condições nas 20 perguntas registrados no PRD (§2.4) e no WORKLOG.
-- [ ] Custo por `event` e por `consolidation` registrado (O5, medição inicial).
-- [ ] Decisão do responsável (seguir, ajustar ou parar) registrada, com citação literal.
-- [ ] Gasto real dentro do orçamento (D-E5a-1 (D19)).
-- [ ] Nenhuma credencial no código, na configuração, em relatório, banco ou histórico git; nenhum dado do conjunto no repositório.
-- [ ] Documentação suficiente para iniciar a E3 sem contexto adicional (o que a consolidação mínima ensinou, no PRD mãe).
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [x] Todos os critérios de M5a.1–M5a.4 marcados, com evidência. *M5a.1 aprovada pelo responsável; M5a.2 e M5a.3 por critérios; M5a.4 pelo responsável (13/12/2026)*
+- [x] Números das duas condições nas 20 perguntas registrados no PRD (§2.4) e no WORKLOG. *§2.4, achados 19 e 20, e WORKLOG de 13/12/2026*
+- [x] Custo por `event` e por `consolidation` registrado (O5, medição inicial). *Achado 25: US$ 0,00045 por `event` e US$ 0,0043 por `consolidation`*
+- [x] Decisão do responsável (seguir, ajustar ou parar) registrada, com citação literal. *Seguir para a E3: “seguir para a E3, DoD assinada, pode fazer merge e tag” (WORKLOG, 13/12/2026)*
+- [x] Gasto real dentro do orçamento (D-E5a-1 (D19)). *US$ 0,3559 de US$ 1,00*
+- [x] Nenhuma credencial no código, na configuração, em relatório, banco ou histórico git; nenhum dado do conjunto no repositório. *Achado 27: 0 ocorrências; `git status` só com `.claude/` fora do controle*
+- [x] Documentação suficiente para iniciar a E3 sem contexto adicional (o que a consolidação mínima ensinou, no PRD mãe). *Lições nos achados 22 a 24 e 26; registro no PRD mãe v1.21, §13.4 (“Lições da E5a para a E3 e a E5b”)*
+- [x] Merge e tag realizados; PRD mãe atualizado. *Merge `--no-ff` em `feat/memoria-llm` e tag `e5a-medicao-antecipada` (hash no WORKLOG); PRD mãe v1.21*
 
 ## 9. Decisões
 
@@ -455,7 +471,7 @@ PRD: o código de produção da etapa começa depois dela (Portão do SKILL.md;
 | D-E5a-4 | O que vira `event`: a sessão inteira ou só os turnos do usuário? | M5a.1 | ~~Sessão inteira, comparada na M5a.1 (v0.1)~~ **Proposta v0.2**: só as falas do usuário — toda a evidência está nelas (achado 11) e o texto cai ≈ 90%; sem a comparação das duas formas no piloto **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
 | D-E5a-5 | Contra o que a sucessão é comparada? | M5a.3 | ~~`flat` e `flat_dated` (v0.1)~~ **Proposta v0.2**: uma memória plana, `flat`, com as mesmas `memory`, sem datas, na ordem de ingestão: só a organização muda (princípio 1); a sucessão não usa datas (D10). A plana com datas (base mais forte, M3) fica para a E5b. Mesmo leitor e mesmo *prompt* nas duas **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
 | D-E5a-6 | Quais modelos e `effort` em cada papel? | M5a.1 | **Proposta**: extração Haiku 5.5 `low` (E2, sem mudança); `consolidation` Sonnet 5.5 `low` (D18); leitor Sonnet 5.5 `low` (representa o agente); juiz e diagnóstico Haiku 5.5 `low`, numa chamada por pergunta (*v0.2*), trocados pelo Sonnet 5.5 se a concordância da M5a.1.3 ficar abaixo de 9 em 10. `effort` vira parâmetro do `AnthropicClient`, padrão `low` **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
-| D-E5a-7 | Como o resultado é medido e como se decide seguir? | M5a.1 | **Proposta**: classes `current`, `obsolete`, `wrong`, `abstained` (§5.6); a métrica principal é o número de `obsolete` e de `current` por condição nas 18 perguntas sem abstenção (*v0.2*). Guia para a decisão do responsável (não automático): **seguir** para a E3 se a sucessão tiver mais `current` e menos `obsolete` que `flat`; **ajustar** (*prompt* da consolidação, repetido só nas perguntas erradas dentro do orçamento) se a diferença for de até 1 pergunta ou se o diagnóstico mostrar `surface_has_obsolete` em mais de 2 perguntas; **parar** e rever a arquitetura se a sucessão tiver menos `current` que `flat` **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
+| D-E5a-7 | Como o resultado é medido e como se decide seguir? | M5a.1 | **Proposta**: classes `current`, `obsolete`, `wrong`, `abstained` (§5.6); a métrica principal é o número de `obsolete` e de `current` por condição nas 18 perguntas sem abstenção (*v0.2*). Guia para a decisão do responsável (não automático): **seguir** para a E3 se a sucessão tiver mais `current` e menos `obsolete` que `flat`; **ajustar** (*prompt* da consolidação, repetido só nas perguntas erradas dentro do orçamento) se a diferença for de até 1 pergunta ou se o diagnóstico mostrar `surface_has_obsolete` em mais de 2 perguntas; **parar** e rever a arquitetura se a sucessão tiver menos `current` que `flat` **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). **Aplicado em 13/12/2026:** o responsável decidiu **seguir para a E3** (“seguir para a E3, DoD assinada, pode fazer merge e tag”; achados 19–26). |
 | D-E5a-8 | Como funciona a consolidação mínima? | M5a.2 | **Proposta**: §5.4 — um *prompt* por `event`, `memory` novas contra os `head`s de `event`s anteriores (`siblings` fora, RF-15); no máximo um `supersede` por `memory` nova e por `head` (D5); decisões inválidas ignoradas e contadas; `supersede` por `exit_surface` com `linked_by = ingestion`; `new root` fica `consolidated = 0` (achado 7). Nada de `merge`, `branch` ou `late event` **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
 | D-E5a-9 | Como proteger o custo durante o ensaio? | M5a.3 | **Proposta**: `--max-cost-usd` obrigatório, conferido antes de cada pergunta pelo custo calculado a partir dos *tokens* (tabela de preços do achado 9); retomada por pergunta (`result.json` completo é pulado); uma pergunta por vez **Decidido em 13/12/2026** (responsável aprovou o PRD v0.2: “aprovado, pode rodar o piloto”). |
 
