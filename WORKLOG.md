@@ -4,6 +4,68 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.8 aprovada; Definition of Done assinada
+
+**Branch:** `e1/armazenamento`. Commits: `6626f83` (`feat(e1): M1.8 — heads no SQLite e enxugamento`)
+e o `docs(e1)` desta entrada.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M1.8; `git status`, `git diff
+--stat`; `surface.py` (`exit_surface`), `db.py` (esquema `heads`, `create_head`), diff de
+`config.py`; Status, M1.8 e §8 do PRD da E1; `references/modelo-worklog.md` §5.
+
+O responsável: “aprovado, pode fazer o merge e a tag”.
+
+| Item | Registro |
+|---|---|
+| Subagente | `effort` high: integridade de dados persistidos (esquema e transações) |
+| Revisão do orquestrador | Escopo do diff só em `storage/`, `config.py`, testes, README, PRD e WORKLOG; `pyproject.toml`, `uv.lock` e `.gitignore` intocados. Lint e formatação limpos; `uv run pytest -q` (inteira, 3.13): 320 passaram em 6,4 s, cobertura 100%; `verificar_prd.py` e `verificar_portao.py --milestone M1.8` OK; busca dos termos removidos em `src/` e `tests/`: 0 linhas |
+| Python 3.12 | 320 passaram (relatado pelo subagente) |
+| Mutações | 10/10 mortas, só regras de integridade (relatado pelo subagente; `mutar_m1_8.py` no rascunho) |
+| Segredos | 0 `*.db` e 0 `heads/` no histórico; 0 `ANTHROPIC_API_KEY` com valor; `sk-ant-` só como prefixo citado em documentos |
+| Refinos `*M1.8:*` | sem o limite de 300 caracteres do `title` (existia pelo nome de arquivo; teto, se preciso, na E3); recusa do substituto isolado mantida; `check` com `hot_journal` ou `unknown_schema_version` relata só esse problema |
+| Definition of Done | Assinada; itens marcados com evidência |
+
+---
+
+## 13/12/2026 — E1: M1.8 (`head`s no SQLite e enxugamento) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda revisão do orquestrador.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; `docs/PRDs/PRD-E1-armazenamento.md` (§5.0 e M1.8, colados na tarefa); `src/llm_memory/storage/` (`db.py`, `surface.py`, `store.py`, `layout.py`, `check.py`, `__init__.py`, `normalize_title` de `filenames.py`); `src/llm_memory/config.py` (regra dos 120 caracteres); `tests/storage/` e `tests/` (estrutura, `test_db.py`, `test_check.py`, `test_ensaio_falha.py`, `test_cli.py`, `test_config.py`); `README.md` (`check`, pasta de dados, o que fazer quando o `check` acusa).
+
+### Entregue
+- `src/llm_memory/storage/db.py`: esquema v1 redefinido (tabela `heads`, índice `heads_title`, `linked_by` sem `read`, sem `pending_*`), `HeadRow`, `normalize_title`, `create_head`, `get_head`, `heads_list`, `ids_for_title`; saem `create_memory_record`, `record_exit`, `delete_pending_*` e as consultas de `pending_*`.
+- `src/llm_memory/storage/surface.py`: `exit_surface` numa transação, com o passo 0 lendo `heads`, as inserções em `memories`, a cópia de `trigger`s (`merged`), a atualização do sucessor (`superseded`) e a remoção da linha de `heads`.
+- `src/llm_memory/storage/store.py`: fachada fina sobre `Database` e `exit_surface`, sem `recovery`.
+- `src/llm_memory/storage/check.py`: 8 `code`s por consulta SQL em `mode=ro`.
+- `src/llm_memory/storage/layout.py`, `storage/__init__.py`, `config.py`: layout só com `home` e `db_path`; reexport enxuto; sem o limite de 120 caracteres.
+- Apagados: `filenames.py`, `head_format.py`, `heads.py`, `recovery.py` e `test_filenames.py`, `test_head_format.py`, `test_heads.py`, `test_recovery.py`, `test_ensaio_5000_heads.py`.
+- `tests/`: `test_db.py` (128), `test_surface.py` (33), `test_check.py` (38), `test_ensaio_falha.py` (16, 8 `slow`), `test_layout.py` (6), `test_store.py` (6), `test_cli.py` (52), `test_config.py` (39); total 320 (eram 1.067).
+- `README.md`: `check`, pasta de dados e tabela dos 8 `code`s, sem `heads/`, `recovery` nem o limite de 120 caracteres.
+- `docs/PRDs/PRD-E1-armazenamento.md`: Status, notas de evidência da M1.8 e da §8, refinos `*M1.8:*` na §5.0.
+
+### Evidências (critérios da M1.8)
+| Critério | Evidência |
+|---|---|
+| Falha em `before_commit` e queda real | `test_ensaio_falha.py`: exceção (4 operações) e queda real com `os._exit(1)` (4 + 4 com diário quente, `slow`); banco igual (dump) e `check == []` |
+| Estado de cada saída; recusas sem alterar o banco | `test_surface.py` (33 testes, 24 recusas; `refused()` confere o dump igual) |
+| Um teste por `code`; `check` não altera nada | `test_check.py` (38); `test_check_changes_nothing_and_creates_nothing[4 estados]` |
+| `heads_list()` com 5.000 `head`s < 1 s | `test_heads_list_with_5000_heads_takes_less_than_a_second` (não precisou de `slow`) |
+| Busca de termos proibidos | 0 linhas em `src` e `tests` |
+| Suíte 3.13 e 3.12, cobertura, lint, mutações | 3.13.18: 312 rápidos em 4,6 s + 8 lentos em 2,9 s; 3.12.16: 312 em 6,2 s + 8 em 2,7 s; 320 juntos em 7,3 s e 8,0 s; cobertura 100% (449 instruções); `ruff` limpo; mutações 10/10 mortas (`mutar_m1_8.py` no rascunho): imutabilidade (2), `CHECK` de `heads`, `exit_surface` em duas transações, lista vazia em `create_head`, D-E1-14, `foreign_keys`, `BEGIN IMMEDIATE`, `broken_merge` sem `excerpts`, `hot_journal` |
+| Conferência real (pasta temporária, `LLM_MEMORY_HOME`) | script com 6 `event`s, 5 `head`s e as 3 saídas: `llm-memory check` saiu 0 (`check: no problems found`); pasta ausente saiu 1 (`data folder does not exist: ...`, nada criado); `trigger` órfão inserido à mão com `foreign_keys` desligado saiu 3 (`sqlite_integrity: foreign_key_check: ...` e `orphan_trigger: memory 999 ...`) |
+
+### Decisões de implementação e desvios
+- `*M1.8:*` anotados na §5.0 do PRD: `normalize_title` recusa também o substituto isolado; o passo 0 roda dentro da transação; `check` com `hot_journal` ou `unknown_schema_version` relata só esse problema; `Store` ganha as consultas e perde `recover`, `read_head` e afins.
+- Questão com proposta: a `normalize_title` da M1.3 limitava o `title` a 300 caracteres, por causa do nome de arquivo; a §5.0 lista só NFC, vazio, controle e quebra de linha, então o limite não foi levado. Proposta: manter sem limite (o SQLite aceita qualquer tamanho); se o responsável quiser um teto contra `title` gigante vindo do LLM, a E3 o impõe ao validar a saída do modelo.
+- Questão com proposta: o critério pede “`check` sem problemas” depois da queda real com o diário do cabeçalho zerado, mas o `check` acusa `hot_journal` enquanto o arquivo existir; os testes conferem `check == []` **depois** da reabertura da `Store` (que apaga o diário, D-E1-14), como o critério diz (“reabertura da `Store` e `check` sem problemas”).
+- A cobertura só de lentos (`-m slow`) fica abaixo de 90% porque o `addopts` aplica `--cov-fail-under` a qualquer seleção; a suíte inteira e a rápida passam.
+
+### Pendente
+- M1.8.5: DoD, merge e tag (responsável).
+
+---
+
 ## 13/12/2026 — E1: M1.8 (`head`s no SQLite) incluída; D-E1-16 a D-E1-19 decididas; M1.7 substituída
 
 **Branch:** `e1/armazenamento`. Commits: `1035e5c` (M1.7 entregue, preservada sem aprovação) e o

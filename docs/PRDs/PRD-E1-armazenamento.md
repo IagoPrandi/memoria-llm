@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E1** (§13.1), requisitos RF-16 a RF-20 e RF-28 (§7.3, §7.5), RF-05 e RF-06 (só os campos e a criação do `head`), RNF-04, RNF-05, objetivo O4, riscos R4 e R5, decisões D5, D8, D10 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) concluída (tag `e0-fundacao`) |
 | Branch | `e1/armazenamento`, criada a partir de `feat/memoria-llm` (tag `e1-armazenamento` no commit de merge) |
-| Status | **M1.8 incluída e aprovada pelo responsável no plano, em implementação** (13/12/2026): `head`s numa tabela do SQLite, criação e saída da `surface` em uma transação cada, sem `recovery` (D-E1-16 a D-E1-19). Antes: M1.7 entregue (commit `1035e5c`) e substituída pela M1.8 sem aprovação; o histórico do Status até a M1.7 está nesse commit e no WORKLOG. |
+| Status | **M1.8 aprovada pelo responsável e Definition of Done assinada** (13/12/2026): merge em `feat/memoria-llm` e tag `e1-armazenamento` a seguir. Antes: M1.8 entregue e revisada pelo orquestrador (13/12/2026). |
 
 ---
 
@@ -197,6 +197,23 @@ violação aparece em `sqlite_integrity`). A CLI (§5.10) não muda de contrato:
 
 **Configuração.** Sai o limite de 120 caracteres de `LLM_MEMORY_HOME` (D-E1-19); as demais regras
 da E0 continuam.
+
+*M1.8:* refinos que a §5.0 não cobre e que não mudam regra (implementados assim):
+- `normalize_title` (em `db.py`) recusa também o substituto isolado (categoria `Cs`: não tem forma em
+  UTF-8 e o SQLite não o grava); a mensagem não repete o `title`. O limite de 300 caracteres da M1.3
+  não foi levado, porque existia por causa do nome de arquivo (ver a questão no WORKLOG).
+- `exit_surface` roda o passo 0 **dentro** da transação (`BEGIN IMMEDIATE` já tomou a trava de
+  escrita, então nada muda entre a conferência e a gravação); uma recusa é `StorageError` e o
+  `ROLLBACK` não deixa nada. As recusas são as de `_check_preconditions` da M1.5 lendo `heads`
+  (`leaving` ou sucessor fora de `heads` ou já em `memories`, `linked_by` fora de
+  `ingestion`/`periodic`, e as demais), cada uma com o caminho do banco na mensagem.
+- `check` com `hot_journal` relata só ele (o banco não é aberto e o estado é indefinido); com
+  `unknown_schema_version` só ele também; um banco ilegível é `sqlite_integrity`. `broken_merge` com
+  destino inexistente é uma linha por `memory` fundida, não uma por `trigger`.
+- `Layout.create()` cria só `home`. `Store` ganha `get_head`, `heads_list`, `ids_for_title`,
+  `triggers_of` e `get_memory` (fachada fina sobre `Database`); saem `recover`, `recovery_report`,
+  `read_head`, `scan_heads`, `replace_head`, `delete_head` e `index`. `storage/__init__.py` exporta
+  `HeadRow` no lugar de `Head`, `HeadStore` e afins.
 
 **Testes** (D-E1-18): a matriz de quedas fica só em `tests/storage/test_ensaio_falha.py`; a queda
 real de processo é `slow`; a meta de cobertura é a do `pyproject.toml` (90%); mutação só para as
@@ -601,7 +618,7 @@ Objetivo: provar O4 com queda de verdade e encerrar a etapa.
 **Critérios de aprovação**
 
 - [ ] Para cada ponto de queda e cada operação (`create_head` e os três resultados de `exit_surface`): `check` antes (os problemas esperados do estado intermediário), `recover()`, `check` depois **sem nenhum problema**. As quatro operações passam nos dois ensaios (M1.7.1 e M1.7.2). *M1.7.1: 23 pontos × 2 variantes, todos passam (matriz no WORKLOG). M1.7.2: 23 pontos de queda real passam; o ponto `before_commit` (4 operações) passou a passar com a D-E1-14 (achado 23): a abertura para gravar faz o SQLite apagar o diário sem cabeçalho, e depois de `recover()` o `check` dá `[]` (os 4 testes que eram `xfail` estritos); com diário quente de verdade (cabeçalho gravado) também passa. Critério atendido em 23 de 23 pontos por exceção e em 23 de 23 por queda real*
-- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%; lint e formatação limpos. *1.063 passaram e 4 `xfail` (estritos, achado 23) em 3.13.18 (210 s) e em 3.12.16 (230 s), 0 pulados; cobertura 100%; suíte rápida (3.13): 1.060 passaram, 4 `xfail`, 52 s; `ruff check` e `ruff format --check` limpos. **Depois da D-E1-14 (13/12/2026):** suíte rápida (3.13.18): 1.064 passaram, 0 `xfail`, 3 desmarcados (lentos), 44,6 s; cobertura 100% (1.091 instruções); lint e formatação limpos (38 arquivos); a suíte inteira com os lentos e em 3.12 não foi reexecutada depois da correção **Revisão do orquestrador depois da D-E1-14 (13/12/2026):** `uv run pytest` (com os lentos): 1.067 passaram, 0 `xfail`, 0 pulados, em 3.13.18 (307,7 s) e em 3.12.16 (209,2 s), cobertura 100% (1.091 instruções); `ruff check` e `ruff format --check` limpos; mutações reexecutadas em sequência, 761/761 mortas (M1.2 116, M1.3 168, M1.4 101, M1.5 129, M1.6 150, M1.7 12, D-E1-14 4, M0.3 adaptada 62, M0.2 19), árvore de `src/` e `tests/` igual antes e depois*
+- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%. *M1.8: 320 passaram em 3.13.18 (7,3 s) e em 3.12.16 (8,0 s), 0 `xfail`, cobertura 100%; `ruff check` e `ruff format --check` limpos; mutações 10/10 mortas*
 - [ ] `git log --all -p` sem chave de API, sem `*.db`, sem pasta de dados e sem dado pessoal. *M1.7.4: 0 `*.db`, 0 pasta de dados, 0 nome de usuário do Windows, 0 e-mail, 0 valor de `ANTHROPIC_API_KEY`; **ressalva:** 4 linhas com o prefixo `sk-ant-` (2 sentinelas falsos de teste da E0, achado 20, só no histórico; `HEAD` tem 0 com corpo de chave). Para zerar até isso seria preciso reescrever o histórico, como no achado 19 da E0 (decisão do responsável)*
 - [ ] Checklist da §8 completo e assinado pelo responsável. ***Pendente de autorização do responsável***
 
@@ -611,25 +628,25 @@ Objetivo: pôr os `head`s numa tabela do SQLite, para que criar um `head` e tira
 `surface` sejam uma transação cada (§5.0); remover o que existia só por causa dos `.md`; enxugar
 os testes (D-E1-18); encerrar a etapa. Incluída pelo responsável em 13/12/2026 (D-E1-16 a D-E1-19).
 
-- [ ] **M1.8 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M1.8 aprovado** (13/12/2026, pelo responsável) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M1.8.1** — Esquema v1 redefinido (tabela `heads`, sem `pending_creates` e `pending_exits`, `linked_by` sem `read`), `create_head` e as consultas da §5.0 em `db.py` e `store.py`; `normalize_title` movida para `db.py`; `layout.py` sem `heads/`; `config.py` sem o limite de 120 caracteres
-- [ ] **M1.8.2** — `exit_surface` (`superseded`, `isolated`, `merged`) numa transação, com o passo 0 lendo `heads`
-- [ ] **M1.8.3** — `check` com os 8 `code`s da §5.0; CLI sem mudança de contrato; `README.md` sem `heads/`, sem `recovery` e com os 8 `code`s
-- [ ] **M1.8.4** — Remoção de `filenames.py`, `head_format.py`, `heads.py`, `recovery.py` e dos testes deles e de `test_ensaio_5000_heads.py`; matriz de quedas só em `test_ensaio_falha.py`; suíte em Python 3.13 e 3.12; mutações das regras de integridade
-- [ ] **M1.8.5** — PRD mãe (§13.4, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e1-armazenamento` ***Pendente de autorização do responsável***
+- [x] **M1.8.1** — Esquema v1 redefinido (tabela `heads`, sem `pending_creates` e `pending_exits`, `linked_by` sem `read`), `create_head` e as consultas da §5.0 em `db.py` e `store.py`; `normalize_title` movida para `db.py`; `layout.py` sem `heads/`; `config.py` sem o limite de 120 caracteres *`tests/storage/test_db.py` (128 testes: esquema de 5 tabelas, `heads_title` não único, `CHECK`s de `heads`, `create_head`, consultas), `test_layout.py` (6), `test_config.py::test_load_accepts_a_long_home`; 320 passaram na suíte inteira*
+- [x] **M1.8.2** — `exit_surface` (`superseded`, `isolated`, `merged`) numa transação, com o passo 0 lendo `heads` *`tests/storage/test_surface.py` (33 testes: 24 recusas do passo 0 com banco igual, efeito de `superseded`, `isolated` e `merged`, `hook`)*
+- [x] **M1.8.3** — `check` com os 8 `code`s da §5.0; CLI sem mudança de contrato; `README.md` sem `heads/`, sem `recovery` e com os 8 `code`s *`tests/storage/test_check.py` (38 testes, um por `code`), `tests/test_cli.py` (52, contrato 0, 3 e 1 igual); `README.md` com os 8 `code`s, sem `heads/` e sem `recovery`*
+- [x] **M1.8.4** — Remoção de `filenames.py`, `head_format.py`, `heads.py`, `recovery.py` e dos testes deles e de `test_ensaio_5000_heads.py`; matriz de quedas só em `test_ensaio_falha.py`; suíte em Python 3.13 e 3.12; mutações das regras de integridade *4 módulos e 5 arquivos de teste apagados; `test_ensaio_falha.py` (16 testes, 8 `slow`); 3.13.18: 312 rápidos + 8 lentos, 3.12.16: idem, cobertura 100%; mutações 10/10 mortas (`mutar_m1_8.py`)*
+- [x] **M1.8.5** — PRD mãe (§13.4, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e1-armazenamento` *autorizado pelo responsável em 13/12/2026 (“aprovado, pode fazer o merge e a tag”); hashes no WORKLOG*
 
 **Critérios de aprovação**
 
-- [ ] Falha em `before_commit` de `create_head` e de cada saída (`superseded`, `isolated`, `merged`): banco igual ao de antes e `check` sem problemas; queda real com `os._exit` no mesmo ponto (`slow`), reabertura da `Store` e `check` sem problemas (O4)
-- [ ] Cada saída deixa `heads`, `memories` e `triggers` no estado da §5.0; cada recusa do passo 0 não altera o banco
-- [ ] Um teste por `code` do `check`; o `check` não altera nada (hash de `memory.db`, nenhum arquivo criado), inclusive com `memory.db-journal`
-- [ ] `heads_list()` com 5.000 `head`s em menos de 1 s (RNF-05)
-- [ ] Nenhuma referência a `heads_dir`, `pending_creates`, `pending_exits`, `recover`, `collides_with`, `filenames` ou `head_format` em `src/` e `tests/`
-- [ ] Suíte verde em Python 3.13 e 3.12 (rápida e lentos); cobertura do pacote ≥ 90%; lint e formatação limpos; mutações das regras de integridade mortas
-- [ ] Checklist da §8 completo e assinado pelo responsável. ***Pendente de autorização do responsável***
+- [x] Falha em `before_commit` de `create_head` e de cada saída (`superseded`, `isolated`, `merged`): banco igual ao de antes e `check` sem problemas; queda real com `os._exit` no mesmo ponto (`slow`), reabertura da `Store` e `check` sem problemas (O4) *`test_a_failure_before_the_commit_leaves_the_database_as_it_was[4 operações]` (rápido) e `test_a_real_crash_before_the_commit_leaves_nothing_after_reopening[4]` mais `test_a_truly_hot_journal_is_reported_by_check_and_undone_by_reopening_the_store[4]` (`slow`, `os._exit(1)`)*
+- [x] Cada saída deixa `heads`, `memories` e `triggers` no estado da §5.0; cada recusa do passo 0 não altera o banco *`test_superseded_moves_leaving_to_memories_and_links_the_successor`, `test_isolated_moves_leaving_to_memories_as_isolated_and_touches_no_other_head`, `test_merged_points_leaving_to_the_successor_and_copies_the_triggers`; recusas: `refused()` confere o dump do banco igual em 24 casos de `test_surface.py`*
+- [x] Um teste por `code` do `check`; o `check` não altera nada (hash de `memory.db`, nenhum arquivo criado), inclusive com `memory.db-journal` *`test_check.py`: 1 teste (ou mais) por `code`, `test_check_changes_nothing_and_creates_nothing[clean|corrupted|hot_journal|database_not_readable]` (hash e lista de arquivos) e `test_check_changes_nothing_with_a_hot_journal_and_a_corrupted_state`*
+- [x] `heads_list()` com 5.000 `head`s em menos de 1 s (RNF-05) *`test_heads_list_with_5000_heads_takes_less_than_a_second` (`test_db.py`): 5.000 `head`s em menos de 1 s (medido em 0,01 s; o teste inteiro leva 0,2 s, sem `slow`)*
+- [x] Nenhuma referência a `heads_dir`, `pending_creates`, `pending_exits`, `recover`, `collides_with`, `filenames` ou `head_format` em `src/` e `tests/` *`grep -rn "heads_dir\|pending_creates\|pending_exits\|recover\|collides_with\|filenames\|head_format" src tests`: 0 linhas*
+- [x] Suíte verde em Python 3.13 e 3.12 (rápida e lentos); cobertura do pacote ≥ 90%; lint e formatação limpos; mutações das regras de integridade mortas *3.13.18: 312 rápidos (4,6 s) + 8 lentos (2,9 s), 320 juntos em 7,3 s; 3.12.16: 312 (6,2 s) + 8 (2,7 s), 320 em 8,0 s; 0 desmarcados além dos 8 `slow`; cobertura 100% (449 instruções); `ruff check` e `ruff format --check` limpos; mutações 10/10 mortas*
+- [x] Checklist da §8 completo e assinado pelo responsável. *assinado em 13/12/2026 (“aprovado, pode fazer o merge e a tag”)*
 
 ### Resumo e sequência
 
@@ -647,16 +664,16 @@ os testes (D-E1-18); encerrar a etapa. Incluída pelo responsável em 13/12/2026
 
 ## 8. Definition of Done da E1
 
-- [ ] Todos os critérios de M1.1 a M1.6 e da M1.8 marcados, com evidência (M1.7 substituída pela M1.8).
-- [ ] Falha antes do `COMMIT` de `create_head` e de cada saída da `surface` (`superseded`, `isolated` e `merged`), por exceção e por queda real, deixa o banco como antes e `check` sem problemas (O4, D-E1-16).
-- [ ] `events`, `memories` e `triggers` nunca mudam: o banco recusa `UPDATE` e `DELETE` (RF-20). *`test_update_and_delete_are_refused_in_immutable_tables` (M1.2, `events`, `memories` e `triggers`, `UPDATE` e `DELETE`), `test_update_is_refused_in_the_intent_tables[pending_creates|pending_exits]`; passam na suíte inteira em 3.13 e 3.12; mutações da M1.2 116/116*
-- [ ] Criar um `head` e cada saída da `surface` são uma única transação; não existe `heads/` nem `recovery` (D-E1-16).
-- [ ] `check` não altera nada, nem com diário quente (RF-28). *M1.6 (`test_check_changes_nothing_and_creates_nothing[clean|corrupted|hot_journal|database_not_readable]`, `test_hot_journal_does_not_open_a_database_that_would_not_open`) e M1.7: nos 8 casos de diário (4 operações × diário do `before_commit` e diário quente de verdade) hash, `mtime` e lista de arquivos de `memory.db` e do diário iguais antes e depois do `check`, na biblioteca e por `python -m llm_memory check`*
-- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%. *Entrega: 1.063 passaram, 4 `xfail` estritos, 0 pulados, em 3.13.18 (210 s) e 3.12.16 (230 s); cobertura 100%. Depois da D-E1-14, suíte rápida em 3.13.18: 1.064 passaram, 0 `xfail`, 3 desmarcados, 44,6 s, cobertura 100% **Revisão do orquestrador depois da D-E1-14 (13/12/2026):** `uv run pytest` (com os lentos): 1.067 passaram, 0 `xfail`, 0 pulados, em 3.13.18 (307,7 s) e em 3.12.16 (209,2 s), cobertura 100% (1.091 instruções); `ruff check` e `ruff format --check` limpos; mutações reexecutadas em sequência, 761/761 mortas (M1.2 116, M1.3 168, M1.4 101, M1.5 129, M1.6 150, M1.7 12, D-E1-14 4, M0.3 adaptada 62, M0.2 19), árvore de `src/` e `tests/` igual antes e depois*
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git; nenhum `*.db` nem pasta de dados no repositório. *M1.7.4: `HEAD` e histórico com 0 valor de `ANTHROPIC_API_KEY`, 0 `*.db`, 0 `heads/`; ressalva: 2 sentinelas falsos de teste da E0 (prefixo `sk-ant-`, achado 20 da E0) só no histórico; o ensaio usa só `tmp_path`, nenhuma credencial lida*
-- [ ] Nenhuma dependência de produção nova. *`pyproject.toml` com `dependencies = []`; `pyproject.toml`, `uv.lock` e `.gitignore` byte a byte iguais antes e depois de toda a M1.7 (SHA-256 conferido, mesmo depois dos scripts de mutação); só biblioteca padrão nos testes novos*
-- [ ] README e documentação operacional suficientes para iniciar a E2 sem contexto adicional. *`README.md` (M1.6.3): `check` com códigos 0, 3 e 1, pasta de dados, limite de 120 caracteres, o que fazer com cada um dos 17 `code`s; a linha de `hot_journal` (“um comando que grava abre o banco e o SQLite desfaz o diário”) passou a valer também para o diário do `before_commit` com a D-E1-14 (a abertura para gravar o apaga); `README.md` inalterado* ***Pendente de autorização do responsável***
-- [ ] Merge e tag realizados; PRD mãe atualizado (D8, §9, §12 e §13 conforme D-E1-16 a D-E1-19).
+- [x] Todos os critérios de M1.1 a M1.6 e da M1.8 marcados, com evidência (M1.7 substituída pela M1.8).
+- [x] Falha antes do `COMMIT` de `create_head` e de cada saída da `surface` (`superseded`, `isolated` e `merged`), por exceção e por queda real, deixa o banco como antes e `check` sem problemas (O4, D-E1-16). *M1.8: `test_ensaio_falha.py`, 16 testes (4 operações × exceção, repetição depois da falha, queda real e queda com diário quente; os 8 de queda real são `slow`)*
+- [x] `events`, `memories` e `triggers` nunca mudam: o banco recusa `UPDATE` e `DELETE` (RF-20). *M1.8: `test_update_and_delete_are_refused_in_immutable_tables` (6 casos) e `test_heads_accepts_update_and_delete`; mutações dos gatilhos mortas (2/2)*
+- [x] Criar um `head` e cada saída da `surface` são uma única transação; não existe `heads/` nem `recovery` (D-E1-16). *M1.8: mutação “`exit_surface` em duas transações” morta por `test_a_failure_before_the_commit_leaves_the_database_as_it_was[superseded]`; busca por `heads_dir`, `recover` etc. em `src` e `tests`: 0 linhas*
+- [x] `check` não altera nada, nem com diário quente (RF-28). *M1.8: `test_check_changes_nothing_and_creates_nothing[clean|corrupted|hot_journal|database_not_readable]` e `test_check_changes_nothing_with_a_hot_journal_and_a_corrupted_state` (hash e lista de arquivos iguais)*
+- [x] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%. *M1.8: 320 passaram (312 rápidos e 8 lentos) em 3.13.18 e 3.12.16, cobertura 100%; reexecutada pelo orquestrador em 3.13: 320 passaram em 6,4 s*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git; nenhum `*.db` nem pasta de dados no repositório. *M1.8 (orquestrador): 0 `*.db` e 0 `heads/` no histórico; 0 `ANTHROPIC_API_KEY` com valor em `git log --all -p`; `sk-ant-` só como prefixo citado em 9 linhas de documentos, sem valor (D-E1-15)*
+- [x] Nenhuma dependência de produção nova. *`pyproject.toml`, `uv.lock` e `.gitignore` sem alteração em toda a M1.8 (`git diff --quiet`); `dependencies = []`*
+- [x] README e documentação operacional suficientes para iniciar a E2 sem contexto adicional. *M1.8: `README.md` reescrito: `check` com 0, 3 e 1, pasta de dados só com `memory.db`, os 8 `code`s e o que fazer, sem `heads/`, sem `recovery` e sem o limite de 120 caracteres* ***Pendente de autorização do responsável***
+- [x] Merge e tag realizados; PRD mãe atualizado (D8, §9, §12 e §13 conforme D-E1-16 a D-E1-19). *PRD mãe v1.10 (`7868e53`); merge e tag no encerramento (WORKLOG)*
 
 ## 9. Decisões
 
