@@ -4,6 +4,56 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E5a: M5a.2 (Conjunto, effort e consolidação mínima) — entregue
+
+**Branch:** `e5a/medicao-antecipada`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `references/modelo-worklog.md` (linhas 28–96) da skill prd-etapas, `PRD-E5a-medicao-antecipada.md` (achados 7, 8, 11, 12, 14; §5.1 a §5.4; M5a.2; D-E5a-2, 3, 4 e 8), `llm.py`, `storage/store.py` e `storage/surface.py` (pré-condições de `exit_surface`), `ingestion/ingest.py`, `config.py`, `tests/conftest.py`, `tests/ingestion/conftest.py`, `tests/test_llm.py`, `tests/test_config.py` e o `piloto.py` da M5a.1 (`CONS_SYS`, montagem do `enum`, aplicação das decisões).
+
+Nenhum custo real: `FakeClient` e transporte simulado; nenhum dado do LongMemEval no repositório.
+
+**Implementação:** subagente Sonnet, por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M5a.2.1 | `llm.py`: `AnthropicClient(model, *, effort="low", client=None)`, o `effort` vai em `output_config`; `_matches` confere `enum` (valor fora dele: `LLMError` “does not match the requested schema”). `config.py`: `LLM_MEMORY_CONSOLIDATION_MODEL` (padrão `claude-sonnet-5-5`, mesma validação), campo `Config.consolidation_model` |
+| M5a.2.2 | `evaluation/dataset.py`: `load_knowledge_update` (SHA-256, 18 + 2 perguntas, `event`s só com as falas do usuário na ordem das datas, `source`, `occurred_at` ISO 8601, evidência `older`/`newer`), `DatasetError(ValueError)` sem conteúdo do arquivo |
+| M5a.2.3 | `evaluation/minimal_consolidation.py` (descartável, D-E5a-2): `consolidate_event` e `ConsolidationResult`; uma chamada com `enum` por chamada, regras conferidas pelo código, `exit_surface(kind="superseded", linked_by="ingestion")` por decisão válida |
+| Testes | `tests/evaluation/test_dataset.py` (38) com `data/longmemeval_small.json` escrito à mão, `tests/evaluation/test_minimal_consolidation.py` (24), `conftest.py` com `block_network`; 9 novos em `tests/test_llm.py` e 8 em `tests/test_config.py` (79 no total) |
+
+### Evidências (critérios da M5a.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Seleção das 20 | `test_the_default_selection_is_the_first_18_without_abstention_and_the_first_2_abstentions`: 30 registros, saem 18 + 2 na ordem do arquivo |
+| `event`s só com falas do usuário, ordem, `source`, `occurred_at` | `test_events_hold_only_the_user_turns_in_date_order_with_source_and_occurred_at`: sessão nova antes da antiga no arquivo, saem em ordem de data |
+| `sibling` nunca candidata nem superada | `test_siblings_are_never_candidates`, `test_a_sibling_chosen_by_the_llm_is_ignored_and_never_superseded`: 2 decisões ignoradas, tabelas idênticas |
+| `head` superado no máximo uma vez; `memory` nova supera no máximo um | `test_a_head_is_superseded_at_most_once_and_the_first_decision_wins`, `test_a_new_memory_supersedes_at_most_one_head`: 1 `supersede`, 1 ignorada |
+| `id` desconhecido ou repetido ignorado e contado | `test_an_unknown_id_is_ignored_and_counted_without_writing_anything` (6 casos): `ignored == 1`, tabelas idênticas |
+| Primeiro `event` não chama o LLM | `test_the_first_event_does_not_call_the_llm_and_every_memory_is_a_new_root`: 0 chamadas |
+| `effort` em `output_config`, padrão `low` | `test_the_effort_goes_to_output_config_and_the_default_stays_low`: `["high", "low"]` |
+| `_matches` recusa valor fora do `enum` | `test_a_value_outside_the_enum_is_an_llm_error` (4 casos) |
+
+- **Mutações:** 28 de 28 mortas (`<rascunho>/e5a/m5a2/mutar_m5a_2.py`): sem a exclusão das `siblings`, com a aplicação aceitando qualquer `head` atual, sem a conferência de `head` repetido, de `memory` repetida, de `id` novo e de `id` antigo, sem a contagem das ignoradas, sem o `enum` em `_matches`, com `effort` fixo, entre outras; código restaurado (SHA-256 conferido).
+- **Suíte:** lint e formatação limpos; 593 passaram, 9 `slow` fora (`-m "not slow"`), 33 s; cobertura total 100% (`dataset.py`, `minimal_consolidation.py`, `llm.py`, `config.py` 100%).
+
+### Decisões de implementação e desvios
+
+- **Prompt:** o código usa o texto medido no piloto (“the id of that existing memory, or an empty string”), não o “null” da §5.4; anotado na §5.4 (*M5a.2*).
+- **“Repetida”:** `memory` nova repetida é a que já superou um `head`; decisão `""` não conta como repetição (como no piloto). Anotado na §5.4.
+- **`new_roots`:** toda `memory` nova que não superou nada, inclusive sem decisão ou com decisão ignorada. Anotado na §5.4.
+- **Arquivo curto:** menos perguntas que o pedido é `DatasetError` com contagens (o PRD não dizia); parâmetros `answerable` e `abstention` só para os testes. Anotado na §5.3.
+- **`EFFORT`:** a constante virou `DEFAULT_EFFORT` (nenhum outro módulo a usava).
+- **Não feito (fora da M5a.2):** CLI `eval`, leitor, juiz, preços e relatório (M5a.3).
+
+### Pendente
+
+- Aprovação da M5a.2.
+- Revisar as duas anotações *M5a.2* do PRD (§5.3 e §5.4), que não mudam a regra.
+- Próximo: M5a.3 (leitor, juiz, preços, relatório e comando `eval`).
+
+---
+
 ## 13/12/2026 — E5a: PRD v1.0 e M5a.1 aprovados
 
 **Branch:** `e5a/medicao-antecipada`. Commit `docs(e5a): PRD da medição antecipada e M5a.1 (reconhecimento) aprovada`; sem remoto (D23).

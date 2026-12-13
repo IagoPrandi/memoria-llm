@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5a** (§13.1), objetivos O1 e O5 (§2, medição inicial), RF-11 (só `supersede` e `new root`), RF-15, RNF-02, RNF-03, riscos R1, R2 e R7, decisões D5, D10, D18, D19, D22 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)), E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) e E2 ([PRD-E2-ingestion.md](PRD-E2-ingestion.md)) concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`) |
 | Branch | `e5a/medicao-antecipada`, criada a partir de `feat/memoria-llm` (tag `e5a-medicao-antecipada` no commit de merge) |
-| Status | **PRD v1.0 e M5a.1 aprovados** (13/12/2026); próximo: M5a.2. Antes: M5a.1 entregue (piloto em 5 perguntas, US$ 0,144; sucessão 5 de 5 `current`, plana 3 de 5). |
+| Status | **M5a.2 entregue, aguardando aprovação** (13/12/2026): `effort` e `enum` no cliente, conjunto das 20 perguntas e consolidação mínima descartável, 79 testes novos, cobertura 100%, 28 de 28 mutações mortas. Antes: **PRD v1.0 e M5a.1 aprovados** (13/12/2026). |
 
 ---
 
@@ -185,6 +185,11 @@ só existem na avaliação. `LLM_MEMORY_HOME` não é usada pelo `eval`: cada pe
   (metadado, D10); `source` = `longmemeval:<haystack_session_id>`.
 - Evidência para o juiz: os turnos com `has_answer`, em ordem, marcados com a sessão (antiga ou
   nova). Nunca entram no contexto do leitor.
+- *M5a.2:* `load_knowledge_update(path, *, answerable=18, abstention=2)` devolve `Dataset(sha256, questions)`; as
+  perguntas vêm primeiro as sem abstenção e depois as de abstenção, cada grupo na ordem do arquivo; os dois
+  parâmetros são constantes nomeadas que só os testes mudam (a CLI não os expõe). Arquivo com menos perguntas do
+  que o pedido é recusado, com as contagens. O erro é `DatasetError(ValueError)`, sem conteúdo do arquivo. A
+  evidência marca `older` o 1.º `event` na ordem das datas e `newer` os demais.
 
 ### 5.4 Consolidação mínima (`evaluation/minimal_consolidation.py`) — RF-11 (parcial), RF-15, D-E5a-8
 
@@ -213,6 +218,13 @@ Never pick an existing memory that is merely on the same topic.
    uma transação cada.
 4. Devolve `ConsolidationResult(supersedes=[(antigo, novo)], new_roots, ignored, calls,
    input_tokens, output_tokens)`.
+
+*M5a.2:* o código usa o texto do *prompt* medido no piloto (`piloto.py`, `CONS_SYS`), que pede “the id of that existing
+memory, or an empty string” no lugar de “null” (a regra de `""` do achado 14). “`memory` nova repetida” é a que
+já superou um `head` (D5); uma decisão `""` não conta como repetição. `new_roots` são as `memory` novas que não
+superaram nada, inclusive as sem decisão ou com decisão ignorada. `supersedes` e `new_roots` são tuplas. `event` sem
+nenhum `head` é `ValueError` (o `ingest` sempre deixa ao menos um). Erro de armazenamento ou do LLM sobe, sem
+*fallback*.
 
 ### 5.5 Leitor (`evaluation/answer.py`) — D-E5a-5
 
@@ -338,19 +350,19 @@ PRD: o código de produção da etapa começa depois dela (Portão do SKILL.md;
 
 **Submilestones**
 
-- [ ] **M5a.2.1** — `AnthropicClient(model, effort="low")`; a E2 continua com `low` (§2.1, achado 8); *M5a.1:* `_matches` confere `enum` (achado 14)
-- [ ] **M5a.2.2** — `evaluation/dataset.py` (§5.3) com um arquivo de teste pequeno no formato do LongMemEval, escrito à mão (nenhum dado real no repositório)
-- [ ] **M5a.2.3** — `evaluation/minimal_consolidation.py` (§5.4) com `FakeClient`
+- [ ] **M5a.2.1** — `AnthropicClient(model, effort="low")`; a E2 continua com `low` (§2.1, achado 8); *M5a.1:* `_matches` confere `enum` (achado 14) *`llm.py`, `config.py` (`LLM_MEMORY_CONSOLIDATION_MODEL`): `test_the_effort_goes_to_output_config_and_the_default_stays_low`, `test_a_value_outside_the_enum_is_an_llm_error`, `test_consolidation_model_*`; 17 testes novos, 100%*
+- [ ] **M5a.2.2** — `evaluation/dataset.py` (§5.3) com um arquivo de teste pequeno no formato do LongMemEval, escrito à mão (nenhum dado real no repositório) *`tests/evaluation/test_dataset.py`: 38 testes sobre `data/longmemeval_small.json`; `dataset.py` 100%*
+- [ ] **M5a.2.3** — `evaluation/minimal_consolidation.py` (§5.4) com `FakeClient` *`tests/evaluation/test_minimal_consolidation.py`: 24 testes, só `FakeClient` e `Store` em `tmp_path`; `minimal_consolidation.py` 100%*
 
 **Critérios de aprovação**
 
-- [ ] Seleção das 20 perguntas de D-E5a-3 (teste nomeado).
-- [ ] Sessões viram `event`s só com as falas do usuário, na ordem das datas, com `source` e `occurred_at` da §5.3 (teste nomeado).
-- [ ] `sibling` nunca é candidato nem é superada, mesmo que o LLM a escolha (RF-15; teste e mutação).
-- [ ] Um `head` superado no máximo uma vez e uma `memory` nova supera no máximo um `head` (D5; teste e mutação).
-- [ ] `id` desconhecido ou repetido é ignorado e contado, sem gravar nada (teste e mutação).
-- [ ] Primeiro `event` não chama o LLM (teste).
-- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%.
+- [ ] Seleção das 20 perguntas de D-E5a-3 (teste nomeado). *`test_the_default_selection_is_the_first_18_without_abstention_and_the_first_2_abstentions`; mutações “seleciona todas as abstenções/sem abstenção” mortas*
+- [ ] Sessões viram `event`s só com as falas do usuário, na ordem das datas, com `source` e `occurred_at` da §5.3 (teste nomeado). *`test_events_hold_only_the_user_turns_in_date_order_with_source_and_occurred_at`; 4 mutações mortas*
+- [ ] `sibling` nunca é candidato nem é superada, mesmo que o LLM a escolha (RF-15; teste e mutação). *`test_siblings_are_never_candidates`, `test_a_sibling_chosen_by_the_llm_is_ignored_and_never_superseded`; mutações “sibling vira candidata” e “aplicação aceita qualquer head atual” mortas*
+- [ ] Um `head` superado no máximo uma vez e uma `memory` nova supera no máximo um `head` (D5; teste e mutação). *`test_a_head_is_superseded_at_most_once_and_the_first_decision_wins`, `test_a_new_memory_supersedes_at_most_one_head`; as duas mutações mortas*
+- [ ] `id` desconhecido ou repetido é ignorado e contado, sem gravar nada (teste e mutação). *`test_an_unknown_id_is_ignored_and_counted_without_writing_anything` (6 casos, tabelas idênticas antes e depois); mutações de `id` novo, `id` antigo e contagem mortas*
+- [ ] Primeiro `event` não chama o LLM (teste). *`test_the_first_event_does_not_call_the_llm_and_every_memory_is_a_new_root`: 0 chamadas; mutação “sem candidatos ainda chama o LLM” morta*
+- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%. *593 passaram, 9 `slow` fora, 33 s; cobertura total 100%*
 
 ### M5a.3 — Leitor, juiz, relatório e `eval` na CLI
 
