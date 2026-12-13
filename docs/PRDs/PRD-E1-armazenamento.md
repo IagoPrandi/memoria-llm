@@ -1,0 +1,543 @@
+# PRD E1 — Armazenamento
+
+| Campo | Valor |
+|---|---|
+| Versão | 1.0 |
+| Data | 12/12/2026 |
+| Responsável | Responsável pelo projeto (nome a confirmar) |
+| PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E1** (§13.1), requisitos RF-16 a RF-20 e RF-28 (§7.3, §7.5), RF-05 e RF-06 (só os campos e a criação do `head`), RNF-04, RNF-05, objetivo O4, riscos R4 e R5, decisões D5, D8, D10 |
+| Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) concluída (tag `e0-fundacao`) |
+| Branch | `e1/armazenamento`, criada a partir de `feat/memoria-llm` (tag `e1-armazenamento` no commit de merge) |
+| Status | **PRD v1.0 e M1.1 aprovados** (13/12/2026) pelo responsável; D-E1-1 a D-E1-10 decididas (propostas confirmadas); portão aberto, próxima: M1.2. Antes: **Rascunho v0.2 revisado** (12/12/2026): achados 18 a 22 (§2.4), decisões novas D-E1-9 (criação de `head` com registro de intenção) e D-E1-10 (`merge` como terceira saída da `surface`), todas as decisões com proposta; aguardando aprovação, nenhum código da etapa antes dela. Antes: **Rascunho** v0.1 (12/12/2026); M1.1 (reconhecimento) executada na redação, com scripts descartáveis, **entregue, aguardando aprovação** (§2.2 e §2.3) |
+
+---
+
+## Sumário
+
+1. Objetivo
+2. Contexto
+3. Escopo
+4. Princípios
+5. Especificação técnica
+6. Rastreabilidade com o PRD mãe
+7. Milestones
+8. Definition of Done
+9. Decisões
+10. Riscos
+
+## 1. Objetivo
+
+Responder à pergunta da E1: **“Os dados sobrevivem a qualquer queda sem ficar inconsistentes?”**
+
+A E0 deixou o pacote `llm_memory` com `storage/` vazio e a CLI `check` como esqueleto. Ao fim
+deste PRD, a camada de armazenamento existe e é testada por injeção de falha:
+
+```
+llm-memory check        # lê LLM_MEMORY_HOME e lista problemas de integridade, sem alterar nada
+```
+
+1. **guardar** `events`, `memories` e `triggers` no SQLite, com `id`s estáveis e esquema versionado (RF-17, RF-18);
+2. **gravar** cada `head` como `.md` em `heads/`, com nome de arquivo válido no Windows (RF-16, RNF-04);
+3. **tirar** uma `memory` da `surface` (`superseded` ou `isolated`) em passos que uma queda não corrompe (RF-19, §12.2 do PRD mãe);
+4. **recuperar** o estado depois de uma queda em qualquer passo (`recovery`, §12.3);
+5. **verificar** a integridade sem alterar nada (`check`, RF-28);
+6. **provar** o objetivo O4: queda injetada em cada passo, seguida de `recovery`, deixa `check` sem problemas.
+
+A E1 **não** chama a API, não extrai `memory` de `event`s e não decide onde uma `memory` se encaixa.
+Extração e `collision` são E2; `merge`, `rename` e os cinco resultados da `consolidation` são E3;
+`list_heads` e o servidor MCP são E4.
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 12/12/2026 | Consequência para este PRD |
+|---|---|---|
+| Repositório | `feat/memoria-llm` em `c6c832e`; tag `e0-fundacao`; sem remoto (D23) | Sem push nem CI; evidência é saída de comando local |
+| Código | `src/llm_memory/` com `config.py`, `cli.py`, `__main__.py` e os quatro subpacotes vazios; 74 testes, cobertura 100% | `storage/` nasce aqui; `check` na CLI passa de esqueleto a comando real |
+| Configuração | `config.load()` devolve `Config(home)`; recusa pasta ausente, vazia, relativa e dentro do repositório; **não cria pasta** (D-E0-4) | A E1 cria `LLM_MEMORY_HOME` sob demanda, só nas operações que gravam |
+| Dependências | Nenhuma de produção; `sqlite3` da biblioteca padrão (3.53.1, achado 10 da E0) | A E1 não adiciona dependência (RNF-01) |
+| PRD mãe | §12.2 e §12.3 descrevem a saída da `surface` e a `recovery` em 3 passos | O protótipo da M1.1 mostra que a ordem do PRD mãe perde uma ligação (achado 17); D-E1-1. A criação de `head` e o `merge` também gravam em dois lugares sem registro (achados 20 e 21); D-E1-9 e D-E1-10 |
+
+### 2.2 Medições sem custo (12/12/2026)
+
+Leitura do PRD mãe e do código da E0; nenhuma instalação, nenhuma rede, nenhum custo.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **O exemplo de `head` do PRD mãe não traz `linked_by` nem `collides_with`** | §9.3 mostra `id`, `title`, `previous`, `events`, `consolidated`; RF-06 exige `collides_with` e RF-14 exige `linked_by` por ligação; a tabela `memories` tem `linked_by` | O `head` precisa dos dois campos opcionais para que a `memory` que desce ao SQLite leve o `linked_by`; formato em §5.6 (D-E1-5) |
+| 2 | **`triggers.memory_id` aponta para `head`s, que não estão no SQLite** | §9.3: a tabela `triggers` “inclusive dos `head`s”; `memories` só tem `superseded` e `isolated` | Uma chave estrangeira para `memories` recusaria os `head`s; é preciso um alocador de `id`s que valha para os dois (D-E1-3) |
+| 3 | **O `recovery` do PRD mãe varre todos os `head`s** | §12.3: “todo `.md` cujo `id` já esteja no SQLite é apagado” exige ler o `id` de cada `.md` a cada inicialização | Custo medido no achado 11; D-E1-1 propõe `recovery` guiado por registro |
+| 4 | **RNF-05 (`list_heads` ≤ 1 s com 5.000 `head`s) é do PRD mãe sem dono de armazenamento** | O requisito está no §8, e a ferramenta é da E4 | A E1 decide a estrutura que permite cumpri-lo (achado 11, D-E1-6) |
+| 5 | **`check` do PRD mãe lista só três problemas** | RF-28: ligações quebradas, `.md` duplicados no SQLite, `pending` sem `trigger` | O protótipo (achado 17) mostra um defeito que essa lista não vê; §5.9 amplia a lista |
+
+### 2.3 Medições da M1.1 (12/12/2026)
+
+Scripts descartáveis em `<rascunho>` (`medir_fs.py`, `medir_varredura.py`, `prototipo_12_2.py`, com as saídas `*.saida.txt`), fora do repositório; CPython 3.13.18, SQLite 3.53.1, Windows 11, NTFS, `LongPathsEnabled = 0`. Sem rede e sem custo. Só contagens, nomes de arquivo e tempos são registrados.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 6 | **Caracteres proibidos são recusados pelo sistema de arquivos** | `a:b.md` (`FileNotFoundError`), `a<b.md`, `a"b.md`, `a\|b.md`, `a?b.md`, `a*b.md`, `a\x01b.md` (`OSError`); `Ana lives in Santos..md` (título terminando em ponto) funciona | `title` precisa de normalização para virar nome (RNF-04); o ponto final do `title` não é problema porque o nome termina em `.md` (§5.5) |
+| 7 | **Nomes reservados do Windows funcionam com `.md`** | `CON.md`, `con.md`, `NUL.md`, `COM1.md`, `LPT9.md`, `AUX.md`, `PRN.md` e `CON .md`: criados, listados e lidos de volta (`CON.md` devolveu o conteúdo gravado); `x .md` e `x. .md` também | Nenhuma regra para nomes reservados (RNF-04 não os cita); risco registrado na §10 |
+| 8 | **Maiúsculas e minúsculas são o mesmo arquivo, e a segunda escrita sobrescreve em silêncio** | `A.md` e `a.md`: uma só entrada (`A.md`), conteúdo final “2” | Gravar `head` **novo** só com criação exclusiva (`open(..., "x")`), nunca com `write_text`; sem isso uma `collision` some sem aviso (RNF-04 “sem perder a `collision`”); D-E1-4 |
+| 9 | **Unicode não é normalizado pelo NTFS** | `é.md` composto (NFC) e `e` + acento (NFD): 2 arquivos distintos | `title` entra normalizado em NFC antes de virar nome e antes de ser comparado (D-E1-4) |
+| 10 | **Limite de caminho: 259 caracteres no total, mesmo com o nome curto** | Raiz de 72 caracteres: componente de 150 OK; de 200 em diante `FileNotFoundError` (caminho de 272); caminho total de 259 OK e de 260 falha; com o prefixo `\\?\` os de 260 e 264 funcionam | `LongPathsEnabled = 0` (achado 6 da E0) vale. O limite é do caminho inteiro, não do nome; D-E1-4 limita o nome a 100 unidades UTF-16 e `LLM_MEMORY_HOME` a 120 caracteres |
+| 11 | **Varredura de 5.000 `head`s lê 1,3 a 1,9 s depois de aquecida, e 73 a 92 s na primeira leitura após escrever** | Cada rodada abrindo, lendo e extraindo o `title` (sequencial): 1,34 a 1,83 s; só abrir e ler bytes: 1,91 a 2,39 s; 4 threads: 1,77 a 1,93 s; 8 threads: 1,37 a 1,47 s; 16 threads: 1,54 a 1,67 s; só listar nomes: 0,022 s; só `os.stat`: 0,17 s; primeira leitura depois de escrever os 5.000 arquivos (10 s para escrevê-los): 92 s e 73 s nas duas execuções (provável varredura do antivírus, não verificada) | O custo é da abertura de cada arquivo (≈ 0,3 ms), não da análise; *threads* não ajudam. **Varrer por chamada não cumpre RNF-05** (1 s) e a primeira varredura pode ser muito pior. D-E1-6: índice de `head`s **em memória**, montado uma vez por processo; o `recovery` não varre (D-E1-1) |
+| 12 | **`os.replace` troca o arquivo de forma atômica, mas falha com o arquivo aberto** | Sobre arquivo existente: conteúdo novo, temporário sumiu. Com um leitor aberto (`open` padrão): `PermissionError` `winerror` 5 no `replace` e 32 no `unlink` | Todo *handle* é fechado antes de trocar ou apagar (`with`); sem nova tentativa em D-E1-7: o erro sobe e o `recovery` retoma |
+| 13 | **`fsync` de arquivo custa 2,1 ms; `fsync` de diretório não existe no Windows** | 200 gravações com `fsync`: 2,09 ms cada; `os.open` de diretório + `fsync`: `PermissionError` (errno 13) | A durabilidade de um `.md` vem de `flush` + `fsync` do arquivo temporário antes do `os.replace`; a do nome no diretório não é garantida em queda de energia (risco na §10) |
+| 14 | **Custo de uma transação SQLite** | 300 transações de 1 `INSERT`: `journal_mode=DELETE` + `synchronous=FULL`: 7,41 ms; `WAL` + `FULL`: 0,83 ms; `WAL` + `NORMAL`: 0,10 ms. `WAL` cria `-wal` e `-shm` | 7 ms por transação é desprezível frente à API (E2); D-E1-2 escolhe `DELETE` + `FULL`: arquivo único, durável em cada `COMMIT` |
+| 15 | **`PRAGMA foreign_keys` vem desligado; `AUTOINCREMENT`, `STRICT` e chaves estrangeiras funcionam como o esquema precisa** | `foreign_keys` = 0 por padrão; apagado o maior `id`, o próximo continua maior (`AUTOINCREMENT` não reaproveita); `INSERT` de `id` não alocado: `FOREIGN KEY constraint failed`; texto em coluna `INTEGER STRICT`: `IntegrityError`; `sqlite3.threadsafety` = 3 | Ligar `foreign_keys` em toda conexão (teste); alocador de `id`s com `AUTOINCREMENT` (D-E1-3); tabelas `STRICT` |
+| 16 | **Diário quente e `mode=ro`** | Após `os._exit` no meio de uma transação: ficam `hot.db` e `hot.db-journal`. Leitura com `mode=ro`: `OperationalError: attempt to write a readonly database`. Abertura normal: lê e apaga o diário (`hot.db` sozinho no fim) | `check` não pode abrir um banco com diário quente sem alterá-lo: ele **detecta o arquivo `-journal` antes de abrir** e o reporta como problema (§5.9) |
+| 17 | **A ordem do PRD mãe perde a ligação `previous` se a queda vem depois do passo 1** | Protótipo `prototipo_12_2.py`, cenário “`head` H superado pela `pending` N”. Ordem do PRD mãe (insere H e confirma; grava N.md; apaga H.md) com o `recovery` do PRD mãe: queda depois do passo 1 → H em `memories`, `H.md` apagado pelo `recovery`, **N.md sem `previous`**; estado final incorreto; `check` do PRD mãe (3 itens) **não vê**. Queda depois do passo 2 e execução sem queda: corretas. Variante com registro de intenção no SQLite (H e a linha de `pending_exits` na mesma transação; passos 2, 3 e fechamento do registro): estado final correto em **todos** os 4 pontos de queda | A ordem do PRD mãe não cumpre O4; D-E1-1 propõe o registro de intenção e `recovery` guiado por ele |
+
+### 2.4 Revisão do rascunho (12/12/2026)
+
+Releitura do PRD v0.1 contra o PRD mãe (§9.3, §10.2, §12) e um script descartável em `<rascunho>` (`medir_link.py`, saídas `medir_link.312.saida.txt` e `medir_link.313.saida.txt`). Sem rede e sem custo.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 18 | **`os.link` publica sem sobrescrever, inclusive com outra caixa** | Com `A.md` existente, `os.link("a.md.tmp", "a.md")`: `FileExistsError` (`winerror` 183); `A.md` intacto (conteúdo “1”). Gravar `.tmp` + `flush` + `fsync` + `os.link` + `unlink` do `.tmp`: 1,33 ms (3.12) e 2,91 ms (3.13) por arquivo, 200 arquivos | A nota de implementação da §5.7 deixa de ser condicional: `create_head` publica por `os.link` (D-E1-4); a queda só deixa `.md.tmp`, nunca um `.md` parcial |
+| 19 | **Python 3.12 do `uv` traz o mesmo SQLite** | 3.12.16 e 3.13.18: SQLite 3.53.1; `STRICT` e `json_valid`/`json_type` funcionam nas duas | A M1.7.4 (suíte em 3.12) não tem risco de versão do SQLite |
+| 20 | **A criação de um `head` grava em dois lugares sem registro de intenção** | RF-03 e §9.3: o `trigger` de um `pending` fica em `triggers` (“inclusive dos `head`s”); o `.md` fica em `heads/`. Leitura da §5.4 v0.1: aloca o `id`, depois `add_trigger` e `create_head` em chamadas separadas. Queda entre as duas: `trigger` sem `head` (`orphan_trigger`) ou `head` sem `trigger` (`head_without_trigger`) | Nenhum `recover()` conserta: `triggers` não aceita `DELETE` (RF-20) e o `recovery` não sabe que `.md` faltou. O4 só cobre a §12.2, mas a pergunta da E1 é “qualquer queda”; D-E1-9 |
+| 21 | **O `merge` deixa um `trigger` órfão para sempre** | §10.2: no `merge`, o `event` da `memory` nova N “passa a ser de H” e “o `.md` novo é apagado”. O `trigger` (`event`, N) já está no SQLite e é imutável; N não fica nem em `heads/` nem em `memories` | Depois de todo `merge`, o `check` da §5.9 v0.1 acusaria `orphan_trigger` sem conserto, e `open_event` (RF-24) acharia uma `sibling` sem `title`. É o mesmo padrão da §12.2 (SQLite + dois `.md`); D-E1-10 |
+| 22 | **O `rename` (`title coincidence`) troca o nome do arquivo** | §12.1 e RF-12: o `head` muda de `title`; o nome do arquivo acompanha o `title` (RF-16). Criar o nome novo e apagar o antigo são dois passos | Queda entre eles deixa dois `.md` com o mesmo `id` (`head_duplicate_id`). Fica com a E3, que acrescenta o próprio registro de intenção sobre o mecanismo da E1 (§10) |
+
+## 3. Escopo
+
+**Dentro**
+- `storage/`: `layout`, `db`, `filenames`, `head_format`, `heads`, `surface`, `recovery`, `check`.
+- Esquema SQLite v1 (`events`, `memory_ids`, `memories`, `triggers`, `pending_creates`, `pending_exits`), `id`s, imutabilidade imposta pelo banco (RF-20).
+- Nome de arquivo a partir do `title`, formato do `head` `.md`, criação exclusiva com registro de intenção (D-E1-9), escrita atômica, remoção, varredura e índice em memória.
+- Saída da `surface` (`superseded`, `isolated` e `merged`, D-E1-10) e `recovery`, com ponto de injeção de falha em cada passo.
+- `check` (biblioteca e comando da CLI), `LLM_MEMORY_HOME` com limite de comprimento, README.
+- Testes por regra, mutação, injeção de falha em cada passo e com queda real de processo (M1.7).
+
+**Fora**
+- Extração, `trigger`s a partir do texto, decisão de `collision`, cliente LLM (E2).
+- `merge`, `rename` (`title coincidence`), `pending` → `consolidated`, `branch`, `late event` como decisão, registro das decisões da `consolidation` (E3). A E1 entrega os primitivos que eles vão usar (§5.7, §5.8; o `merge` como gravação, D-E1-10); a consistência de cada sequência composta é testada na etapa que a compõe. O `rename` e o registro de intenção dele são da E3 (achado 22).
+- `list_heads`, `open_memory`, `open_event`, servidor MCP e cache em memória exposto ao agente (E4). A E1 entrega só o índice interno (D-E1-6).
+- Comando `recover` na CLI (D-E1-8) e trava contra dois processos ao mesmo tempo (RNF-01, D15; §10).
+- Qualquer chamada à API e dependência nova.
+
+## 4. Princípios
+
+1. **O SQLite é a verdade; o `.md` é a superfície.** O corpo do `head` é cópia dos `trigger`s e pode ser regerado a partir do SQLite; o `check` compara os dois.
+2. **Intenção gravada antes do efeito.** Toda operação com mais de um arquivo ou banco registra, na mesma transação que a confirma, o que falta fazer; o `recovery` só termina o que está registrado.
+3. **Todo passo é refazível.** O `recovery` repetido, ou executado depois de uma queda no meio dele, chega ao mesmo estado.
+4. **Nada se sobrescreve em silêncio.** Arquivo novo só por criação exclusiva; `events`, `memories` e `triggers` nunca mudam (o banco recusa `UPDATE` e `DELETE`).
+5. **Erro sobe; nada se esconde.** Sem nova tentativa e sem valor padrão que disfarce arquivo ausente ou malformado; `StorageError` com o caminho e a regra violada.
+6. **Teste com falha de verdade.** Cada passo da saída da `surface` recebe uma falha injetada; a E1 não fecha sem isso (O4).
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```text
+src/llm_memory/storage/
+├── __init__.py        API pública: Store, Head, Problem, StorageError, RecoveryReport
+├── layout.py          caminhos (home/memory.db, home/heads/); criação sob demanda
+├── db.py              conexão, pragmas, esquema (user_version); consultas das cinco tabelas
+├── filenames.py       title → nome de arquivo (RNF-04)
+├── head_format.py     Head; render e parse estrito do .md
+├── heads.py           ler, criar (exclusivo), substituir (atômico), apagar, varrer; HeadIndex
+├── surface.py         exit_surface (§12.2, com registro de intenção)
+├── recovery.py        recover()
+└── check.py           check() → lista de Problem
+tests/storage/         um arquivo de teste por módulo
+```
+
+Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e testes próprios.
+`Store` é a fachada: abre o banco, expõe os primitivos e passa a ponte entre `db` e `heads`.
+
+### 5.2 Configuração e layout — RNF-01, RNF-03, RNF-04
+
+- `LLM_MEMORY_HOME` ganha uma regra nova, recusada por `config.load()` com mensagem em inglês que nomeia a variável: **no máximo 120 caracteres** depois de `resolve()` (achado 10; D-E1-4). Valor maior é erro de configuração (código 1 na CLI), não truncamento.
+- Layout: `LLM_MEMORY_HOME/memory.db` e `LLM_MEMORY_HOME/heads/`. A pasta e `heads/` são criadas **sob demanda**, só quando um comando abre o armazenamento para gravar (D-E0-4); `check` nunca cria nada.
+- Nenhuma variável nova; `ANTHROPIC_API_KEY` continua não lida.
+
+### 5.3 SQLite (`storage.db`) — RF-17, RF-18, RF-20; D-E1-2
+
+Conexão: `sqlite3.connect(path, isolation_level=None)` (transações explícitas), `PRAGMA foreign_keys=ON`, `PRAGMA journal_mode=DELETE`, `PRAGMA synchronous=FULL` em **toda** conexão; escritas dentro de `BEGIN IMMEDIATE ... COMMIT`. O esquema vive em `PRAGMA user_version = 1`; versão desconhecida (maior ou menor sem migração) é `StorageError`, nunca migração silenciosa.
+
+```sql
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  occurred_at TEXT,            -- ISO 8601; metadado (D10); formato final na E2
+  source TEXT,
+  received_at TEXT NOT NULL    -- ISO 8601 UTC; metadado (D10)
+) STRICT;
+
+CREATE TABLE memory_ids (id INTEGER PRIMARY KEY AUTOINCREMENT) STRICT;   -- D-E1-3
+
+CREATE TABLE memories (          -- só o que saiu da surface (superseded, isolated, merged)
+  id INTEGER PRIMARY KEY REFERENCES memory_ids(id),
+  title TEXT NOT NULL,
+  previous_id INTEGER REFERENCES memories(id),
+  isolated INTEGER NOT NULL CHECK (isolated IN (0, 1)),
+  merged_into INTEGER REFERENCES memory_ids(id),             -- D-E1-10
+  linked_by TEXT CHECK (linked_by IN ('ingestion', 'read', 'periodic')),
+  CHECK ((previous_id IS NULL AND merged_into IS NULL) = (linked_by IS NULL)),
+  CHECK (isolated = 0 OR previous_id IS NULL),
+  CHECK (merged_into IS NULL OR (previous_id IS NULL AND isolated = 0))
+) STRICT;
+CREATE INDEX memories_previous ON memories(previous_id);
+
+CREATE TABLE triggers (          -- inclusive dos heads (achado 2)
+  event_id INTEGER NOT NULL REFERENCES events(id),
+  memory_id INTEGER NOT NULL REFERENCES memory_ids(id),
+  excerpts TEXT NOT NULL CHECK (json_valid(excerpts) AND json_type(excerpts) = 'array'),
+  PRIMARY KEY (event_id, memory_id)
+) STRICT;
+
+CREATE TABLE pending_creates (   -- registro de intenção da criação (D-E1-9)
+  memory_id INTEGER PRIMARY KEY REFERENCES memory_ids(id),
+  title TEXT NOT NULL,
+  collides_with INTEGER REFERENCES memory_ids(id)
+) STRICT;
+
+CREATE TABLE pending_exits (     -- registro de intenção da saída (D-E1-1, D-E1-10)
+  memory_id INTEGER PRIMARY KEY REFERENCES memories(id),
+  kind TEXT NOT NULL CHECK (kind IN ('superseded', 'isolated', 'merged')),
+  leaving_file TEXT NOT NULL,      -- nome do .md que sai (o recovery não varre)
+  successor_id INTEGER REFERENCES memory_ids(id),
+  successor_file TEXT,             -- nome do .md do sucessor
+  linked_by TEXT CHECK (linked_by IN ('ingestion', 'read', 'periodic')),
+  CHECK ((kind = 'isolated') = (successor_id IS NULL)),
+  CHECK ((successor_id IS NULL) = (successor_file IS NULL))
+) STRICT;
+```
+
+Imutabilidade (§12.1, RF-20): `BEFORE UPDATE` e `BEFORE DELETE` em `events`, `memories` e `triggers` com `RAISE(ABORT, ...)`; `pending_creates` e `pending_exits` só aceitam `INSERT` e `DELETE`. `INSERT` em `triggers` só acontece dentro da transação de `create_head` (D-E1-9) ou do passo 1 de `exit_surface` com `merged` (D-E1-10); não há `add_trigger` público.
+
+### 5.4 `id`s — RF-18; D-E1-3
+
+- `events.id`: `AUTOINCREMENT`.
+- Todo `id` de `memory` nasce em `memory_ids` (`INSERT INTO memory_ids DEFAULT VALUES`), **na mesma transação** que grava os `trigger`s dele e a linha de `pending_creates` (D-E1-9), e **antes** de existir o `.md`; é o mesmo `id` no `head` `.md` e, depois, em `memories`. O `AUTOINCREMENT` nunca reaproveita `id` confirmado (achado 15); uma transação desfeita não deixa nada que aponte para o `id`.
+- `Store.add_event(...) -> int`; `Store.create_head(title, *, triggers, collides_with=None) -> int` (§5.7, D-E1-9). A alocação é interna (`_allocate_memory_id`), sem chamada pública separada (*v0.2:* a v0.1 alocava em transação própria e tinha `add_trigger` público; achado 20).
+
+### 5.5 Nomes de arquivo (`storage.filenames`) — RF-16, RNF-04; D-E1-4
+
+`stem(title)`:
+1. normaliza o `title` em NFC (achado 9); recusa `title` vazio ou só com espaços, com quebra de linha ou caractere de controle, ou acima de 300 caracteres (`StorageError`);
+2. substitui cada caractere de `<>:"/\|?*` e de controle por `_` (achado 6);
+3. corta em **100 unidades UTF-16** (a contagem do Windows), sem partir um par substituto (achado 10);
+4. o nome é `<stem>.md`; nomes reservados do Windows **não** têm tratamento (achado 7).
+
+`Store.create_head(...)` publica com **criação exclusiva** por `os.link` (achados 8 e 18). Se `<stem>.md` já existir (inclusive com outra caixa, ou porque o `stem` truncado coincidiu), o nome passa a `<stem> (<id>).md`; o `id` é único, então a segunda tentativa só falha por erro de verdade (`StorageError`). O **`title` verdadeiro está no frontmatter**; o nome é só um rótulo. O nome nunca é usado para decidir `collision`: quem decide é o `title` exato (NFC) lido do `head` (E2), por meio do índice (D-E1-6).
+
+`title` iguais (`collision`, D13): a E1 só guarda o campo `collides_with` (id do `head` com o mesmo `title`), que o chamador informa.
+
+### 5.6 Formato do `head` (`storage.head_format`) — RF-16; D-E1-5
+
+```markdown
+---
+id: 87
+title: Ana lives in Santos.
+previous: 42
+linked_by: ingestion
+collides_with: 55
+events: [31, 58]
+consolidated: true
+---
+## Event 31
+- Ana contou que estava cansada da cidade
+- decidiu se mudar para Santos
+## Event 58
+- ...
+```
+
+- Ordem fixa das linhas; `previous`, `linked_by` e `collides_with` só aparecem quando definidos; `previous` e `linked_by` andam juntos (como no esquema). `events` em ordem crescente de `id`.
+- UTF-8 sem BOM, fim de linha `\n` (`newline="\n"`), arquivo termina em `\n`.
+- Análise **estrita e própria** (sem biblioteca de YAML, RNF-01): `title` é tudo o que vem depois de `title: ` até o fim da linha; linha desconhecida, campo repetido, ordem trocada, `\r` ou campo obrigatório ausente é `StorageError` com o nome do arquivo. O corpo não é interpretado.
+- Corpo: para cada `event` em `events`, `## Event <id>` e um item `- ` por `excerpt` (continuação de linha recuada com 2 espaços). É **regerado** a partir do SQLite (princípio 1); o `check` o compara com a regeração.
+
+### 5.7 Operações de `head` (`storage.heads`) — RF-16, RF-20
+
+| Operação | Regra |
+|---|---|
+| `create_head(title, *, triggers, collides_with=None)` | três passos (D-E1-9): (1) `BEGIN IMMEDIATE`: aloca o `id`, insere os `trigger`s (`event`s já existentes) e a linha de `pending_creates`; `COMMIT`; (2) gera o `.md` a partir do SQLite (`consolidated: false`, sem `previous`), grava `<nome>.md.tmp` com `flush` e `fsync`, publica por `os.link` em `<stem>.md` ou, se existir, em `<stem> (<id>).md` (§5.5, achado 18), apaga o `.tmp`; (3) apaga a linha de `pending_creates`. Devolve o `id` |
+| `replace_head(head)` | mesmo arquivo: grava `<nome>.md.tmp` com `flush` e `fsync` e faz `os.replace` (achado 12); o `title` e o `id` não mudam (E3 trata `rename`) |
+| `delete_head(id)` | apaga o arquivo; ausente é `StorageError` |
+| `read_head(id)` / `scan_heads()` | análise estrita; `scan_heads` lê todos os `.md` (ignora `.tmp`) |
+| `HeadIndex` | `id → (title, nome, previous, events, consolidated)`, mais `title → [id]`, montado por uma varredura na primeira vez que é usado e mantido pelas operações acima **no mesmo processo** (D-E1-6) |
+
+*v0.2:* a nota da v0.1 que deixava `os.link` para medir na M1.4 foi resolvida pelo achado 18: `os.link` funciona e recusa o nome existente em outra caixa; não há caminho alternativo com `open(..., "x")`.
+
+### 5.8 Saída da `surface` e `recovery` (`storage.surface`, `storage.recovery`) — RF-19; D-E1-1, D-E1-9, D-E1-10
+
+`Store.exit_surface(leaving, *, kind, successor=None, linked_by=None, hook=None)`, com `kind` em `superseded`, `isolated`, `merged`:
+
+| Passo | O que acontece | Se a queda vier depois dele |
+|---|---|---|
+| 0 | confere as pré-condições: o `.md` de `leaving` existe; `isolated` sem `successor`, os outros dois com `successor` e `linked_by`; o `.md` do `successor` existe; em `superseded`, ele não tem `previous`; em `merged`, `leaving` não tem `previous` e não compartilha `event` com o `successor` | nada mudou |
+| 1 | `BEGIN IMMEDIATE`: insere `leaving` em `memories` (`previous_id` e `linked_by` vêm do `.md` dele em `superseded` e `isolated`; em `merged`, `merged_into = successor` e o `linked_by` informado) **e** a linha de `pending_exits` (com os nomes dos dois `.md`, do `HeadIndex`); em `merged`, insere também um `trigger` (`event`, `successor`) para cada `trigger` de `leaving`, com os mesmos `excerpts`; `COMMIT` | `recovery` refaz 2 e 3 |
+| 2 | `superseded`: `replace_head` do `.md` do sucessor com `previous = leaving.id`, `linked_by` e `consolidated = true`. `merged`: `replace_head` do `.md` do sucessor com `events` e corpo regerados do SQLite (`id`, `title`, `previous` e `consolidated` dele não mudam). `isolated`: nada | `recovery` refaz 3 (e 2, se faltou) |
+| 3 | `delete_head(leaving.id)` | `recovery` fecha 4 |
+| 4 | apaga a linha de `pending_exits` | estado final |
+
+- `hook(nome)` é chamado depois de cada passo (`after_step_1` … `after_step_4`), dentro do passo 2 depois do `.tmp` gravado e antes do `os.replace` (`after_tmp`) e dentro da transação do passo 1 antes do `COMMIT` (`before_commit`); os testes levantam uma exceção no ponto desejado. `create_head` recebe o mesmo `hook` (`before_commit`, `after_step_1`, `after_tmp`, `after_link`, `after_step_2`, `after_step_3`). Em produção `hook` é `None`; não há estado global nem variável de ambiente.
+- `recover() -> RecoveryReport`, chamado quando um comando abre o armazenamento para gravar: (a) apaga os `.md.tmp` de `heads/`; (b) para cada linha de `pending_creates`, em ordem de `memory_id`: se nem `<stem>.md` nem `<stem> (<id>).md` têm esse `id` no frontmatter, executa o passo 2 de `create_head`; apaga a linha; (c) para cada linha de `pending_exits`, em ordem de `memory_id`: se o passo 2 não está feito (`superseded`: o `.md` do sucessor não tem `previous == memory_id`; `merged`: os `events` do `.md` do sucessor ≠ os `event_id`s de `triggers` dele), executa o passo 2; apaga o `.md` de `memory_id` se existir; apaga a linha. É **idempotente** e **não varre** os `head`s: os nomes vêm de `pending_creates.title` (§5.5) e de `pending_exits.leaving_file`/`successor_file`, e ele lê no máximo dois `.md` por linha (*v0.2:* a v0.1 não dizia como achar o `.md` de um `id` sem varrer; o nome deriva do `title`, que de um `head` não está no SQLite). O relatório diz o que fez (para teste e para o log do comando).
+- `recover(full_scan=True)` aplica também a regra do PRD mãe (§12.3): apaga todo `.md` cujo `id` já está em `memories` (varredura completa; achado 11). Existe como proteção contra o `.md` apagado que reaparece depois de queda de energia (achado 13); quando chamá-lo é decisão da E4 (início do `serve`).
+- *Esta seção altera o §12.2 e o §12.3 do PRD mãe (D-E1-1) e o efeito do `merge` no §10.2 (D-E1-10); a alteração entra em §13.4 do PRD mãe como desvio na aprovação.*
+
+### 5.9 `check` (`storage.check`) — RF-28
+
+`check(home) -> list[Problem]` (`Problem(code, detail)`), **somente leitura**: o banco abre com `mode=ro` (URI por `Path.as_uri()`); se existir `memory.db-journal`, é reportado **antes** de abrir (achado 16) e o banco não é aberto. Não cria pasta nem arquivo. Problemas (um `code` cada, em inglês):
+
+| `code` | Condição |
+|---|---|
+| `hot_journal` | existe `memory.db-journal` |
+| `sqlite_integrity` | `PRAGMA integrity_check` ou `foreign_key_check` com resultado |
+| `unknown_schema_version` | `user_version` ≠ 1 |
+| `head_malformed` | `.md` que a análise estrita recusa, ou nome que não é `<stem>.md` nem `<stem> (<id>).md` do `title` |
+| `leftover_temp_file` | `.md.tmp` em `heads/` |
+| `head_duplicate_id` | dois `.md` com o mesmo `id` |
+| `head_in_depths` | `.md` cujo `id` está em `memories` (os “`.md` duplicados no SQLite” do PRD mãe) |
+| `broken_previous` | `previous` de um `head`, ou `previous_id` de uma linha de `memories`, que não está em `memories` (inclusive o que aponta para um `head`, D5) |
+| `previous_cycle` | cadeia de `previous` que volta a si mesma |
+| `lost_chain` | `memory` em `memories` com `isolated = 0` e `merged_into` nulo que nenhum `head` nem `memories.previous_id` aponta como `previous` (achado 17) |
+| `broken_merge` | `merged_into` que não é `head` nem está em `memories`, ou `trigger` da `memory` `merged` sem o `trigger` correspondente no destino (D-E1-10) |
+| `head_without_trigger` | `head` sem nenhuma linha em `triggers` (inclui os `pending` sem `trigger` do PRD mãe) |
+| `head_events_mismatch` | `events` do frontmatter ≠ `event_id`s de `triggers` do `head`; ou corpo ≠ regeração a partir de `triggers` |
+| `orphan_trigger` | `triggers.memory_id` que não é `head` nem está em `memories` |
+| `collides_with_missing` | `collides_with` que não está em `memory_ids` |
+| `pending_create` | linha em `pending_creates` (um `recovery` está pendente; D-E1-9) |
+| `pending_exit` | linha em `pending_exits` (um `recovery` está pendente) |
+
+### 5.10 CLI `check` — RF-27 (parte); D-E1-8
+
+- `llm-memory check` carrega a configuração e chama `check(home)`. Sem problemas: imprime `check: no problems found` em `stdout` e sai com **0**. Com problemas: um por linha em `stdout` (`<code>: <detail>`) e código **3**.
+- Pasta de dados ou `memory.db` inexistente: mensagem em `stderr` (“data folder does not exist” / “not initialized: memory.db not found”) e código **1** (não há o que verificar; não se cria nada).
+- Configuração inválida: como na E0 (código 1). Saída da CLI em inglês (D-E0-7); documentos em português.
+- `ingest`, `consolidate` e `serve` continuam esqueleto (“not implemented (E2–E4)”; o texto da mensagem muda de “E1–E4”, com teste).
+
+### 5.11 Segurança e robustez
+
+- Nenhum segredo lido, gravado ou registrado; nenhum `title` ou `event` real em teste ou em log; dados de teste sintéticos em `tmp_path`.
+- Nenhuma credencial no repositório; `*.db` e `heads/` continuam fora do versionamento (`.gitignore` da E0).
+- Exceções de armazenamento são `StorageError` com o caminho e a regra, sem texto de `event` no erro.
+
+## 6. Rastreabilidade com o PRD mãe
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| RF-16 `head`s em `.md` numa pasta; nome do arquivo = `title` (D8) | §5.5, §5.6, §5.7 | M1.3, M1.4 |
+| RF-17 `superseded`, `isolated`, `event`s e `trigger`s no SQLite | §5.3 | M1.2 |
+| RF-18 `id` estável, válido nos `.md` e no SQLite | §5.3, §5.4 | M1.2 |
+| RF-19 Saída da `surface` em ordem fixa e `recovery` | §5.8 | M1.5, M1.7 |
+| RF-20 Imutabilidade (§12.1) | §5.3 (gatilhos), §5.7 | M1.2, M1.4 |
+| RF-28 `check` sem alterar nada | §5.9, §5.10 | M1.6 |
+| RF-05 / RF-06 (só a criação do `head`, com registro de intenção, e os campos `previous`, `linked_by`, `collides_with`) | §5.6, §5.7, §5.8 (D-E1-9) | M1.3, M1.4, M1.5 |
+| §10.2 `merge` (só a gravação: `trigger` para o destino, saída da `memory` nova; a decisão é da E3) | §5.3, §5.8 (D-E1-10) | M1.5, M1.7 |
+| RNF-01 Local, biblioteca padrão | §5.2, §5.6 | M1.2 a M1.6 |
+| RNF-03 Segredos e dados fora do repositório | §5.2, §5.11 | M1.2, M1.7 |
+| RNF-04 Nome de arquivo válido no Windows, sem perder a `collision` | §5.5 | M1.3 |
+| RNF-05 `list_heads` ≤ 1 s com 5.000 `head`s (estrutura) | §5.7 (`HeadIndex`), achado 11 | M1.4 |
+| RNF-08 Teste nomeado e mutação por regra | §7 | M1.2 a M1.6 |
+| Objetivo O4 / risco R4 | §5.8 | M1.5, M1.7 |
+| Risco R5 (nomes de arquivo do Windows) | §5.5 | M1.3 |
+| Critério de saída E1: injeção de falha em cada passo de §12.2 seguida de `recovery` deixa `check` sem problemas | §5.8, §5.9 | M1.5, M1.7 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+A aprovação de cada milestone é dada pelo responsável depois de conferir os critérios; um milestone
+intermediário (nem a M1.1 nem o último) que passa em todos eles, sem pendência nem decisão aberta,
+é aprovado por critérios, commitado e seguido do próximo (SKILL.md da skill prd-etapas, §3). Um
+milestone só fecha quando **todos** os seus critérios estão atendidos e as evidências foram
+registradas no WORKLOG/commit.
+
+### M1.1 — Reconhecimento (sistema de arquivos do Windows, SQLite e a ordem da §12.2)
+
+Objetivo: medir o que a §2.2 só infere. Nenhum código de produção; scripts descartáveis em
+`<rascunho>`, resultados na §2.3 e no WORKLOG. A aprovação da M1.1 é a aprovação deste PRD: o
+código de produção da etapa começa depois dela (Portão do SKILL.md; `verificar_portao.py`).
+
+- [x] **M1.1 aprovado** (13/12/2026, pelo responsável, junto com o PRD v1.0) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [x] **M1.1.1** — Nomes de arquivo, caixa, Unicode, comprimento e `os.replace` no NTFS desta máquina *`medir_fs.py`: achados 6 a 10 e 12; saída em `medir_fs.saida.txt`*
+- [x] **M1.1.2** — Custo da varredura de 5.000 `head`s, `fsync` e transação SQLite por modo de diário *`medir_varredura.py` e `medir_fs.py`: achados 11, 13 e 14*
+- [x] **M1.1.3** — Comportamento do SQLite: chaves estrangeiras, `AUTOINCREMENT`, `STRICT`, diário quente com `mode=ro` *`medir_fs.py`: achados 15 e 16*
+- [x] **M1.1.4** — Protótipo da saída da `surface` com falha injetada: ordem do PRD mãe contra o registro de intenção *`prototipo_12_2.py`: achado 17*
+- [x] **M1.1.5** — Ajustes registrados neste PRD (§2.3, §5, decisões D-E1-1 a D-E1-8) *§2.3, §5.2 a §5.10 e §9*
+- [x] **M1.1.6** — Revisão do rascunho: `os.link` e SQLite do Python 3.12 medidos; criação, `merge` e `rename` relidos contra o PRD mãe; decisões D-E1-9 e D-E1-10 *`medir_link.py`: achados 18 e 19; leitura: achados 20 a 22; §2.4, §5.3 a §5.9, §9 (v0.2)*
+
+**Critérios de aprovação**
+
+- [x] Cada achado da §2.3 e da §2.4 medido por script tem a medição e a saída guardada no `<rascunho>`. *saídas `medir_fs.saida.txt`, `medir_varredura.saida.txt`, `prototipo_12_2.saida.txt`, `medir_link.312.saida.txt`, `medir_link.313.saida.txt`*
+- [x] Nenhuma alteração no repositório além deste PRD, do PRD mãe e do WORKLOG; nenhum dado real nem segredo. *`git status`: só os três arquivos e o `CLAUDE.md` já existente*
+
+### M1.2 — Esquema SQLite, `id`s e layout
+
+Objetivo: banco que se cria sozinho, com as seis tabelas, imutabilidade imposta e `id`s alocados antes de existirem.
+
+- [ ] **M1.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.2.1** — `storage/layout.py` e `config`: regra de 120 caracteres em `LLM_MEMORY_HOME` (§5.2) e testes por regra
+- [ ] **M1.2.2** — `storage/db.py`: conexão com os `PRAGMA`s, esquema v1, `user_version`, recusa de versão desconhecida (§5.3)
+- [ ] **M1.2.3** — `Store.add_event`, alocação interna de `id` com `trigger`s e `pending_creates` na mesma transação, inserção em `memories` e `pending_exits`, consultas (§5.4, D-E1-9)
+- [ ] **M1.2.4** — Mutação de cada regra da §5.2 a §5.4 (remover a regra, ver o teste falhar, restaurar), registrada
+
+**Critérios de aprovação**
+
+- [ ] Testes nomeados para: pasta e banco criados sob demanda; `foreign_keys` ligada em toda conexão; `id` de `memory_ids` nunca reaproveitado depois de uma queda simulada; `UPDATE` e `DELETE` recusados em `events`, `memories` e `triggers`; `memories` recusa `previous_id` sem `linked_by`, `isolated` com `previous_id`, `merged_into` com `previous_id` ou com `isolated` e `id` não alocado; `pending_exits` recusa `isolated` com sucessor e `superseded`/`merged` sem sucessor; `UPDATE` recusado em `pending_creates` e `pending_exits`; `triggers` recusa `excerpts` que não é lista JSON; transação de criação desfeita não deixa `trigger` nem `pending_creates`; versão de esquema desconhecida; `LLM_MEMORY_HOME` com mais de 120 caracteres.
+- [ ] Cobertura do módulo ≥ 90%; lint e formatação limpos; suíte inteira verde (as 74 da E0 incluídas).
+- [ ] Todas as mutações mortas (relatado pelo subagente, script e saída no rascunho).
+
+### M1.3 — Nome de arquivo e formato do `head`
+
+Objetivo: `title` vira nome válido no Windows sem perder a `collision`; o `.md` tem formato estrito, que vai e volta sem perda.
+
+- [ ] **M1.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.3.1** — `storage/filenames.py`: normalização NFC, substituição, corte em 100 unidades UTF-16, recusas (§5.5)
+- [ ] **M1.3.2** — `storage/head_format.py`: `Head`, `render` e `parse` estrito (§5.6)
+- [ ] **M1.3.3** — Mutação de cada regra da §5.5 e da §5.6, registrada
+
+**Critérios de aprovação**
+
+- [ ] Testes nomeados para: cada caractere proibido; caractere de controle; `title` terminando em ponto e em espaço; `title` vazio, com quebra de linha e acima de 300 caracteres; corte sem partir par substituto (com *emoji*); NFC e NFD dão o mesmo nome; dois `title` que só diferem na caixa dão o mesmo `stem`.
+- [ ] Testes nomeados para o formato: `render` seguido de `parse` devolve o mesmo `Head` (com e sem `previous`, `linked_by`, `collides_with`); campo repetido, fora de ordem, desconhecido, ausente, `\r` e `title` com `: ` dentro; o corpo é regerado.
+- [ ] Cobertura dos dois módulos ≥ 90%; lint, formatação e suíte limpos; todas as mutações mortas.
+
+### M1.4 — `head`s em disco e índice
+
+Objetivo: criar, trocar, apagar e varrer `head`s sem sobrescrever nada em silêncio.
+
+- [ ] **M1.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.4.1** — `storage/heads.py`: `create_head` (três passos com `pending_creates`, publicação por `os.link`, sufixo ` (<id>)`), `replace_head`, `delete_head`, `read_head`, `scan_heads` (§5.7, D-E1-9)
+- [ ] **M1.4.2** — `HeadIndex` em memória, mantido pelas operações (D-E1-6)
+- [ ] **M1.4.3** — Medição de 5.000 `head`s sintéticos (teste marcado `slow`): consulta ao índice e montagem, valores registrados
+- [ ] **M1.4.4** — Mutação de cada regra da §5.7, registrada
+
+**Critérios de aprovação**
+
+- [ ] Testes nomeados para: `create_head` com nome livre; com o mesmo nome em outra caixa (sufixo ` (<id>)` e o primeiro arquivo intacto); o `.md` criado traz os `events` e o corpo regerados dos `trigger`s gravados; `pending_creates` vazia ao fim; `.tmp` ignorado na varredura; `replace_head` troca o conteúdo sem deixar `.tmp`; falha antes do `os.replace` deixa o arquivo antigo intacto; `delete_head` de `id` ausente é erro; arquivo aberto impede a troca e o erro sobe (achado 12); índice atualizado por `create`, `replace` e `delete`.
+- [ ] O índice responde a `title → ids` em menos de 1 ms com 5.000 `head`s; o tempo de montagem fica registrado (não é assertado: depende do antivírus, achado 11).
+- [ ] Cobertura do módulo ≥ 90%; lint, formatação e suíte limpos; todas as mutações mortas.
+
+### M1.5 — Saída da `surface` e `recovery`
+
+Objetivo: a regra central do PRD (D-E1-1): queda em qualquer passo, e o `recovery` termina o trabalho.
+
+- [ ] **M1.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.5.1** — `storage/surface.py`: `exit_surface` nos quatro passos, para `superseded`, `isolated` e `merged`, com `hook` (§5.8, D-E1-10)
+- [ ] **M1.5.2** — `storage/recovery.py`: `recover()` guiado por `pending_creates` e `pending_exits`, e `recover(full_scan=True)` (§5.8, D-E1-9)
+- [ ] **M1.5.3** — Mutação de cada regra da §5.8, registrada
+
+**Critérios de aprovação**
+
+- [ ] Para `superseded`, `isolated` **e** `merged`, um teste nomeado por ponto de queda (`before_commit`, `after_step_1`, `after_tmp`, `after_step_2`, `after_step_3`, `after_step_4`): depois da exceção injetada e de `recover()`, o estado é o do fim normal (`memories`; `.md` do sucessor com `previous`, ou com os `events` e o corpo do `merge`; `.md` de saída apagado; `pending_exits` vazia). Nesta milestone a conferência é por consulta direta; o `check` entra na M1.6 e na M1.7.
+- [ ] Para `create_head`, um teste nomeado por ponto de queda (`before_commit`, `after_step_1`, `after_tmp`, `after_link`, `after_step_2`, `after_step_3`): depois de `recover()`, um único `.md` com o `id`, os `trigger`s gravados e `pending_creates` vazia; queda em `before_commit` não deixa `id`, `trigger` nem `.md` (D-E1-9).
+- [ ] `recover()` repetido, e `recover()` interrompido no meio e repetido, dão o mesmo estado (idempotência).
+- [ ] `recover(full_scan=True)` apaga o `.md` cujo `id` já está em `memories`, sem linha em `pending_exits` (queda de energia, achado 13).
+- [ ] Pré-condições (passo 0) recusam: `.md` ausente, sucessor já com `previous` (`superseded`), `isolated` com sucessor, `superseded` ou `merged` sem sucessor, `merged` com `leaving` que tem `previous` ou compartilha `event` com o destino; nada muda no banco.
+- [ ] Cobertura dos módulos ≥ 90%; lint, formatação e suíte limpos; todas as mutações mortas.
+
+### M1.6 — `check`, CLI e documentação operacional
+
+Objetivo: integração ao fluxo principal: o operador verifica a integridade pela CLI.
+
+- [ ] **M1.6 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.6.1** — `storage/check.py`: os 17 problemas da §5.9, somente leitura
+- [ ] **M1.6.2** — `llm-memory check` real: códigos 0, 1 e 3, saída em inglês (§5.10); mensagem dos demais comandos “not implemented (E2–E4)”
+- [ ] **M1.6.3** — `README.md` (comando `check`, layout da pasta de dados, limite de 120 caracteres, códigos de saída) e documentação operacional da pasta de dados
+- [ ] **M1.6.4** — Mutação de cada regra da §5.9 e §5.10, registrada
+
+**Critérios de aprovação**
+
+- [ ] Um teste nomeado por `code` da §5.9: o estado corrompido de propósito produz **exatamente** esse problema; e um teste de banco e pastas sem problemas (`check` devolve lista vazia).
+- [ ] `check` não altera nada: hashes de `memory.db` e de cada `.md` iguais antes e depois, e nenhum arquivo criado, inclusive com `memory.db-journal` presente (`hot_journal`).
+- [ ] CLI: testes nomeados para código 0, 3 (um problema e vários) e 1 (pasta ausente, `memory.db` ausente, configuração inválida); a saída vai para `stdout` e as mensagens de erro para `stderr`.
+- [ ] Cobertura do módulo ≥ 90%; lint, formatação e suíte limpos; todas as mutações mortas.
+
+### M1.7 — Ensaio de falha e encerramento
+
+Objetivo: provar O4 com queda de verdade e encerrar a etapa.
+
+- [ ] **M1.7 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M1.7.1** — Ensaio de injeção de falha completo: cada passo da §12.2, nos três resultados (`superseded`, `isolated`, `merged`), e cada passo de `create_head`, com `recover()` e `check` (biblioteca) sem problemas
+- [ ] **M1.7.2** — Ensaio com queda real: subprocesso termina com `os._exit` em cada ponto de queda; o processo seguinte roda `check`, `recover()` e `check`
+- [ ] **M1.7.3** — 5.000 `head`s sintéticos: `check` e `recover()` completos; tempos registrados
+- [ ] **M1.7.4** — Suíte inteira em Python 3.13 e 3.12; busca de segredos e de dados no histórico; reexecução dos scripts de mutação de todas as milestones
+- [ ] **M1.7.5** — PRD mãe (§13.4, §12.2, §12.3, cabeçalho), Definition of Done, merge `--no-ff` em `feat/memoria-llm` e tag `e1-armazenamento`
+
+**Critérios de aprovação**
+
+- [ ] Para cada ponto de queda e cada operação (`create_head` e os três resultados de `exit_surface`): `check` antes (os problemas esperados do estado intermediário), `recover()`, `check` depois **sem nenhum problema**. As quatro operações passam nos dois ensaios (M1.7.1 e M1.7.2).
+- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%; lint e formatação limpos.
+- [ ] `git log --all -p` sem chave de API, sem `*.db`, sem pasta de dados e sem dado pessoal.
+- [ ] Checklist da §8 completo e assinado pelo responsável.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Esforço estimado |
+|---|---|---|
+| M1.1 Reconhecimento | E0; D-E1-1 a D-E1-10 | 0,3 d (feita na redação e na revisão) |
+| M1.2 Esquema, `id`s e layout | M1.1; D-E1-2, D-E1-3, D-E1-9, D-E1-10 | 0,5 d |
+| M1.3 Nome de arquivo e formato do `head` | M1.2; D-E1-4, D-E1-5 | 0,5 d |
+| M1.4 `head`s em disco e índice | M1.3; D-E1-6, D-E1-7, D-E1-9 | 0,6 d |
+| M1.5 Saída da `surface` e `recovery` | M1.4; D-E1-1, D-E1-9, D-E1-10 | 0,8 d |
+| M1.6 `check`, CLI e documentação | M1.5; D-E1-8 | 0,5 d |
+| M1.7 Ensaio de falha e encerramento | M1.6 | 0,5 d |
+| **Total** | | **≈ 3,7 dias úteis** (o PRD mãe estimava 3 d; v0.1: 3,3 d; +0,4 d de D-E1-9 e D-E1-10) |
+
+## 8. Definition of Done da E1
+
+- [ ] Todos os critérios de M1.1–M1.7 marcados, com evidência.
+- [ ] Injeção de falha em cada passo da saída da `surface` (`superseded`, `isolated` e `merged`) e da criação de `head`, seguida de `recovery`, deixa `check` sem problemas, na biblioteca e com queda real de processo (O4).
+- [ ] `events`, `memories` e `triggers` nunca mudam: o banco recusa `UPDATE` e `DELETE` (RF-20).
+- [ ] Nenhum `.md` é sobrescrito em silêncio: criação exclusiva e nome com ` (<id>)` quando já existe (RNF-04).
+- [ ] `check` não altera nada, nem com diário quente (RF-28).
+- [ ] Suíte verde em Python 3.13 e 3.12; cobertura do pacote ≥ 90%.
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git; nenhum `*.db` nem pasta de dados no repositório.
+- [ ] Nenhuma dependência de produção nova.
+- [ ] README e documentação operacional suficientes para iniciar a E2 sem contexto adicional.
+- [ ] Merge e tag realizados; PRD mãe atualizado (inclusive §12.2 e §12.3 conforme D-E1-1, e §9.3 e §10.2 conforme D-E1-9 e D-E1-10).
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E1-1 | Como a saída da `surface` e o `recovery` evitam a perda da ligação `previous` que o PRD mãe deixa (achado 17) e a varredura de todos os `head`s a cada inicialização (achados 3 e 11)? | M1.1 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: registro de intenção no SQLite. Passo 1 insere a `memory` que sai **e** a linha de `pending_exits` na mesma transação; os passos 2 e 3 são os do PRD mãe; o passo 4 apaga a linha. `recover()` só termina o que está registrado (sem varrer) e é idempotente; a regra do PRD mãe (“apagar todo `.md` cujo `id` está no SQLite”) fica em `recover(full_scan=True)`. Alternativas: (A) manter a ordem do PRD mãe: perde a ligação se a queda vier depois do passo 1 (medido) e o `check` de 3 itens não vê; (B) gravar o `.md` do sucessor primeiro, e o `recovery` varrer os `head`s procurando `previous` que aponta para outro `head`: correto, mas varre 5.000 arquivos a cada inicialização (1,3 a 1,9 s aquecido; 73 a 92 s na primeira leitura, achado 11). Altera §12.2, §12.3 e §9.3 (nova tabela) do PRD mãe. *v0.2:* a linha guarda os nomes dos dois `.md` (`leaving_file`, `successor_file`), senão o `recovery` teria de varrer para achar o arquivo de um `id`; o mesmo mecanismo cobre a criação (D-E1-9) e o `merge` (D-E1-10) |
+| D-E1-2 | Qual modo de diário e quais `PRAGMA`s do SQLite? | M1.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: `journal_mode=DELETE`, `synchronous=FULL`, `foreign_keys=ON`, tabelas `STRICT`, transações explícitas com `BEGIN IMMEDIATE`. Um só arquivo (`memory.db`), cada `COMMIT` durável, 7,4 ms por transação (achado 14). `WAL` faria 0,83 ms, mas gera `-wal` e `-shm` e complica o `check` somente leitura (achado 16) |
+| D-E1-3 | Como os `id`s de `memory` são gerados, já que `head`s não estão no SQLite (achado 2)? | M1.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: tabela `memory_ids` com `AUTOINCREMENT` como alocador único; `memories.id` e `triggers.memory_id` têm chave estrangeira para ela; `events.id` com `AUTOINCREMENT`. Nunca reaproveita `id` (achado 15); o `id` é alocado antes do `.md`. *v0.2:* a alocação entra na mesma transação dos `trigger`s e da linha de `pending_creates` (D-E1-9), em vez de transação própria; some o `add_trigger` público |
+| D-E1-4 | Como `title` vira nome de arquivo (RNF-04), sem perder a `collision`? | M1.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: NFC; `<>:"/\|?*` e controles viram `_`; corte em 100 unidades UTF-16; nome `<stem>.md`, ou `<stem> (<id>).md` se já existir (criação exclusiva); o `title` verdadeiro fica no frontmatter e só ele decide `collision`; nomes reservados sem tratamento (aceitos com `.md`, achado 7); `LLM_MEMORY_HOME` até 120 caracteres para o caminho total caber em 259 (120 + `\heads\` 7 + 100 + ` (<id>)` até 13 + `.md.tmp` 7 = 247, sobram 12); publicação por `os.link`, medida na revisão (achado 18). Alternativa: usar o prefixo `\\?\` em todas as operações e dispensar o limite — mas as demais ferramentas do Windows não abririam os arquivos (D15 dispensa edição manual, mas o diagnóstico fica pior) |
+| D-E1-5 | Qual o formato do `head` e como é lido? | M1.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: o do §5.6 (ordem fixa; `previous`, `linked_by`, `collides_with` opcionais; UTF-8, `\n`), análise estrita própria, sem YAML (RNF-01); corpo regerado do SQLite e comparado pelo `check`. Alternativa: YAML por biblioteca — nova dependência (RNF-01) e aceita muita coisa que o `check` não deveria aceitar |
+| D-E1-6 | Como cumprir RNF-05 (`list_heads` ≤ 1 s com 5.000 `head`s) se a varredura leva 1,3 a 1,9 s (achado 11)? | M1.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: `HeadIndex` em memória, montado por uma varredura quando o processo precisa dele e mantido pelas operações de `heads` (processo único, D15); nada novo no disco. A E4 expõe `list_heads` sobre ele; a E2 usa o mesmo índice para achar `title` iguais. Alternativas: tabela de índice no SQLite (mais um estado a manter consistente com os `.md`, sem ganho para um processo só); relaxar RNF-05 (decisão do PRD mãe) |
+| D-E1-7 | Repetir `os.replace` e `unlink` quando o Windows recusa por arquivo aberto (achado 12)? | M1.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: não repetir; o erro sobe como `StorageError`, e o `recovery` retoma na próxima abertura. Repetição escondida mascararia a causa; reavaliar se aparecer no ensaio real da E2 |
+| D-E1-8 | Como o operador usa `check` e `recovery` na CLI, se `ingest`, `consolidate` e `serve` só chegam nas E2 a E4? | M1.6 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: `check` real, somente leitura, com códigos 0 (sem problemas), 3 (problemas, um por linha) e 1 (pasta, banco ou configuração inválidos); **nenhum comando `recover` novo** (RF-27 fica com os quatro comandos): o `recovery` roda quando um comando abre o armazenamento para gravar, a partir da E2. Na E1 ele é função de biblioteca, provada pelos testes. Alternativa: comando `recover` (um quinto comando, desvio do RF-27) |
+| D-E1-9 | Como criar um `head` sem que uma queda deixe `trigger` sem `.md` ou `.md` sem `trigger` (achado 20), se `triggers` não aceita `DELETE`? | M1.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: registro de intenção também na criação. `create_head` em três passos (§5.7): uma transação aloca o `id`, grava os `trigger`s e a linha de `pending_creates` (com o `title` e o `collides_with`); depois o `.md` é **gerado do SQLite** e publicado por `os.link`; por fim a linha é apagada. `recover()` refaz o `.md` que faltou, achando o nome pelo `title` da linha, sem varrer. Custo: uma tabela, um código no `check` (`pending_create`), ≈ 0,2 d. A E2 chama só `add_event` e `create_head`. Alternativas: (A) manter a v0.1 (alocar, `add_trigger`, `create_head` separados): queda no meio deixa `orphan_trigger` ou `head_without_trigger` que nada conserta; (B) gravar o `.md` antes dos `trigger`s: queda deixa `head_without_trigger`, e o `recovery` só o acharia varrendo; (C) deixar para a E2: a E2 teria de mudar o esquema (versão 2) e refazer o ensaio de falha |
+| D-E1-10 | Onde fica a `memory` nova depois de um `merge`, se o `trigger` dela é imutável e o `.md` é apagado (achado 21)? | M1.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: o `merge` é a **terceira saída da `surface`** (`kind = merged`), na mesma máquina de 4 passos: o passo 1 insere a `memory` em `memories` com `merged_into = H` (coluna nova, com `linked_by`), copia os `trigger`s dela para H e grava `pending_exits`; o passo 2 regera o `.md` de H do SQLite; o passo 3 apaga o `.md` da `memory` nova. A E1 entrega só a gravação, testada com queda em cada passo; **quando** fazer `merge` continua sendo da E3. Assim `orphan_trigger` continua significando defeito, e `open_event` (E4) acha o `title` da `sibling` em `memories`. Custo ≈ 0,2 d. Alternativas: (A) deixar para a E3: o esquema v1 não teria onde pôr a `memory` `merged`, e a E3 migraria o esquema e mudaria o `check`; (B) permitir `DELETE` do `trigger` da `memory` `merged`: quebra RF-20 e apaga a origem do `event` (D3). Altera §9.3 (coluna nova) e §10.2 (“o `.md` novo é apagado” passa a ser o passo 3) do PRD mãe |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Queda de energia (não só do processo) pode fazer o `.md` apagado reaparecer, ou perder um `.md` recém-trocado, porque o Windows não permite `fsync` de diretório (achado 13) | A durabilidade do SQLite é `FULL`; os `.md` seguem `flush` + `fsync` antes de trocar; `check` acusa `head_in_depths` e `pending_exit`; `recover(full_scan=True)` corrige (D-E1-1); a E4 decide chamá-lo no início do `serve` |
+| A varredura demora muito logo depois de gravar muitos arquivos (73 a 92 s, achado 11) | O índice em memória (D-E1-6) paga a varredura uma vez por processo; `recovery` e `collision` não varrem; o `check`, comando do operador, aceita a demora e a mensagem diz o que está fazendo |
+| Dois processos usando a mesma pasta ao mesmo tempo (`serve` e `check` ou `ingest`) | Fora do escopo (RNF-01, D15): `check` só lê; o SQLite serializa escritas com `BEGIN IMMEDIATE`; `heads/` não tem trava. Documentado no README; trava só se a E4 mostrar necessidade |
+| Nome reservado do Windows (`CON.md`) quebrar em outra versão do Windows ou em ferramenta antiga (achado 7) | Medido como aceito aqui; sem tratamento por ora (RNF-04 não os cita); teste que documenta o comportamento atual |
+| Antivírus ou indexador abrindo o arquivo no momento do `replace` ou do `unlink` (achado 12) | Erro explícito (D-E1-7) e `recovery` idempotente; observar no ensaio real da E2 |
+| O esquema v1 precisar de migração nas E2 a E4 (formato do `event`, `occurred_at`, `source`) | `user_version` e recusa de versão desconhecida desde já; a E2 escreve a migração quando precisar (decisão dela) |
+| O corpo do `head` divergir do SQLite por erro de regeração | `check` compara com a regeração (`head_events_mismatch`); teste de ida e volta (M1.3) |
+| Protótipo da M1.1 simplifica (um sucessor, um `head`) e a E3 compõe o `exit_surface` com outras operações | A E3 injeta falha em cada passo das sequências dela, em cima dos primitivos testados aqui (§3, “Fora”) |
+| `rename` (`title coincidence`) troca o nome do arquivo em dois passos e uma queda deixa dois `.md` com o mesmo `id` (achado 22) | `check` acusa `head_duplicate_id`; a E3 acrescenta o registro de intenção do `rename` (tabela nova e migração para `user_version = 2`, decisão dela) sobre o mecanismo de D-E1-1 |

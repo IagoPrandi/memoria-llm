@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.6 |
-| Data | 12/12/2026 |
+| Versão | 1.9 |
+| Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); próxima: PRD da E1 |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); E1: PRD v1.0 e M1.1 aprovados (13/12/2026), em implementação |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4 · v1.7 E1: PRD em rascunho (propõe alterar §12.2 e §12.3 por D-E1-1; ainda não aplicado a este documento) · v1.8 E1: PRD v0.2 revisado (propõe também alterar §9.3 e §10.2 por D-E1-9 e D-E1-10; ainda não aplicado) · v1.9 E1: PRD v1.0 e M1.1 aprovados; D-E1-1 a D-E1-10 decididas; desvios da E1 em §13.4
 
 ---
 
@@ -387,11 +387,19 @@ flowchart LR
 
 ### 13.4 Situação das etapas
 
-| Etapa | Situação (12/12/2026) | Onde |
+| Etapa | Situação (13/12/2026) | Onde |
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
-| E1–E5 | Não iniciadas | — |
+| E1 | **Em implementação** (13/12/2026): PRD v1.0 e M1.1 (reconhecimento, achados 1 a 22) aprovados pelo responsável; D-E1-1 a D-E1-10 decididas; próxima: M1.2 | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
+| E2–E5 | Não iniciadas | — |
+
+**Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):
+- §12.2 e §12.3: a saída da `surface` grava um registro de intenção (`pending_exits`) na mesma transação que insere a `memory` no SQLite, e o `recovery` termina só o que está registrado, sem varrer os `head`s; a regra “apagar todo `.md` cujo `id` está no SQLite” vira a varredura opcional `recover(full_scan=True)` (D-E1-1; achado 17 da E1: a ordem atual perde a ligação `previous`).
+- §9.3: tabelas novas `memory_ids` (alocador único de `id`s, D-E1-3), `pending_creates` (criação de `head` com registro de intenção, D-E1-9) e `pending_exits`; coluna nova `memories.merged_into` (D-E1-10); o `head` ganha os campos opcionais `linked_by` e `collides_with` (D-E1-5).
+- §10.2: no `merge`, a `memory` nova vai para `memories` com `merged_into`, seus `trigger`s são copiados para o `head` de destino, e o `.md` dela é apagado como terceira saída da `surface` (D-E1-10).
+- RF-28: o `check` verifica 17 problemas, não 3 (§5.9 do PRD da E1).
+- `LLM_MEMORY_HOME` limitada a 120 caracteres (D-E1-4).
 
 **Desvios da E0 em relação a este PRD:**
 - Toda a saída da CLI é em inglês (D-E0-7, decidida pelo responsável); o PRD mãe não fixava o idioma.

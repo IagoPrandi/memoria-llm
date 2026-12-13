@@ -4,6 +4,82 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: PRD (v1.0) e M1.1 (reconhecimento) aprovados; D-E1-1 a D-E1-10 decididas
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/PRD-E1-armazenamento.md` (cabeçalho, M1.1, §9), `docs/PRDs/PRD_memoria-llm.md` (cabeçalho, §13.4), `WORKLOG.md`.
+
+O responsável: “concordo com as propostas e aprovo o prd e m1.1”.
+
+| Item | Registro |
+|---|---|
+| PRD E1 | v1.0; Status “PRD v1.0 e M1.1 aprovados”; M1.1.1 a M1.1.6 e os dois critérios marcados; linha `**M1.1 aprovado** (13/12/2026)` |
+| Decisões | D-E1-1 a D-E1-10 decididas (responsável confirmou as propostas) |
+| PRD mãe | v1.9: cabeçalho, histórico, §13.4 (E1 em implementação) e “Desvios da E1 em relação a este PRD” (§9.3, §10.2, §12.2, §12.3, RF-28, limite de `LLM_MEMORY_HOME`); o texto dessas seções é reescrito no encerramento da E1 |
+| Git | `docs(e1): PRD do armazenamento e M1.1 (reconhecimento) aprovada`; `CLAUDE.md` fica fora do commit (não versionado, sem pedido do responsável) |
+
+### Pendências e observações
+
+- Próxima: M1.2 (esquema SQLite, `id`s e layout), delegada a subagente quando o responsável pedir.
+- `CLAUDE.md` continua sem versionar.
+
+---
+
+## 12/12/2026 — E1: revisão do PRD (v0.2) e propostas para as decisões em aberto
+
+**Branch:** `e1/armazenamento`. Sem commit: o PRD entra no git com a aprovação do PRD e da M1.1.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md`), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro), `docs/PRDs/PRD_memoria-llm.md` (§7 a §15), `WORKLOG.md` (entrada anterior).
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido. Script descartável em `<rascunho>` (`e1/medir_link.py`, saídas `medir_link.312.saida.txt` e `medir_link.313.saida.txt`).
+
+O responsável: “revise prd-e1. faça proposta para as decisões em aberto”.
+
+| Item | Registro |
+|---|---|
+| Achados 18 e 19 (medidos) | `os.link` publica sem sobrescrever e recusa `a.md` quando existe `A.md` (`winerror` 183), 1,3 a 2,9 ms por criação com `fsync`; Python 3.12.16 e 3.13.18 com SQLite 3.53.1, `STRICT` e JSON funcionando. A nota condicional da §5.7 sobre `os.link` foi resolvida |
+| Achados 20 a 22 (leitura) | A criação de `head` grava `trigger`s e `.md` sem registro de intenção (queda deixa `orphan_trigger` ou `head_without_trigger` que nada conserta); o `merge` do §10.2 deixa o `trigger` da `memory` nova órfão para sempre; o `rename` da E3 pode deixar dois `.md` com o mesmo `id` (risco para a E3) |
+| Lacuna corrigida | O `recover()` da v0.1 não tinha como achar o `.md` de um `id` sem varrer: `pending_exits` passa a guardar `leaving_file` e `successor_file` |
+| Decisões novas | D-E1-9 (criação de `head` em três passos com `pending_creates`) e D-E1-10 (`merge` como terceira saída da `surface`, coluna `memories.merged_into`), com proposta e alternativas. D-E1-1 e D-E1-3 refinadas; D-E1-2, D-E1-4 a D-E1-8 mantidas |
+| Consistência | Referências ao achado 16 corrigidas para 17 (§2.1, achado 5); `check` passa de 15 a 17 códigos (`broken_merge`, `pending_create`); milestones, esforço (≈ 3,7 d) e Definition of Done atualizados |
+| PRD mãe | v1.8: cabeçalho, histórico e §13.4; §9.3, §10.2, §12.2 e §12.3 continuam sem alteração até a aprovação |
+
+### Pendências e observações
+
+- Aprovação do PRD (v0.2) e da M1.1, com decisão sobre D-E1-1 a D-E1-10.
+- `CLAUDE.md` ainda sem versionar: o `verificar_portao.py --etapa E1` continua listando-o como arquivo fora de `docs/PRDs/`.
+
+---
+
+## 12/12/2026 — E1: PRD do armazenamento (rascunho) e M1.1 (reconhecimento) entregue
+
+**Branch:** `e1/armazenamento` criada a partir de `feat/memoria-llm` (`c6c832e`). Sem commit: o PRD entra no git com a aprovação do PRD e da M1.1.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md` inteiro; `references/modelo-prd-etapa.md`, `references/modelo-worklog.md`), `WORKLOG.md` (inteiro), `docs/PRDs/PRD_memoria-llm.md` (inteiro), `docs/PRDs/PRD-E0-fundacao.md` (inteiro, como modelo), `pyproject.toml`, `src/llm_memory/cli.py`, `README.md`.
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido. Scripts descartáveis em `<rascunho>` (`e1/medir_fs.py`, `medir_varredura.py`, `prototipo_12_2.py`, com as saídas `*.saida.txt`); só contagens, nomes e tempos foram registrados.
+
+O responsável: “implemente e1”.
+
+Portão: `verificar_portao.py --etapa E1` deu `FALHA` (sem PRD da E1). Em vez de código, foram escritos o PRD e as medições; **nenhum arquivo de código, teste, configuração ou dependência foi tocado**.
+
+| Item | Registro |
+|---|---|
+| PRD E1 | `docs/PRDs/PRD-E1-armazenamento.md` v0.1: objetivo, achados 1 a 17, escopo, especificação (§5.1 a §5.11), rastreabilidade, 7 milestones (M1.1 a M1.7, ≈ 3,3 d), Definition of Done, decisões D-E1-1 a D-E1-8 com proposta, riscos. `verificar_prd.py`: OK |
+| PRD mãe | v1.7: cabeçalho, histórico e §13.4 ("PRD em rascunho"). §12.2 e §12.3 **não** foram alteradas: a alteração proposta (D-E1-1) só entra com a aprovação |
+| Achado central (17) | A ordem do PRD mãe para a saída da `surface` (insere, grava o sucessor, apaga o antigo) perde a ligação `previous` se a queda vier depois do passo 1: o `recovery` do PRD mãe apaga o `.md` antigo, o sucessor fica sem `previous`, e o `check` de 3 itens do PRD mãe não vê. Protótipo: com registro de intenção no SQLite (`pending_exits`), os 4 pontos de queda terminam corretos |
+| Achados de ambiente (6 a 16) | Caracteres proibidos recusados; nomes reservados (`CON.md`) aceitos; `A.md` e `a.md` são o mesmo arquivo e a segunda escrita sobrescreve em silêncio (criação exclusiva obrigatória); NFC e NFD são arquivos distintos; limite de 259 no caminho total (`LongPathsEnabled = 0`); varredura de 5.000 `head`s: 1,3 a 1,9 s aquecida e 73 a 92 s na primeira leitura (RNF-05 não cabe numa varredura por chamada); `os.replace` e `unlink` falham com o arquivo aberto (winerror 5 e 32); sem `fsync` de diretório; transação SQLite 7,4 ms (`DELETE`/`FULL`) contra 0,83 ms (`WAL`/`FULL`); diário quente impede leitura com `mode=ro` |
+| Estado do repositório | `git status`: só `PRD-E1-armazenamento.md` e `CLAUDE.md` novos; PRD mãe e WORKLOG alterados. `verificar_portao.py --etapa E1`: `FALHA` esperada (PRD não aprovado) |
+
+### Pendências e observações
+
+- **Aprovação do PRD e da M1.1** pelo responsável (as duas se aprovam juntas) e decisão sobre D-E1-1 a D-E1-8 (propostas no §9 do PRD). A D-E1-1 altera o PRD mãe (§12.2, §12.3, §9.3) e é a mais importante.
+- Nenhum código da E1 antes disso.
+- Pendentes da E0: nome do responsável para os cabeçalhos; `CLAUDE.md` ainda sem versionar (o `verificar_portao.py` o lista como arquivo fora de `docs/PRDs/`).
+
+---
+
 ## 12/12/2026 — E0 concluída: M0.4 aprovada, merge e tag `e0-fundacao`
 
 **Branch:** `e0/fundacao` → `feat/memoria-llm`.
