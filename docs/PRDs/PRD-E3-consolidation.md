@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **PRD v0.2 aprovado e D-E3-1 a D-E3-9 decididas** (13/12/2026; “aprovado, concordo com as propostas, não tenho memória real”); M3.1 (reconhecimento pago, US$ 1) em andamento; nenhum código da etapa antes da aprovação da M3.1. Antes: **Rascunho** (13/12/2026). |
+| Status | **M3.1 aprovada pelo responsável** (13/12/2026), com o critério dos `supersede`s certos pendente até a M3.5; *prompt* da 3.ª rodada; próximo: M3.2. Antes: **M3.1 entregue** (13/12/2026; US$ 0,2218, D-E3-10 retirada). |
 
 ---
 
@@ -83,6 +83,20 @@ repositório), lidos em `mode=ro` por `<rascunho>/e3/medir_e5a.py`. Nenhuma cham
 | 8 | **`title` igual é sinal de `merge`** | 1 par de `head`s com `title` igual nos 20 bancos; os 5 `supersede`s que seriam `merge` (achado 22 do PRD da E5a) tinham o mesmo `title` | O passo 1 marca os candidatos de mesmo `title` (`ids_for_title`, RF-06, D-E1-17) |
 | 9 | **Custo de referência** | US$ 0,0043 por chamada de `consolidation` com ≈ 14 `head`s (achado 25 do PRD da E5a); o 1.º `event` de cada pergunta não chama o LLM | Estimativa: até 2 chamadas por `event` ≈ US$ 0,009; ensaio de 20 perguntas ≈ US$ 0,30 (D-E3-1) |
 
+### 2.3 Medições da M3.1 (13/12/2026)
+
+Scripts descartáveis em `<rascunho>/e3/` (`piloto_m3_1.py`, saídas `piloto1.json` e `piloto2.json`): as duas chamadas da §5.4 e §5.5 com `claude-sonnet-5-5`, `effort` `low`, sem gravar em banco. Perguntas da E5a: estado depois do 1.º `event` (todas `new_root`), `memory` do 2.º `event` consolidadas (sem nova extração). Cenários sintéticos: 6 `event`s contra um estado único de 11 nós (2 árvores com `depths`).
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 10 | **1.ª rodada: `supersede` de detalhe** | 45 `memory` novas, 21 chamadas, US$ 0,0733. Os 5 `merge`s de mesmo `title` da E5a saíram `merge`; mas 19 `supersede`s, dos quais **9 tiram da `surface` um `head` que continua verdadeiro** (“vai servir BBQ coreano” supera “vai servir pratos coreanos, indianos e árabes”; até 5 `memory` sobre o mesmo `head`), e 3 `branch`s apontando para `head` (recusados pela regra 2) | A definição de `supersede` com “ou o refina” é lida como “detalha”: *prompt* restrito (achado 11) |
+| 11 | **2.ª rodada: definição restrita** | `supersede` só quando o `head` deixa de ser verdadeiro como está (valor, estado, plano ou decisão mudou) ou quando a nova diz tudo o que ele diz sobre o mesmo fato único; detalhe, parte, exemplo ou próximo passo de um `head` que continua verdadeiro é `new_root`. 21 chamadas, US$ 0,0732: 9 `merge`, 7 `supersede` (0 de detalhe), 2 `branch`, 1 `late_event`, 26 `new_root`; 0 recusas das regras 1 a 3; 1 conflito da regra 4 (`71315a70`: `merge` 5 → 3 e `supersede` 6 → 3 no mesmo lote; o 6 é o `supersede` errado da E5a, que a regra recusa) | *Prompt* da 2.ª rodada na §5.5; refinamento passa a `new_root` (D-E3-10) |
+| 12 | **O que muda em relação à E5a** | Nas 5 perguntas: os 5 `merge`s certos; dos 6 `supersede`s certos ou refinamentos da E5a, 5 mantidos e 1 virou `new_root` (`031748ae`: “trilha no Mount Tamalpais” deixou de superar “terraço City View como opção de local”). Sintéticos: 6 de 6 na 1.ª rodada; 5 de 6 na 2.ª (“está na página 220 de Dune” virou `new_root` em vez de superar “está lendo Dune”) | Troca: 9 `supersede`s errados a menos por 1 certo perdido e um refinamento que fica na `surface` ao lado do `head`; decisão do responsável (D-E3-10) |
+| 13 | **Candidatos do passo 1** | Média 1,8 por `memory`, máximo 5, 5 de 45 sem candidato (2.ª rodada) | `MAX_CANDIDATES = 5` mantido |
+| 14 | **Custo das duas chamadas** | Perguntas da E5a: US$ 0,0100 por `event` (2 chamadas, ≈ 1.770 *tokens* de entrada por chamada), 2,3 vezes a chamada única da E5a (US$ 0,0043); sintéticos US$ 0,0038 por `event` | Estimativa da M3.5 ≈ US$ 0,33 (consolidação ≈ 0,20); gasto da E3 até aqui US$ 0,1465 de US$ 1 (D-E3-1) |
+| 15 | **`branch` e `late_event` reconhecidos** | Nos dois `event`s sintéticos com `depths`, `branch` a partir da `memory` das `depths` (Kyoto → “viagem ao Japão em abril”, nunca o `head` dos voos) e `late_event` para “morava no Rio de Janeiro”, nas duas rodadas | Regras 2 e D5 (`head` nunca é `previous` de `branch`) funcionam com o texto da §5.5 |
+| 16 | **3.ª rodada: só a correção do *prompt*** | A pedido do responsável, a definição de `supersede` da 1.ª rodada (“ou o refina com um estado mais específico”, D-E3-5) mais a cláusula que faltava no *prompt* da 1.ª rodada (a outra metade de D-E3-5: detalhe, parte, exemplo ou próximo passo de um `head` que continua verdadeiro é `new_root`) e “nunca um `CURRENT`” no `branch` (D5). 21 chamadas, US$ 0,0753: 9 `merge`, 7 `supersede` (**0 de detalhe**), 2 `branch`, 1 `late_event`, 26 `new_root`; 0 recusas das regras 1 a 3; o mesmo conflito da regra 4 (`71315a70`). Sintéticos: **6 de 6** (“página 220 de Dune” volta a superar “está lendo Dune”). E5a: 5 de 5 `merge`s; dos 6 `supersede`s certos ou refinamentos da E5a, 4 mantidos e 2 viraram `new_root` (`031748ae`, como na 2.ª rodada, e `830ce83f` “considera Fort Myers”). Candidatos: média 2,0, máximo 5; US$ 0,0104 por `event` | Os 9 erros da 1.ª rodada vinham da cláusula que faltava no *prompt*, não da regra de D-E3-5: o *prompt* desta rodada fica na §5.5 e **D-E3-10 é retirada**. A diferença de 1 `supersede` perdido entre a 2.ª e a 3.ª rodada é de uma rodada só, dentro da variação do modelo; a M3.5 mede nas 20 perguntas |
+
 ## 3. Escopo
 
 **Dentro**
@@ -140,7 +154,7 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
 
 Sem variável nova. `LLM_MEMORY_CONSOLIDATION_MODEL` (padrão `claude-sonnet-5-5`, D18) já existe
 desde a E5a; `effort` `low` nas duas chamadas (o da E5a). `MAX_CANDIDATES = 5` por `memory` nova
-(constante, revista na M3.1).
+(constante; *M3.1:* mantida, média 1,8 e máximo 5 candidatos, achado 13).
 
 ### 5.3 Esquema v2 e primitivos (`storage/`) — RNF-06, RF-14
 
@@ -196,10 +210,33 @@ dadas ao modelo (D-E3-5):
 | `outcome` | Quando | `target` |
 |---|---|---|
 | `merge` | N trata da mesma coisa que o `head` H (título igual ou não; D12) | H, um `head` candidato |
-| `supersede` | N torna H obsoleto ou o refina (valor novo do mesmo fato; §9.3) | H, um `head` candidato |
+| `supersede` | N torna H obsoleto ou o refina (valor novo do mesmo fato; §9.3). *M3.1 (achados 10 e 16):* detalhe, parte, exemplo ou próximo passo de um H que continua verdadeiro é `new_root` (D-E3-5), dito no *prompt* | H, um `head` candidato |
 | `branch` | N se relaciona a uma `memory` das `depths` do caminho sem tornar nada obsoleto | a `memory` das `depths` mais específica |
 | `late_event` | N repete uma `memory` antiga, já superada, das `depths` (D11) | essa `memory` |
 | `new_root` | Sem relação que se encaixe acima | `""` |
+
+*M3.1:* textos dos *prompts* de sistema medidos na 3.ª rodada (achado 16); a mensagem traz as `memory` como `[id] title` + `excerpts: a | b`, e na chamada 2 cada candidato como `CURRENT`, seguido das `OLDER` do caminho.
+
+```text
+CALL 1
+You maintain a long-term memory of facts about a user. Each memory is a short English sentence with the literal excerpts that justify it.
+Below are NEW memories, just extracted from one event, and the titles of the EXISTING current memories.
+For each new memory, list the existing memories about the same subject: the same fact, another value of it (older or newer), or something the new memory continues, details or depends on. Do not list memories that only share a broad topic.
+Existing memories marked (same title) have exactly the title of a new memory.
+List at most 5, most related first; an empty list when none is related.
+
+CALL 2
+You maintain a long-term memory of facts about a user as trees: each memory may point to the older memory it replaces or refines (its previous). CURRENT memories are the leaves; OLDER memories were replaced and are kept below.
+For each NEW memory below you see the related trees: each CURRENT memory and its chain of OLDER memories down to the root, with the excerpts that justify each one.
+Choose exactly one outcome per new memory:
+- merge: the new memory states the same fact as a CURRENT memory (same or different wording, no new value). target = that CURRENT memory.
+- supersede: the new memory gives a new value of the fact in a CURRENT memory, or refines it with a more specific state, so the CURRENT one is no longer the latest. target = that CURRENT memory.
+- branch: the new memory is a different fact that continues or details an OLDER memory, without replacing anything. target = the most specific OLDER memory it continues. Never a CURRENT memory.
+- A new memory that only adds a detail, a part, an example or a next step to a CURRENT memory that stays true is new_root, not supersede and not branch.
+- late_event: the new memory repeats the fact of an OLDER memory (an old value reported late), not the current one. target = that OLDER memory.
+- new_root: none of the above. target = "".
+Only use ids shown for that new memory. Never supersede or merge on topic alone.
+```
 
 **Conferência no código** (recusa = Nᵢ fica `pending`, D-E3-8):
 1. `merge`/`supersede`: `target` é um candidato mostrado a Nᵢ e ainda é `head`.
@@ -281,21 +318,21 @@ scripts descartáveis em `<rascunho>/e3/`, sobre cópias dos bancos da E5a e ban
 A aprovação da M3.1 é a aprovação deste PRD: o código de produção da etapa começa depois dela
 (Portão do SKILL.md; `verificar_portao.py`).
 
-- [ ] **M3.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M3.1 aprovado** (13/12/2026; com o critério dos `supersede`s certos pendente até a M3.5, responsável)
 
 **Submilestones**
 
-- [ ] **M3.1.1** — Piloto nas 5 perguntas da E5a com `supersede` que seria `merge` (`830ce83f`, `71315a70`, `07741c44`, `031748ae`, `6aeb4375_abs`, achado 22 do PRD da E5a), reaproveitando a extração gravada (sem chamar o Haiku): resultado por `memory` comparado com a conferência à mão da E5a
-- [ ] **M3.1.2** — 6 cenários sintéticos curtos (2 a 3 `event`s cada): `branch`, `late_event`, `merge` com `title` diferente, `supersede`, refinamento e `new_root`
-- [ ] **M3.1.3** — Medição: candidatos por `memory` no passo 1 (média, máximo; revisar `MAX_CANDIDATES`), *tokens* e custo por `event`, proporção de propostas que as regras da §5.5 recusariam
-- [ ] **M3.1.4** — Ajustes registrados neste PRD (§2.3, texto dos *prompts* na §5.4 e §5.5, decisões)
+- [x] **M3.1.1** — Piloto nas 5 perguntas da E5a com `supersede` que seria `merge` (`830ce83f`, `71315a70`, `07741c44`, `031748ae`, `6aeb4375_abs`, achado 22 do PRD da E5a), reaproveitando a extração gravada (sem chamar o Haiku): resultado por `memory` comparado com a conferência à mão da E5a *3 rodadas; 5 de 5 `merge` em todas; achados 10 a 12 e 16*
+- [x] **M3.1.2** — 6 cenários sintéticos curtos (2 a 3 `event`s cada): `branch`, `late_event`, `merge` com `title` diferente, `supersede`, refinamento e `new_root` *6 `event`s contra um estado com 2 árvores; 6 de 6 (1.ª e 3.ª) e 5 de 6 (2.ª); achados 12, 15 e 16*
+- [x] **M3.1.3** — Medição: candidatos por `memory` no passo 1 (média, máximo; revisar `MAX_CANDIDATES`), *tokens* e custo por `event`, proporção de propostas que as regras da §5.5 recusariam *candidatos 2,0 (máx. 5); US$ 0,0104 por `event` (3.ª rodada); 0 recusas das regras 1 a 3, 1 da regra 4 (achados 11, 13, 14, 16)*
+- [x] **M3.1.4** — Ajustes registrados neste PRD (§2.3, texto dos *prompts* na §5.4 e §5.5, decisões) *§2.3, §5.2, §5.5 (definição e *prompts*); D-E3-10 proposta e retirada (achado 16)*
 
 **Critérios de aprovação**
 
-- [ ] Gasto total da M3.1 registrado e dentro do orçamento de D-E3-1.
-- [ ] Os 5 casos da E5a saem como `merge` (ou o desvio é explicado e levado a decisão) e nenhum dos 20 `supersede`s certos daquelas perguntas vira outro resultado.
-- [ ] Cada um dos cinco resultados aparece ao menos uma vez nos cenários sintéticos, com a resposta esperada.
-- [ ] Nenhum dado do LongMemEval nem credencial dentro do repositório.
+- [x] Gasto total da M3.1 registrado e dentro do orçamento de D-E3-1. *US$ 0,2218 de US$ 1 (3 rodadas)*
+- [ ] Os 5 casos da E5a saem como `merge` (ou o desvio é explicado e levado a decisão) e nenhum dos 20 `supersede`s certos daquelas perguntas vira outro resultado. *5 de 5 `merge` nas 3 rodadas; 2 `supersede`s certos viraram `new_root` na 3.ª (achado 16).* ***Pendente até a M3.5** (responsável, 13/12/2026): aceito o prompt da 3.ª rodada; a M3.5 mede os `supersede`s perdidos nas 20 perguntas*
+- [x] Cada um dos cinco resultados aparece ao menos uma vez nos cenários sintéticos, com a resposta esperada. *6 de 6 na 3.ª rodada (achado 16)*
+- [x] Nenhum dado do LongMemEval nem credencial dentro do repositório. *scripts e saídas só em `<rascunho>/e3/`; credencial: 0 ocorrências nas saídas e nos documentos*
 
 ### M3.2 — Esquema v2 e primitivos de aplicação
 
@@ -414,6 +451,7 @@ encerramento da etapa.
 | D-E3-7 (D21) | Como a `consolidation` periódica é disparada? | M3.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: comando `llm-memory consolidate`, sem agendador; consolidar ao iniciar o `serve` fica para a E4 |
 | D-E3-8 | O que acontece com proposta recusada ou erro do LLM? | M3.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: a `memory` fica `pending`, sem linha em `decisions`; a recusa sai em `stderr` (`id` e regra) e o comando termina com código **6**; `consolidate_pending` para no `event` da recusa para manter a ordem. A próxima `consolidation` decide de novo, já com o estado novo. Alternativa: transformar a recusa em `new_root` — esconderia o erro (CLAUDE.md) |
 | D-E3-9 (D-E5a-2) | O que fazer com a consolidação mínima e o `eval`? | M3.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: apagar `minimal_consolidation.py` e seus testes; o `eval` usa a `consolidation` nova; `summary.json` passa a ter contagens por `outcome`. O ensaio da M3.5 é o próprio `eval` |
+| D-E3-10 | Uma `memory` que refina um `head` que continua verdadeiro (“está na página 220 de Dune” × “está lendo Dune”) supera o `head` ou vira `new_root` (achados 10 a 12)? Altera D-E3-5 (“refinamento é `supersede`”) | M3.3 | **Retirada em 13/12/2026** (3.ª rodada, achado 16): a pedido do responsável (“sim, rode a terceira rodada só com a correção”), a correção do *prompt* sem mudar a regra eliminou os `supersede`s de detalhe e manteve o refinamento como `supersede`; D-E3-5 fica como decidida. **Proposta**: **`new_root`**, com o *prompt* da 2.ª rodada (§5.5): `supersede` só quando o `head` deixa de ser verdadeiro como está. Nas 5 perguntas da E5a: 9 `supersede`s errados de detalhe a menos, 1 `supersede` certo perdido (`031748ae`) e o refinamento fica na `surface` ao lado do `head`; o ganho da sucessão (achado 23 do PRD da E5a) vem de mudanças de valor, que continuam `supersede`. Alternativa: manter D-E3-5 e medir uma 3.ª variante do *prompt* que separe “o mesmo fato, mais específico” de “detalhe de um plano maior” (≈ US$ 0,07) |
 
 ## 10. Riscos
 

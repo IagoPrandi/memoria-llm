@@ -4,6 +4,65 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.1 aprovada; portão do código aberto
+
+**Branch:** `e3/consolidation`. Commit `docs(e3)` da M3.1; sem push (D23).
+
+**Documentos abertos antes da tarefa:** entradas anteriores da M3.1 neste WORKLOG; M3.1 do PRD da E3.
+
+O responsável: “aprovado, pode seguir para a M3.2”.
+
+| Item | Registro |
+|---|---|
+| M3.1 | Aprovada pelo responsável, com o *prompt* da 3.ª rodada (D-E3-5 mantida, D-E3-10 retirada) |
+| Pendente | Critério “nenhum `supersede` certo vira outro resultado”: 2 viraram `new_root`; pendente até a M3.5 (medição nas 20 perguntas), por decisão do responsável |
+| Gasto | US$ 0,2218 de US$ 1 (D-E3-1) |
+| Próximo | M3.2 delegada a subagente Sonnet, `effort` `high` (integridade de dados persistidos: esquema v2, transações, gatilhos de imutabilidade) |
+
+---
+
+## 13/12/2026 — E3: M3.1, 3.ª rodada (só a correção do *prompt*); D-E3-10 retirada
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação da M3.1.
+
+**Documentos abertos antes da tarefa:** entrada anterior deste WORKLOG; §5.5 e D-E3-10 do PRD da E3; `<rascunho>/e3/piloto_m3_1.py`.
+
+Custo real desta rodada: US$ 0,0753; total da E3 US$ 0,2218 de US$ 1 (D-E3-1). Credencial: 0 ocorrências nas saídas e nos documentos.
+
+O responsável: “o moti para o de3-10 foi erro no prompt?” e, depois, “sim, rode a terceira rodada só com a correção”.
+
+| Item | Registro |
+|---|---|
+| Causa | O *prompt* da 1.ª rodada omitia a metade de D-E3-5 que manda o detalhe de um `head` verdadeiro para `new_root`; a 2.ª rodada mudou essa omissão e a regra ao mesmo tempo |
+| 3.ª rodada | `<rascunho>/e3/piloto_m3_1_r3.py` (`supersede` da 1.ª rodada + a cláusula): 7 `supersede`, 0 de detalhe; sintéticos 6 de 6; 5 de 5 `merge`s da E5a; 2 `supersede`s certos da E5a viraram `new_root` (1 na 2.ª rodada) |
+| Decisão | D-E3-10 retirada; D-E3-5 mantida; *prompt* da 3.ª rodada na §5.5 (achado 16) |
+| Critério ainda não atendido | “Nenhum `supersede` certo vira outro resultado”: 2 viraram `new_root`; a M3.5 mede nas 20 perguntas |
+
+---
+
+## 13/12/2026 — E3: M3.1 (reconhecimento pago) — entregue
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** §5.4, §5.5 e M3.1 do PRD da E3; achados 22 e 25 do PRD da E5a; `evaluation/pricing.py`, `config.load_api_key_from_dotenv`; bancos da M5a.4 (`830ce83f`, `71315a70`, `07741c44`, `031748ae`, `6aeb4375_abs`) em `mode=ro`.
+
+Custo real: US$ 0,1465 de US$ 1 (D-E3-1); credencial lida do `.env` pelo script, nunca impressa.
+
+| Item | Registro |
+|---|---|
+| M3.1.1 | `<rascunho>/e3/piloto_m3_1.py`, 2 rodadas nas 5 perguntas da E5a (45 `memory` novas): 5 de 5 `merge`s de mesmo `title` |
+| M3.1.2 | 6 cenários sintéticos: 6 de 6 na 1.ª rodada; 5 de 6 na 2.ª (refinamento “página 220” virou `new_root`) |
+| M3.1.3 | Candidatos: média 1,8, máximo 5; US$ 0,0100 por `event` (2 chamadas, ≈ 1.770 *tokens* de entrada cada); 0 recusas das regras 1 a 3; 1 da regra 4 |
+| M3.1.4 | PRD da E3: §2.3 (achados 10 a 15), §5.2, §5.5 (definição restrita de `supersede` e textos dos *prompts*), D-E3-10 proposta |
+| 1.ª rodada (*prompt* da proposta) | 19 `supersede`s, 9 deles de detalhe (o `head` continuava verdadeiro); 3 `branch`s apontando para `head` (recusados) |
+| 2.ª rodada (definição restrita) | 9 `merge`, 7 `supersede` (0 de detalhe), 2 `branch`, 1 `late_event`, 26 `new_root`; 1 `supersede` certo da E5a perdido (`031748ae`) |
+| Critérios | Gasto dentro de D-E3-1: sim. 5 casos da E5a como `merge`: sim. Nenhum `supersede` certo vira outro resultado: **não** (1, explicado e levado a D-E3-10). Cinco resultados nos sintéticos: sim. Nenhum dado nem credencial no repositório: sim |
+
+### Pendências
+- Aprovação da M3.1 (abre o portão do código) e D-E3-10 (altera D-E3-5).
+
+---
+
 ## 13/12/2026 — E3: PRD v0.2 aprovado; D-E3-1 a D-E3-9 decididas
 
 **Branch:** `e3/consolidation`. Commit `docs(e3)` do PRD e das decisões; sem push (D23).
