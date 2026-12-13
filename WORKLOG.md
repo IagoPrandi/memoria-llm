@@ -4,6 +4,83 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.6 aprovada por critérios
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M1.6, `git diff --stat`, `docs/PRDs/PRD-E1-armazenamento.md` (§5.9, §5.10, M1.6), `docs/PRDs/PRD_memoria-llm.md` (§13.4).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M1.6 é intermediário (penúltimo) |
+| Tudo atendido | 4 submilestones e 4 critérios com teste nomeado (um por `code` da §5.9; `check` sem alterar nada, inclusive com `hot_journal`; CLI 0/3/1; queda seguida de `check` e `recover`, 23 casos) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos (36 arquivos); `pytest -m "not slow"`: 977 passaram, 23,6 s; cobertura 100% (`check.py` 193/193, `cli.py` 48/48); mutações 150/150 da M1.6 e 62/62 da M0.3 adaptada ao texto novo da CLI (relatado pelo subagente; 0 vivas nas saídas; `<rascunho>/e1/mutar_m1_6.py`, `mutar_m0_3_e1.py`) |
+| Execução real | `LLM_MEMORY_HOME` no `<rascunho>`: pasta ausente → `data folder does not exist`, código 1; pasta vazia → `not initialized: memory.db not found`, código 1, pasta continua vazia; depois de `create_head` × 2 e `exit_surface` (`superseded`) → `check: no problems found`, código 0, um só `.md` (`synthetic-head-b.md`); com um `.md.tmp` deixado → `leftover_temp_file`, código 3 |
+| Nada a decidir | Refinos `*M1.6:*` mais estritos que o PRD, sem mudar regra decidida: `integrity_check` em `mode=ro` não confere `CHECK` (o banco já os impõe na escrita); arquivo em `heads/` que não é `.md` nem `.md.tmp` (ex.: `Thumbs.db`) é `head_malformed`; `.md` malformado suspende `orphan_trigger`, `lost_chain` e destino do `merge` para não dar falso positivo; `stdout` da CLI em UTF-8 |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M1.6` OK |
+| Escopo do diff | `storage/check.py` (novo), `cli.py`, `storage/__init__.py`, `tests/storage/test_check.py`, `tests/test_cli.py`, `README.md`, PRD da E1 e WORKLOG |
+
+Commits: `feat(e1): M1.6 — check, CLI e documentação` e `docs(e1): M1.6 aprovada por critérios`.
+
+---
+
+## 13/12/2026 — E1: M1.6 (`check`, CLI e documentação) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md` do repositório (sem arquivo inútil, sem *fallback* que esconda erro, grafia, UTF-8 na interface), skill `prd-etapas` (`SKILL.md` inteiro: §3, §5, §7; `references/modelo-worklog.md` §2), `WORKLOG.md` (entradas de 13/12/2026 "M1.5 … — entregue" e "M1.5 aprovada por critérios"), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §2, §4, §5.1 a §5.11 com as anotações `*M1.2:*` a `*M1.5:*`, M1.6, D-E1-1, D-E1-8, D-E1-10, D-E1-13, achados 16 e 17), `docs/PRDs/PRD-E0-fundacao.md` (§5.4 e D-E0-7, por busca nas linhas 198 a 212 e no M0.3), `README.md`, `src/llm_memory/{cli,config}.py`, `src/llm_memory/storage/{db,heads,filenames,head_format,layout,store,errors,__init__}.py`, o início de `surface.py` e `recovery.py`, `tests/test_cli.py`, `tests/storage/test_surface.py` e `test_recovery.py` (os ajudantes de queda e de estado), `<rascunho>/e1/mutar_m1_5.py` e `<rascunho>/mutar_m0_3.py` (scripts-modelo).
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos (títulos, eventos e trechos inventados) em `tmp_path`; a pasta do ensaio manual da CLI fica no `<rascunho>`, fora do repositório.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.6.1 | `storage/check.py`: `check(home) -> list[Problem]`, `Problem(code, detail)` (imutável, reexportado por `storage/__init__.py`) e `CODES`; os 17 `code`s da §5.9, somente leitura (conexão própria `mode=ro`, sem `Store` nem `Database`; `hot_journal` antes de abrir; nada criado, apagado nem consertado; `detail` só com `id`s, nomes de arquivo, tabelas e contagens); ordem determinística (pelos `code`s da §5.9, dentro de cada um por `id`) |
+| M1.6.2 | `cli.py`: `llm-memory check` real (`run_check`): `check: no problems found` em `stdout` e código 0; um problema por linha `<code>: <detail>` em `stdout` e código 3; pasta ou `memory.db` ausente em `stderr` e código 1 (nada é criado); configuração inválida como na E0 (código 1); `stdout` também em UTF-8; `ingest`, `consolidate` e `serve` com "not implemented (E2–E4)"; ajuda do `check` sem "(not implemented)" |
+| M1.6.3 | `README.md`: estado (E1), comando `check` com saídas e códigos 0, 3 e 1, exemplo, "Pasta de dados" (`memory.db`, `heads/`, nome em minúsculas com `-`, sufixo ` (<id>)`, D-E1-13, limite de 120 caracteres), "Quando o `check` acusa um problema" (uma linha por `code`; `pending_create` e `pending_exit` são `recovery` pendente, que roda quando um comando abre o armazenamento para gravar, a partir da E2; nada se edita à mão, D15). Nenhum arquivo novo de documentação |
+| M1.6.4 | `<rascunho>/e1/mutar_m1_6.py`, saída em `mutar_m1_6.saida.txt`: 150/150 mortas; `<rascunho>/e1/mutar_m0_3_e1.py` (E0 adaptada), saída em `mutar_m0_3_e1.saida.txt`: 62/62 mortas |
+| Testes | `tests/storage/test_check.py` (103 testes novos), `tests/test_cli.py` (53 testes: 35 da E0, parte deles adaptada ao `check` real e à mensagem "E2–E4", e 18 novos) |
+
+### Evidências (critérios da M1.6)
+
+| Critério | Teste e resultado |
+|---|---|
+| Um teste por `code` da §5.9: exatamente esse problema | em `test_check.py`, sobre o estado rico (dois `head`s com o mesmo `title` e `collides_with`, cadeia `c1 → c2 → c3`, `isolated`, `merged`; copiado de um modelo montado pela `Store`) e corrompido de propósito (arquivo ou SQL direto): `test_hot_journal_is_reported_and_the_database_is_not_opened`, `test_sqlite_integrity_reports_a_foreign_key_violation`, `test_unknown_schema_version_is_reported[0\|2]`, `test_head_malformed_reports_an_md_that_the_strict_parse_refuses`, `test_leftover_temp_file_is_reported`, `test_head_duplicate_id_is_reported_once_with_both_names`, `test_head_in_depths_reports_an_md_whose_id_is_already_in_memories`, `test_broken_previous_reports_a_head_whose_previous_is_another_head`, `test_previous_cycle_reports_a_loop_between_two_memories`, `test_lost_chain_reports_a_superseded_memory_that_nobody_points_to`, `test_broken_merge_reports_a_destination_that_is_neither_a_head_nor_in_memories`, `test_head_without_trigger_reports_a_head_that_has_no_trigger`, `test_head_events_mismatch_reports_events_that_differ_from_the_triggers`, `test_orphan_trigger_reports_a_trigger_of_a_memory_that_is_neither_a_head_nor_in_memories`, `test_collides_with_missing_reports_a_collides_with_that_was_never_allocated`, `test_pending_create_reports_a_creation_that_the_recovery_has_not_finished`, `test_pending_exit_reports_an_exit_that_the_recovery_has_not_finished`; `assert_only` exige a lista de um só problema, o `code` e trechos do `detail`, e que nenhum `detail` traga `title`, `event` ou `excerpt`; as variantes de cada `code` estão no PRD |
+| Banco e pastas sem problemas | `test_rich_clean_state_has_no_problems` (confere 2 `superseded`, 1 `isolated`, 1 `merged`, `previous`, `collides_with`, trecho com quebra de linha), `test_an_empty_database_with_an_empty_heads_folder_has_no_problems`, `test_the_rich_state_stays_clean_after_the_recovery` |
+| `check` não altera nada | `test_check_changes_nothing_and_creates_nothing[clean\|corrupted\|hot_journal\|database_not_readable]` (hash, tamanho e `mtime` de cada arquivo e a lista de `home`, antes e depois), `test_check_changes_nothing_with_a_hot_journal_and_a_corrupted_state`, `test_check_hashes_of_the_database_and_of_every_md_are_equal_before_and_after`, `test_check_does_not_create_a_missing_heads_folder`, `test_check_works_on_files_marked_read_only`, `test_the_database_is_opened_read_only`, `test_check_leaves_only_the_database_and_the_heads_folder_in_the_data_folder` |
+| CLI 0, 3 e 1; `stdout` e `stderr` | `test_check_with_no_problems_prints_the_message_on_stdout_and_returns_0`; 3: `test_check_with_one_problem_prints_one_line_on_stdout_and_returns_3`, `test_check_with_several_problems_prints_one_per_line_in_order_and_returns_3`; 1: `test_check_with_a_missing_data_folder_returns_1_on_stderr_and_creates_nothing`, `test_check_with_a_missing_database_returns_1_on_stderr_and_creates_nothing`, `test_check_with_an_invalid_configuration_returns_1_on_stderr`, `test_check_with_a_home_of_more_than_120_characters_returns_1`; UTF-8 redirecionado: `test_check_problem_lines_with_a_non_ascii_file_name_are_utf8_on_stdout_when_redirected`; esqueletos: `test_skeleton_subcommand_with_valid_config_returns_2_and_reports_not_implemented[…]` ("not implemented (E2–E4)") |
+| Depois de cada queda da M1.5, `check` acusa `pending_create` ou `pending_exit`; depois do `recover`, nada | `test_check_reports_the_pending_row_after_a_crash_and_nothing_after_the_recovery[<operação>-<ponto>]` (23 casos: `create_head` 6 pontos, `superseded` e `merged` 6, `isolated` 5, sem `after_tmp`); nos pontos que já são estado final (`before_commit`, `after_step_3` da criação, `after_step_4` da saída) a lista é vazia sem `recover` |
+| Suíte | `ruff check` e `ruff format --check` limpos; 977 testes rápidos passaram, 0 pulados, 26 s (os 856 da M1.5 incluídos); 1 lento passou (28 s); cobertura `check.py` 100% (193/193), `cli.py` 100% (48/48), total 100% |
+
+- **Mutações (150/150 mortas):** script `<rascunho>/e1/mutar_m1_6.py`, saída em `mutar_m1_6.saida.txt` (a execução anterior, a segunda, com 1 viva, está em `mutar_m1_6.1a_execucao.saida.txt`); cada uma roda só o arquivo de teste do módulo (`test_check.py` ou `test_cli.py`, sem os lentos), com `uv run --no-sync`, sem `.pyc`, restauração byte a byte e as suítes verdes depois. 107 em `check.py` (entrada; cada `code` removido, invertido e com o limite trocado; a ordem; o conjunto de `head`s desconhecido; as condições de `lost_chain`, `broken_merge` e `orphan_trigger`; as exceções de `_body_matches`), 2 em `storage/__init__.py` e 41 em `cli.py` (códigos 0, 3 e 1; `stdout` x `stderr`; formato da linha; UTF-8 de `stdout` e `stderr`; ajuda; esqueletos; configuração). Execuções: a primeira deixou 4 vivas (`.MD` sem caixa, `events` e corpo no mesmo arquivo, corpo vazio com `trigger`s que não se regeram, e 1 equivalente: `sorted(a) != sorted(b)` em `events`, retirada do script); a segunda deixou 1 viva (corpo que só difere por espaço); 4 testes novos; a terceira: todas mortas. Equivalentes não executadas: o `ORDER BY` das consultas por `id`.
+- **Script da E0:** `mutar_m0_3.py` dependia do texto antigo de `cli.py` ("E1–E4", "(not implemented)" do `check`, `load()` sem atribuição, a ordem de `load()` e do ramo sem subcomando) e, desde a M1.2, da chamada de `_comparable` em `config.py` (uma mutação já estava defasada); adaptado em `<rascunho>/e1/mutar_m0_3_e1.py` (o `check` deixou de ser esqueleto: as mutações de "retorna 0" valem só para `ingest`, `consolidate` e `serve`, mais uma para `run_check`) e reexecutado: 62/62 mortas, `mutar_m0_3_e1.saida.txt`.
+- **Ensaio manual** (`<rascunho>/e1/ensaio_cli.py`, pasta de dados no `<rascunho>`): estado limpo, `uv run llm-memory check`: `check: no problems found`, código 0; depois de uma queda simulada de `create_head` em `after_tmp` (sem `recover`): `leftover_temp_file: crashed-head.md.tmp: temporary file left by an interrupted write`, `orphan_trigger: memory 5 has triggers for events [5] but is neither a head file nor in memories` e `pending_create: memory 5: head creation interrupted; the recovery is pending`, código 3; pasta ausente: `data folder does not exist: <pasta>`, código 1; pasta sem `memory.db`: `not initialized: memory.db not found in <pasta>`, código 1, e a pasta continua vazia; `serve`: `serve: not implemented (E2–E4)`, código 2.
+
+### Decisões de implementação e desvios
+
+Refinos `*M1.6:*` anotados nas §5.1, §5.9 e §5.10 do PRD; o PRD é omisso e escolhi o mais estrito, sem mudar regra decidida (propostas abaixo para o orquestrador):
+
+1. **Achado: o `integrity_check` de uma conexão `mode=ro` não confere os `CHECK` do esquema** (numa conexão comum, sim; SQLite 3.53.1, medido no rascunho com `exp_integrity*.py`). Uma linha que burlou os `CHECK` (só entra com `PRAGMA ignore_check_constraints`) passa em `sqlite_integrity`. **Proposta:** manter `mode=ro`, que é a garantia estrutural de que o `check` não grava e é o que a §5.9 pede; os `CHECK` valem em toda gravação feita pela API. Alternativa: conexão comum com `PRAGMA query_only=ON`, que vê os `CHECK`, mas abre o arquivo para escrita.
+2. **`hot_journal` e `unknown_schema_version` não impedem as verificações de `heads/`:** o banco não é aberto (ou só se lê `user_version`), mas `head_malformed`, `leftover_temp_file` e `head_duplicate_id` olham só a pasta e continuam. **Proposta:** manter (mais informação, nada de banco).
+3. **`head_malformed` é mais largo que a §5.9:** cobre também arquivo em `heads/` que não é `.md` nem `.md.tmp` (inclusive `.MD`, `Thumbs.db` e `desktop.ini`, que o Windows pode criar), `.md` que não é arquivo ou não pode ser lido e `heads/` ausente ou ilegível. **Consequência a decidir:** um `Thumbs.db` na pasta faz o `check` sair com 3. **Proposta:** manter (o mais estrito; D15: ninguém mexe na pasta); se incomodar no uso real, a lista de nomes ignorados vira decisão do responsável. O `scan_directory` da M1.4 ignora esses arquivos, o `check` não.
+4. **Um `.md` ilegível ou malformado torna o conjunto de `head`s desconhecido** e `orphan_trigger`, `lost_chain` e o destino de `broken_merge` não rodam (senão um arquivo ruim vira uma linha por `trigger`, e uma `heads/` apagada vira uma por `trigger` do banco). As demais verificações, dos outros arquivos e do banco, continuam. **Proposta:** manter; consertado o arquivo, o `check` seguinte roda tudo.
+5. **`orphan_trigger` acusa também o `id` de uma criação interrompida** (`pending_create` antes do passo 2 de `create_head`): a §5.9 não o exclui. Fica o texto literal; o README avisa que os derivados somem com o `recovery`. **Proposta:** manter.
+6. **`broken_previous` na linha de `memories` aparece junto de `sqlite_integrity`** (a chave estrangeira já a acusa); `lost_chain` conta o `previous` de qualquer `.md` válido; `previous_cycle` olha só a cadeia de `memories.previous_id`; `collides_with_missing` só o `collides_with` dos `.md` (o de `pending_creates` tem chave estrangeira); `broken_merge` compara `event` e `excerpts`.
+7. **Mensagens da CLI com o caminho:** `data folder does not exist: <pasta>` e `not initialized: memory.db not found in <pasta>` (a §5.10 dá o texto sem o caminho; o texto pedido continua contido). Vêm do `StorageError` de `check()`; `memory.db` de zero byte não é "ausente" (é `unknown_schema_version`, código 3).
+8. **`stdout` passa a ser UTF-8** (`main()` reconfigura os dois fluxos): a nota da E0 (§5.4, "`stdout` não é reconfigurado") valia enquanto só ajuda e versão saíam por ele; os nomes de arquivo das linhas de problema podem ter acento. Nenhuma mudança no PRD da E0.
+9. **`check` não é reexportado por `storage/__init__.py`** (o nome da função esconderia o módulo `storage.check`); só `Problem`. O PRD (§5.1) lista `Problem` entre a API pública e não cita `check`.
+10. **Pendência da M1.5 (ponto 2 da entrega):** `Store.open` falha se o `recover` achar o que não sabe consertar. Com o `check` pronto, o operador vê a linha pendente (`pending_create` ou `pending_exit`) sem abrir para gravar. **Proposta:** manter como está (princípio 5).
+- **Não feito (fora da M1.6):** ensaio completo de falha e queda real de processo (M1.7), 5.000 `head`s com `check` (M1.7.3), decisão de quando chamar `recover(full_scan=True)` (E4), comando `recover` (D-E1-8).
+
+### Pendente
+
+- Aprovação da M1.6.
+- Decisões ou ciência do orquestrador: itens 1 a 5 acima (todos com proposta de manter).
+- Próximo: M1.7 (ensaio de falha e encerramento).
+
+---
+
 ## 13/12/2026 — E1: M1.5 aprovada por critérios
 
 **Branch:** `e1/armazenamento`.
