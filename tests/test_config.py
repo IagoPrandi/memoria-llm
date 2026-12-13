@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from llm_memory import config
-from llm_memory.config import ConfigError, load
+from llm_memory.config import ConfigError, load, load_models, within_repository
 
 HOME_VAR = "LLM_MEMORY_HOME"
 REAL_REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -511,3 +511,53 @@ def test_the_key_value_is_never_printed(tmp_path, capsys):
 
     captured = capsys.readouterr()
     assert FAKE_KEY not in captured.out + captured.err
+
+
+def test_load_models_does_not_need_the_home_variable():
+    assert load_models({}) == ("claude-haiku-5-5", "claude-sonnet-5-5")
+
+
+def test_load_models_reads_the_two_model_variables():
+    environ = {
+        "LLM_MEMORY_EXTRACTION_MODEL": "modelo-a",
+        "LLM_MEMORY_CONSOLIDATION_MODEL": "modelo-b",
+    }
+
+    assert load_models(environ) == ("modelo-a", "modelo-b")
+
+
+def test_load_models_reads_the_process_environment_by_default(monkeypatch):
+    monkeypatch.setenv("LLM_MEMORY_EXTRACTION_MODEL", "modelo-env")
+    monkeypatch.delenv("LLM_MEMORY_CONSOLIDATION_MODEL", raising=False)
+
+    assert load_models() == ("modelo-env", "claude-sonnet-5-5")
+
+
+@pytest.mark.parametrize(
+    "variable", ["LLM_MEMORY_EXTRACTION_MODEL", "LLM_MEMORY_CONSOLIDATION_MODEL"]
+)
+@pytest.mark.parametrize("value", ["", "dois nomes"])
+def test_load_models_refuses_an_empty_name_or_one_with_whitespace(variable, value):
+    with pytest.raises(ConfigError, match=variable):
+        load_models({variable: value})
+
+
+def test_within_repository_is_true_for_the_root_and_for_anything_below_it(tmp_path):
+    repo = tmp_path / "repo"
+
+    assert within_repository(repo, repo)
+    assert within_repository(repo / "saida", repo)
+    assert within_repository(repo / "a" / ".." / "b", repo)
+
+
+def test_within_repository_is_false_outside_the_root(tmp_path):
+    repo = tmp_path / "repo"
+
+    assert not within_repository(tmp_path / "saida", repo)
+    assert not within_repository(tmp_path / "repo-saida", repo)  # mesmo prefixo, outra pasta
+    assert not within_repository(tmp_path, repo)  # o pai
+
+
+@windows_only
+def test_within_repository_ignores_case(tmp_path):
+    assert within_repository(tmp_path / "REPO" / "Saida", tmp_path / "Repo")

@@ -1,0 +1,423 @@
+"""`llm-memory eval` (PRD E5a, §5.8, M5a.3.3): `FakeClient` injetado e dados falsos."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from llm_memory import cli
+from llm_memory.evaluation.answer import FLAT, SUCCESSION
+from llm_memory.evaluation.judge import assignment
+from llm_memory.llm import FakeClient, LLMError
+
+pytestmark = pytest.mark.usefixtures("block_network")
+
+HOME_VAR = "LLM_MEMORY_HOME"
+KEY = "sk-ant-fake-key-must-not-appear"
+OLD = {"title": "The user swims 20 laps.", "excerpts": ["I swim 20 laps"]}
+NEW = {"title": "The user swims 40 laps.", "excerpts": ["I swim 40 laps"]}
+
+
+def record(question_id: str) -> dict:
+    return {
+        "question_id": question_id,
+        "question_type": "knowledge-update",
+        "question": "How many laps do I swim now?",
+        "answer": "40",
+        "question_date": "2023/07/01 (Sat) 09:00",
+        "haystack_dates": ["2023/05/02 (Tue) 07:15", "2023/06/20 (Tue) 18:30"],
+        "haystack_session_ids": [f"{question_id}_old", f"{question_id}_new"],
+        "haystack_sessions": [
+            [{"role": "user", "content": "I swim 20 laps at the pool.", "has_answer": True}],
+            [{"role": "user", "content": "I swim 40 laps at the pool now.", "has_answer": True}],
+        ],
+    }
+
+
+@pytest.fixture
+def dataset_file(tmp_path) -> Path:
+    """18 perguntas sem abstenção (`q01`..`q18`) e 2 de abstenção: a seleção da D-E5a-3."""
+    ids = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs"]
+    path = tmp_path / "dataset.json"
+    path.write_text(json.dumps([record(question_id) for question_id in ids]), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    return root
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch):
+    monkeypatch.delenv(HOME_VAR, raising=False)
+    monkeypatch.delenv("LLM_MEMORY_EXTRACTION_MODEL", raising=False)
+    monkeypatch.delenv("LLM_MEMORY_CONSOLIDATION_MODEL", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")  # registra a restauração do ambiente
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+
+
+def question_replies(question_id: str) -> list[dict]:
+    labels = {SUCCESSION: "current", FLAT: "obsolete"}
+    first, second = assignment(question_id)
+    return [
+        {"memories": [OLD]},
+        {"memories": [NEW]},
+        {"decisions": [{"memory": "2", "supersedes": "1"}]},
+        {"answer": "40 laps."},
+        {"answer": "20 laps."},
+        {
+            "label_a": labels[first],
+            "label_b": labels[second],
+            "surface_has_obsolete": "no",
+            "surface_has_current": "yes",
+        },
+    ]
+
+
+def replies_for(*question_ids: str) -> list[dict]:
+    return [reply for question_id in question_ids for reply in question_replies(question_id)]
+
+
+def factory_of(client):
+    return lambda model: client
+
+
+def eval_argv(dataset_file, out, *extra, ceiling="1.0") -> list[str]:
+    return ["eval", str(dataset_file), "--out", str(out), "--max-cost-usd", ceiling, *extra]
+
+
+@pytest.fixture
+def out(tmp_path) -> Path:
+    return tmp_path / "saida"
+
+
+def run_cli(argv, client, repo):
+    return cli.main(argv, client_factory=factory_of(client), repo_root=repo)
+
+
+def test_eval_runs_without_llm_memory_home_and_prints_the_table(
+    dataset_file, out, repo, monkeypatch, capsys
+):
+    monkeypatch.setenv(HOME_VAR, "relative/path")  # inválida: o `eval` não a lê
+    client = FakeClient(replies_for("q01", "q02"))
+
+    code = run_cli(eval_argv(dataset_file, out, "--limit", "2"), client, repo)
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert len(client.calls) == 12
+    assert "Labels, answerable questions" in captured.out
+    assert "Questions: 2 (2 answerable, 0 abstention)" in captured.out
+    assert "question q01: done" in captured.err
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["questions"]["total"] == 2
+    assert (out / "q01" / "memory.db").is_file()
+
+
+def test_eval_uses_the_configured_models_and_the_flags_for_reader_and_judge(
+    dataset_file, out, repo, monkeypatch
+):
+    seen: list[str] = []
+    shared = FakeClient(replies_for("q01", "q01"))  # um cliente serve os quatro estágios
+
+    def factory(model):
+        seen.append(model)
+        return shared
+
+    cli.main(eval_argv(dataset_file, out, "--limit", "1"), client_factory=factory, repo_root=repo)
+    assert seen == [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+    ]
+
+    seen.clear()
+    monkeypatch.setenv("LLM_MEMORY_EXTRACTION_MODEL", "claude-sonnet-5-5")
+    monkeypatch.setenv("LLM_MEMORY_CONSOLIDATION_MODEL", "claude-haiku-5-5")
+    cli.main(
+        eval_argv(
+            dataset_file,
+            out.parent / "outra",
+            "--limit",
+            "1",
+            "--answer-model",
+            "claude-haiku-5-5",
+            "--judge-model",
+            "claude-sonnet-5-5",
+        ),
+        client_factory=factory,
+        repo_root=repo,
+    )
+    assert seen == [
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+    ]
+
+
+def test_eval_with_a_model_without_a_price_returns_1_and_creates_nothing(
+    dataset_file, out, repo, capsys
+):
+    client = FakeClient([])
+
+    code = run_cli(eval_argv(dataset_file, out, "--answer-model", "claude-opus-9"), client, repo)
+
+    assert code == 1
+    assert "no price for model 'claude-opus-9'" in capsys.readouterr().err
+    assert client.calls == []
+    assert not out.exists()
+
+
+def test_eval_with_an_invalid_model_variable_returns_1(
+    dataset_file, out, repo, monkeypatch, capsys
+):
+    monkeypatch.setenv("LLM_MEMORY_EXTRACTION_MODEL", "dois nomes")
+
+    code = run_cli(eval_argv(dataset_file, out), FakeClient([]), repo)
+
+    assert code == 1
+    assert "LLM_MEMORY_EXTRACTION_MODEL" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("where", ["saida", "", "saida/fundo/ainda"])
+def test_eval_refuses_an_out_folder_inside_the_repository(dataset_file, repo, capsys, where):
+    target = repo / where if where else repo
+
+    def forbidden(model):
+        raise AssertionError("no client may be built")
+
+    code = cli.main(eval_argv(dataset_file, target), client_factory=forbidden, repo_root=repo)
+
+    assert code == 1
+    assert "--out must be outside the repository" in capsys.readouterr().err
+    assert sorted(path.name for path in repo.iterdir()) == []  # nada foi criado
+
+
+def test_eval_accepts_an_out_folder_beside_the_repository(dataset_file, repo, tmp_path):
+    client = FakeClient(question_replies("q01"))
+
+    code = run_cli(eval_argv(dataset_file, tmp_path / "repo-saida", "--limit", "1"), client, repo)
+
+    assert code == 0
+
+
+def test_the_ceiling_returns_5_with_the_spent_value_before_any_call(
+    dataset_file, out, repo, capsys
+):
+    assert (
+        run_cli(
+            eval_argv(dataset_file, out, "--question-id", "q01"),
+            FakeClient(question_replies("q01")),
+            repo,
+        )
+        == 0
+    )
+    capsys.readouterr()
+    silent = FakeClient([])
+
+    code = run_cli(
+        eval_argv(dataset_file, out, "--limit", "2", ceiling="0.000000001"), silent, repo
+    )
+
+    assert code == 5
+    assert silent.calls == []
+    assert "cost ceiling reached: spent US$ 0.0" in capsys.readouterr().err
+    assert not (out / "q02").exists()
+
+
+def test_eval_resumes_a_complete_question_without_calling_the_llm(dataset_file, out, repo):
+    argv = eval_argv(dataset_file, out, "--limit", "1")
+    run_cli(argv, FakeClient(question_replies("q01")), repo)
+    silent = FakeClient([])
+
+    code = run_cli(argv, silent, repo)
+
+    assert code == 0
+    assert silent.calls == []
+
+
+@pytest.mark.parametrize("ceiling", ["0", "-1", "nan", "inf"])
+def test_a_ceiling_that_is_not_positive_returns_1(dataset_file, out, repo, capsys, ceiling):
+    code = run_cli(eval_argv(dataset_file, out, ceiling=ceiling), FakeClient([]), repo)
+
+    assert code == 1
+    assert "--max-cost-usd must be a positive number" in capsys.readouterr().err
+
+
+def test_a_ceiling_that_is_not_a_number_is_a_usage_error(dataset_file, out, repo, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(eval_argv(dataset_file, out, ceiling="muito"), FakeClient([]), repo)
+
+    assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize("missing", ["--out", "--max-cost-usd"])
+def test_the_out_folder_and_the_ceiling_are_required(dataset_file, out, repo, missing):
+    argv = eval_argv(dataset_file, out)
+    position = argv.index(missing)
+    del argv[position : position + 2]
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(argv, FakeClient([]), repo)
+
+    assert exit_info.value.code == 2
+
+
+def test_the_dataset_is_required(out, repo):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(["eval", "--out", str(out), "--max-cost-usd", "1"], FakeClient([]), repo)
+
+    assert exit_info.value.code == 2
+
+
+def test_a_missing_dataset_file_returns_1(tmp_path, out, repo, capsys):
+    code = run_cli(eval_argv(tmp_path / "nao-existe.json", out), FakeClient([]), repo)
+
+    assert code == 1
+    assert "nao-existe.json" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_an_invalid_dataset_returns_1_without_its_content(tmp_path, out, repo, capsys):
+    path = tmp_path / "pequeno.json"
+    path.write_text(json.dumps([record("q01")]), encoding="utf-8")  # faltam perguntas
+
+    code = run_cli(eval_argv(path, out), FakeClient([]), repo)
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "1 knowledge-update questions without abstention" in err
+    assert "swim" not in err
+    assert not out.exists()
+
+
+def test_an_unknown_question_id_and_a_bad_limit_return_1(dataset_file, out, repo, capsys):
+    client = FakeClient([])
+
+    assert run_cli(eval_argv(dataset_file, out, "--question-id", "q99"), client, repo) == 1
+    assert "unknown question ids: q99" in capsys.readouterr().err
+    assert run_cli(eval_argv(dataset_file, out, "--limit", "0"), client, repo) == 1
+    assert "--limit must be at least 1" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_question_ids_can_be_repeated(dataset_file, out, repo):
+    client = FakeClient(replies_for("q03", "q19_abs"))
+
+    code = run_cli(
+        eval_argv(dataset_file, out, "--question-id", "q03", "--question-id", "q19_abs"),
+        client,
+        repo,
+    )
+
+    assert code == 0
+    assert sorted(path.name for path in out.iterdir()) == ["q03", "q19_abs", "summary.json"]
+
+
+def test_an_llm_error_returns_1_with_the_question_id_and_no_summary(
+    dataset_file, out, repo, capsys
+):
+    replies: list = replies_for("q01")
+    replies[3] = LLMError("Anthropic API rate limit reached; try again later")
+
+    code = run_cli(eval_argv(dataset_file, out, "--limit", "1"), FakeClient(replies), repo)
+
+    assert code == 1
+    assert "question q01: Anthropic API rate limit reached" in capsys.readouterr().err
+    assert not (out / "summary.json").exists()
+
+
+def test_an_out_path_that_is_a_file_returns_1(dataset_file, tmp_path, repo, capsys):
+    target = tmp_path / "arquivo"
+    target.write_text("x", encoding="utf-8")
+
+    code = run_cli(eval_argv(dataset_file, target), FakeClient([]), repo)
+
+    assert code == 1
+    assert capsys.readouterr().err != ""
+
+
+def test_eval_loads_the_key_from_the_dotenv_before_building_the_clients(dataset_file, out, repo):
+    (repo / ".env").write_text(f"ANTHROPIC_API_KEY={KEY}\n", encoding="utf-8")
+    seen = []
+    shared = FakeClient(question_replies("q01"))
+
+    def factory(model):
+        seen.append(os.environ.get("ANTHROPIC_API_KEY"))
+        return shared
+
+    code = cli.main(
+        eval_argv(dataset_file, out, "--limit", "1"), client_factory=factory, repo_root=repo
+    )
+
+    assert code == 0
+    assert seen == [KEY] * 4
+
+
+def test_an_unreadable_dotenv_returns_1_without_its_content(dataset_file, out, repo, capsys):
+    (repo / ".env").write_bytes(b"\xff\xfeANTHROPIC_API_KEY=" + KEY.encode())
+
+    code = run_cli(eval_argv(dataset_file, out), FakeClient([]), repo)
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "is not valid UTF-8" in err
+    assert KEY not in err
+
+
+def test_no_message_and_no_output_file_contains_the_value_of_the_key(
+    dataset_file, tmp_path, repo, monkeypatch, capsys
+):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    out = tmp_path / "saida"
+    argv = eval_argv(dataset_file, out, "--limit", "2")
+    broken = replies_for("q01", "q02")
+    broken[9] = LLMError("Anthropic API returned HTTP status 500")
+
+    codes = [
+        run_cli(eval_argv(dataset_file, repo / "dentro"), FakeClient([]), repo),  # recusado
+        run_cli(argv, FakeClient(broken), repo),  # erro do LLM na q02
+        run_cli(argv, FakeClient(question_replies("q02")), repo),  # retoma e termina
+        run_cli(eval_argv(dataset_file, out, "--limit", "3", ceiling="1e-9"), FakeClient([]), repo),
+        run_cli(eval_argv(tmp_path / "ausente.json", out), FakeClient([]), repo),
+    ]
+
+    assert codes == [1, 1, 0, 5, 1]
+    captured = capsys.readouterr()
+    assert KEY not in captured.out + captured.err
+    files = [path for path in out.rglob("*") if path.is_file()]
+    assert {path.name for path in files} >= {"memory.db", "result.json", "summary.json"}
+    for path in files:
+        assert KEY.encode() not in path.read_bytes(), path.name
+
+
+def test_eval_appears_in_the_help_with_its_options(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["eval", "--help"])
+
+    out = capsys.readouterr().out
+    for fragment in (
+        "DATASET",
+        "--out",
+        "--max-cost-usd",
+        "--limit",
+        "--question-id",
+        "--answer-model",
+        "--judge-model",
+    ):
+        assert fragment in out
+
+
+def test_the_skeleton_commands_still_say_not_implemented(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv(HOME_VAR, str(tmp_path / "dados"))
+
+    assert cli.main(["consolidate"]) == 2
+    assert cli.main(["serve"]) == 2
+    assert capsys.readouterr().err.count("not implemented (E3–E4)") == 2

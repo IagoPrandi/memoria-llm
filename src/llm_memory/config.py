@@ -1,7 +1,8 @@
 """Configuração por variável de ambiente (PRD E0, §5.3; PRD E2, §5.2).
 
 `load` lê `LLM_MEMORY_HOME`, `LLM_MEMORY_EXTRACTION_MODEL` e (PRD E5a, §5.2)
-`LLM_MEMORY_CONSOLIDATION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`.
+`LLM_MEMORY_CONSOLIDATION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`. `load_models` lê só os dois
+modelos, para o `eval` (que não usa `LLM_MEMORY_HOME`).
 `load_api_key_from_dotenv` é chamada só pelo `ingest` (D-E2-3, variante) e nunca expõe o valor.
 """
 
@@ -88,12 +89,32 @@ def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None
     root_key = _comparable(root)
     if home_key == root_key:
         raise ConfigError(f"{HOME_VAR} must not be the repository root ({root}): {home}")
-    if home_key.startswith(root_key.rstrip(os.sep) + os.sep):
+    if _is_below(home_key, root_key):
         raise ConfigError(f"{HOME_VAR} must not be inside the repository ({root}): {home}")
+    extraction_model, consolidation_model = load_models(environ)
     return Config(
-        home=home,
-        extraction_model=_model(environ, MODEL_VAR, DEFAULT_EXTRACTION_MODEL),
-        consolidation_model=_model(environ, CONSOLIDATION_MODEL_VAR, DEFAULT_CONSOLIDATION_MODEL),
+        home=home, extraction_model=extraction_model, consolidation_model=consolidation_model
+    )
+
+
+def _is_below(path_key: str, root_key: str) -> bool:
+    return path_key.startswith(root_key.rstrip(os.sep) + os.sep)
+
+
+def within_repository(path: Path, repo_root: Path) -> bool:
+    """`True` se `path` é a raiz do repositório ou está dentro dela (mesma regra do `load`)."""
+    path_key = _comparable(path.resolve())
+    root_key = _comparable(repo_root.resolve())
+    return path_key == root_key or _is_below(path_key, root_key)
+
+
+def load_models(environ: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """`(modelo de extração, modelo de consolidação)`; sem `LLM_MEMORY_HOME` (PRD E5a, §5.2)."""
+    if environ is None:
+        environ = os.environ
+    return (
+        _model(environ, MODEL_VAR, DEFAULT_EXTRACTION_MODEL),
+        _model(environ, CONSOLIDATION_MODEL_VAR, DEFAULT_CONSOLIDATION_MODEL),
     )
 
 
