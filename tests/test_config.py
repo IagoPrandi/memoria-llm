@@ -300,7 +300,7 @@ class RecordingEnviron(Mapping[str, str]):
 
 def test_load_reads_only_the_home_variable(tmp_path, repo):
     environ = RecordingEnviron(
-        {HOME_VAR: str(tmp_path / "dados"), "ANTHROPIC_API_KEY": "sk-ant-nao-deve-ser-lida"}
+        {HOME_VAR: str(tmp_path / "dados"), "ANTHROPIC_API_KEY": "sentinel-must-not-be-read"}
     )
 
     load(environ, repo_root=repo)
@@ -309,7 +309,7 @@ def test_load_reads_only_the_home_variable(tmp_path, repo):
 
 
 def test_load_errors_never_expose_other_variables(tmp_path, repo):
-    secret = "sk-ant-segredo-que-nao-pode-aparecer"
+    secret = "sentinel-secret-must-not-appear"
     cases = [
         {"ANTHROPIC_API_KEY": secret},
         {HOME_VAR: "", "ANTHROPIC_API_KEY": secret},
