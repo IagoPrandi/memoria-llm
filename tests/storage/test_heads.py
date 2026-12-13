@@ -1060,6 +1060,207 @@ def test_head_store_refuses_a_database_opened_only_to_read(layout):
         HeadStore(database, layout.heads_dir)
 
 
+# ------------------------------------------- primitivos por nome de arquivo (M1.5, sem índice)
+
+
+def test_read_file_reads_a_head_by_name_without_building_the_index(store, heads_dir):
+    memory_id = make_head(store, excerpts=("one", "two"))
+
+    file = store.heads.read_file(NAME)
+
+    assert file.name == NAME
+    assert file.head.id == memory_id
+    assert file.body == render_body(store.db.triggers_of(memory_id))
+    assert store.heads._index is None  # nem varredura nem índice
+
+
+def test_read_file_of_an_absent_name_is_none_and_of_a_malformed_file_is_an_error(store, heads_dir):
+    (heads_dir / "broken.md").write_bytes(b"not a head")
+
+    assert store.heads.read_file("absent.md") is None
+    with pytest.raises(StorageError, match="broken.md"):
+        store.heads.read_file("broken.md")
+
+
+def test_replace_file_swaps_a_file_by_name_and_leaves_an_unbuilt_index_alone(store, heads_dir):
+    memory_id = make_head(store)
+    head = dataclasses.replace(store.read_head(memory_id), consolidated=True)
+    store.heads._index = None  # `read_head` montou o índice: volta ao estado "não montado"
+
+    store.heads.replace_file(NAME, head)
+
+    assert store.heads._index is None
+    assert names(heads_dir) == [NAME]  # sem `.tmp`
+    assert store.heads.read_file(NAME).head.consolidated is True
+
+
+def test_replace_file_keeps_a_built_index_in_step(store, heads_dir):
+    memory_id = make_head(store)
+    head = dataclasses.replace(store.read_head(memory_id), consolidated=True)  # monta o índice
+
+    store.heads.replace_file(NAME, head)
+
+    assert store.index.get(memory_id).consolidated is True
+
+
+def test_replace_file_calls_the_after_tmp_hook_with_the_temp_file_and_the_old_file_in_place(
+    store, heads_dir
+):
+    memory_id = make_head(store)
+    head = dataclasses.replace(store.read_head(memory_id), consolidated=True)
+    old = (heads_dir / NAME).read_bytes()
+    seen = []
+
+    def hook(name):
+        seen.append((name, names(heads_dir), (heads_dir / NAME).read_bytes() == old))
+
+    store.heads.replace_file(NAME, head, hook=hook)
+
+    assert seen == [("after_tmp", [NAME, NAME + ".tmp"], True)]
+
+
+def test_replace_file_of_an_absent_name_is_an_error_and_writes_nothing(store, heads_dir):
+    memory_id = make_head(store)
+    head = store.read_head(memory_id)
+
+    with pytest.raises(StorageError, match="does not exist"):
+        store.heads.replace_file("absent.md", head)
+
+    assert names(heads_dir) == [NAME]
+
+
+def test_delete_file_deletes_by_name_and_removes_the_entry_of_a_built_index(store, heads_dir):
+    memory_id = make_head(store)
+    assert store.index.get(memory_id) is not None
+
+    store.heads.delete_file(NAME, memory_id)
+
+    assert names(heads_dir) == []
+    assert store.index.get(memory_id) is None
+
+
+def test_delete_file_keeps_the_index_entry_of_another_file_with_the_same_id(store, heads_dir):
+    memory_id = make_head(store)
+    assert store.index.get(memory_id).name == NAME  # montado antes de a cópia aparecer
+    (heads_dir / "copy.md").write_bytes((heads_dir / NAME).read_bytes())
+
+    store.heads.delete_file("copy.md", memory_id)  # o `.md` apagado não é o do índice
+
+    assert store.index.get(memory_id).name == NAME
+
+
+def test_delete_file_does_not_build_the_index_and_refuses_an_absent_name(store, heads_dir):
+    memory_id = make_head(store)
+
+    store.heads.delete_file(NAME, memory_id)
+    with pytest.raises(StorageError, match="cannot delete the file"):
+        store.heads.delete_file(NAME, memory_id)
+
+    assert store.heads._index is None
+
+
+def test_published_name_finds_the_natural_name_then_the_suffixed_one_and_otherwise_none(
+    store, heads_dir
+):
+    first = make_head(store, "Ana")
+    second = make_head(store, "ANA")  # `ana (2).md`
+
+    assert store.heads.published_name(first, "Ana") == "ana.md"
+    assert store.heads.published_name(second, "ANA") == "ana (2).md"
+    assert store.heads.published_name(99, "ANA") is None
+    assert store.heads.published_name(second, "Other title") is None
+
+
+def test_published_name_ignores_a_file_that_has_another_id_and_reads_at_most_two_files(
+    store, heads_dir, monkeypatch
+):
+    make_head(store, "Ana")  # `ana.md` é do `head` 1
+    reads = []
+    original = heads_module._read
+    monkeypatch.setattr(
+        heads_module, "_read", lambda path: reads.append(path.name) or original(path)
+    )
+
+    assert store.heads.published_name(7, "Ana") is None  # o `ana.md` existe, mas é do `id` 1
+
+    assert reads == ["ana.md"]  # `ana (7).md` nem existe: não é lido
+
+
+def test_finish_create_publishes_the_missing_file_from_sqlite_and_does_nothing_when_it_exists(
+    store, heads_dir
+):
+    event_id = new_event(store)
+    with pytest.raises(InjectedFailure):
+        store.create_head(
+            TITLE,
+            triggers=[Trigger(event_id, ("x",))],
+            hook=lambda n: n == "after_step_1" and raise_injected(n),
+        )
+    pending = store.db.pending_creates()[0]
+    assert names(heads_dir) == []
+
+    assert store.heads.finish_create(pending) is True
+    published = (heads_dir / NAME).read_bytes()
+    assert store.heads.finish_create(pending) is False
+
+    assert (heads_dir / NAME).read_bytes() == published
+    assert names(heads_dir) == [NAME]
+    assert parse_bytes(published, NAME)[0].events == (event_id,)
+
+
+def test_finish_create_uses_the_id_suffix_when_the_natural_name_belongs_to_another_head(
+    store, heads_dir
+):
+    make_head(store, "Ana")
+    event_id = new_event(store)
+    with pytest.raises(InjectedFailure):
+        store.create_head(
+            "ANA",
+            triggers=[Trigger(event_id, ("x",))],
+            hook=lambda n: n == "after_step_1" and raise_injected(n),
+        )
+
+    assert store.heads.finish_create(store.db.pending_creates()[0]) is True
+
+    assert names(heads_dir) == ["ana (2).md", "ana.md"]
+
+
+def test_remove_temp_files_deletes_only_md_tmp_files_and_counts_them(store, heads_dir):
+    make_head(store)
+    for name in ("a.md.tmp", "b.md.tmp"):
+        (heads_dir / name).write_bytes(b"x")
+    for name in ("c.tmp", "d.md", "Thumbs.db"):
+        (heads_dir / name).write_bytes(b"x")
+
+    assert store.heads.remove_temp_files() == 2
+    assert store.heads.remove_temp_files() == 0
+
+    assert names(heads_dir) == ["Thumbs.db", NAME, "c.tmp", "d.md"]
+
+
+def test_remove_temp_files_turns_an_unlink_error_into_a_storage_error(
+    store, heads_dir, monkeypatch
+):
+    (heads_dir / "a.md.tmp").write_bytes(b"x")
+
+    def refuse(path):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(heads_module.os, "unlink", refuse)
+
+    with pytest.raises(StorageError, match="cannot delete the temporary file"):
+        store.heads.remove_temp_files()
+
+
+def test_remove_temp_files_of_a_missing_folder_is_an_error(store, heads_dir):
+    for path in heads_dir.iterdir():
+        path.unlink()
+    heads_dir.rmdir()
+
+    with pytest.raises(StorageError, match="cannot list the heads folder"):
+        store.heads.remove_temp_files()
+
+
 # ---------------------------------------------------------------- medição (M1.4.3)
 
 

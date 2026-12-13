@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from llm_memory.storage.db import Database, Hook, Trigger
+from llm_memory.storage.db import Database, Hook, PendingCreate, Trigger
 from llm_memory.storage.errors import StorageError
 from llm_memory.storage.filenames import (
     EXTENSION,
@@ -246,24 +246,96 @@ class HeadStore:
         entry = self._require(head.id)
         if head.title != entry.title:
             raise StorageError(f"head {head.id}: the title cannot change here (rename is E3)")
+        self.replace_file(entry.name, head, hook=hook)
+
+    def replace_file(self, name: str, head: Head, *, hook: Hook | None = None) -> None:
+        """Troca o conteúdo do `.md` de nome `name`, sem consultar o índice (M1.5).
+
+        Existe para a saída da `surface` e o `recovery`, que sabem o nome do arquivo e **não
+        varrem** (§5.8): quem chama já leu o arquivo e derivou `head` dele (`id` e `title` não
+        mudam). Mesma regra de `replace_head`: `.md.tmp` com `flush` e `fsync`, `hook("after_tmp")`,
+        `os.replace`, sem nova tentativa. O índice, se já estiver montado, acompanha a troca; se
+        não, nada é montado (a primeira consulta lerá o disco já trocado).
+        """
         data = render(head, self.db.triggers_of(head.id)).encode("utf-8")
-        target = self.heads_dir / entry.name
+        target = self.heads_dir / name
         if not target.is_file():
             raise StorageError(f"{target}: the file to replace does not exist")
-        temp = self.heads_dir / (entry.name + TEMP_SUFFIX)
+        temp = self.heads_dir / (name + TEMP_SUFFIX)
         _write_temp(temp, data)
         _call(hook, "after_tmp")
         with _file_errors(target, "replace the file (it may be open elsewhere; no retry)"):
             os.replace(temp, target)
-        self.index.replace(_entry(entry.name, head))
+        if self._index is not None:
+            self._index.replace(_entry(name, head))
 
     def delete_head(self, memory_id: int) -> None:
         """Apaga o `.md` de um `head`; `id` ou arquivo ausente é `StorageError`."""
         entry = self._require(memory_id)
-        path = self.heads_dir / entry.name
+        self.delete_file(entry.name, memory_id)
+
+    def delete_file(self, name: str, memory_id: int) -> None:
+        """Apaga o `.md` de nome `name`, sem consultar o índice (M1.5); ausente é `StorageError`.
+
+        `memory_id` é o `id` que o arquivo tem: se o índice já está montado e guarda esse `id` com
+        este nome, a linha sai dele. Quem chama já leu o arquivo (o `recovery` só apaga o que tem
+        o `id` esperado).
+        """
+        path = self.heads_dir / name
         with _file_errors(path, "delete the file (it may be open elsewhere; no retry)"):
             os.unlink(path)
-        self.index.remove(memory_id)
+        if self._index is not None:
+            entry = self._index.get(memory_id)
+            if entry is not None and entry.name == name:
+                self._index.remove(memory_id)
+
+    def read_file(self, name: str) -> HeadFile | None:
+        """Lê o `.md` de nome `name`, sem índice e sem varredura (o `recovery` não varre, §5.8).
+
+        Arquivo ausente é `None`; malformado ou ilegível é `StorageError`.
+        """
+        path = self.heads_dir / name
+        if not path.is_file():
+            return None
+        head, body = parse_bytes(_read(path), name)
+        return HeadFile(name, head, body)
+
+    def published_name(self, memory_id: int, title: str) -> str | None:
+        """Nome do `.md` de `memory_id` entre `<stem>.md` e `<stem> (<id>).md`; `None` se nenhum.
+
+        Lê no máximo dois arquivos, pelo nome (o `title` é o do `pending_creates`, em NFC); um
+        arquivo com esse nome mas com outro `id` é de outro `head` e não conta.
+        """
+        for name in (file_name(title), file_name_with_id(title, memory_id)):
+            file = self.read_file(name)
+            if file is not None and file.head.id == memory_id:
+                return name
+        return None
+
+    def finish_create(self, pending: PendingCreate, *, hook: Hook | None = None) -> bool:
+        """Refaz o passo 2 de `create_head` para uma linha de `pending_creates` (o `recovery`).
+
+        Se o `.md` já foi publicado com o `id` (qualquer um dos dois nomes), não faz nada e
+        devolve `False`; senão gera o `head` do SQLite e o publica como `create_head` (por
+        `os.link`, com o sufixo ` (<id>)` se o nome natural é de outro `head`) e devolve `True`.
+        """
+        if self.published_name(pending.memory_id, pending.title) is not None:
+            return False
+        self._publish(pending.memory_id, pending.title, pending.collides_with, hook)
+        return True
+
+    def remove_temp_files(self) -> int:
+        """Apaga os `.md.tmp` de `heads/` (lixo de uma queda) e devolve quantos eram."""
+        with (
+            _file_errors(self.heads_dir, "list the heads folder"),
+            os.scandir(self.heads_dir) as entries,
+        ):
+            names = sorted(e.name for e in entries if e.name.endswith(EXTENSION + TEMP_SUFFIX))
+        for name in names:
+            path = self.heads_dir / name
+            with _file_errors(path, "delete the temporary file"):
+                os.unlink(path)
+        return len(names)
 
     def _require(self, memory_id: int) -> HeadEntry:
         entry = self.index.get(memory_id)
