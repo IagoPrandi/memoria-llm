@@ -1,0 +1,427 @@
+# PRD E3 — Consolidation
+
+| Campo | Valor |
+|---|---|
+| Versão | 0.2 |
+| Data | 13/12/2026 |
+| Responsável | Responsável pelo projeto (nome a confirmar) |
+| PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
+| Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
+| Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
+| Status | **PRD v0.2 aprovado e D-E3-1 a D-E3-9 decididas** (13/12/2026; “aprovado, concordo com as propostas, não tenho memória real”); M3.1 (reconhecimento pago, US$ 1) em andamento; nenhum código da etapa antes da aprovação da M3.1. Antes: **Rascunho** (13/12/2026). |
+
+---
+
+## Sumário
+
+1. Objetivo
+2. Contexto (estado atual relevante)
+3. Escopo
+4. Princípios
+5. Especificação técnica
+6. Rastreabilidade com o PRD mãe
+7. Milestones, submilestones e critérios de aprovação
+8. Definition of Done da E3
+9. Decisões
+10. Riscos
+
+---
+
+## 1. Objetivo
+
+Responder à pergunta da E3: **“`memory` novas encontram seu lugar na árvore?”**
+
+A E2 grava cada `event` com suas `memory` como `head`s `pending`; a E5a mostrou, com uma
+consolidação mínima que só sabia `supersede`, que a sucessão ajuda o leitor (16 × 11 `current`) e
+que falta o `merge` (5 dos 28 `supersede`s eram a mesma coisa). Falta a `consolidation` de
+verdade: os cinco resultados da §10.2 do PRD mãe, cada um numa transação, com registro de cada
+decisão. Ao fim deste PRD:
+
+```
+llm-memory ingest conversa.txt    # grava o event e já consolida as memory pending (RF-07)
+llm-memory consolidate            # consolida as memory pending que restarem (periódica, D21)
+```
+
+1. **comparar** as `memory` novas de um `event` com os `title`s dos `head`s consolidados
+   (passo 1, RF-08);
+2. **trazer** o caminho até a raiz de cada `head` relacionado, com os `excerpts` (passo 2, RF-09);
+3. **decidir** por `memory` nova um dos cinco resultados — `merge`, `supersede`, `branch`,
+   `late_event`, `new_root` — e conferir a decisão no código (passo 3, RF-10, RF-11, RF-15);
+4. **aplicar** cada resultado numa transação que grava o efeito e a linha de registro (RNF-06);
+5. **substituir** a consolidação mínima da E5a no `llm-memory eval` (D-E5a-2).
+
+A E3 **não** faz leitura nem servidor MCP (`list_heads`, `open_memory`, `open_event`,
+`serve`): isso é E4. Não renomeia `title` (D-E1-17) nem consolida na leitura (D-E1-19).
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 13/12/2026 | Consequência para este PRD |
+|---|---|---|
+| Armazenamento (E1) | `head`s na tabela `heads`; `exit_surface` tira um `head` da `surface` como `superseded`, `isolated` ou `merged`, numa transação, com `hook("before_commit")` ([surface.py](../../src/llm_memory/storage/surface.py)) | `supersede`, `merge` e `late_event` usam `exit_surface`; faltam `new_root` e `branch` (achado 1) |
+| `ingestion` (E2) | `ingest` grava `event` e `head`s `pending` numa transação e devolve os `id`s ([ingest.py](../../src/llm_memory/ingestion/ingest.py)); RF-07 adiado para a E3 (D-E2-6) | Ponto de extensão pronto: consolidar depois de `add_event_with_heads` |
+| Cliente LLM | `LLMClient.complete_json` com JSON Schema; `_matches` confere `enum` (achado 14 do PRD da E5a); `FakeClient` roteirizado; `LLM_MEMORY_CONSOLIDATION_MODEL` (padrão `claude-sonnet-5-5`), `effort` `low` | Sem dependência nova; os testes usam o `FakeClient` (RNF-02) |
+| Consolidação mínima (E5a) | [minimal_consolidation.py](../../src/llm_memory/evaluation/minimal_consolidation.py), descartável (D-E5a-2); usada por `evaluation/run.py`; `evaluation/answer.py` importa `_block` dela | A E3 a apaga e o `eval` passa a usar a `consolidation` nova (D-E3-9) |
+| CLI | `consolidate` devolve 2 (“not implemented (E3–E4)”); códigos 0 a 5 em uso ([cli.py](../../src/llm_memory/cli.py)) | Código novo 6 para `consolidation` incompleta (D-E3-8) |
+| Suíte | 703 aprovados, 9 `slow` fora, 35,0 s; cobertura 100% (meta 90%) | Linha de base da E3 |
+
+### 2.2 Medições sem custo (13/12/2026)
+
+Fonte: o código em `feat/memoria-llm` (`0c24629`) e os 20 `memory.db` do ensaio da M5a.4 (fora do
+repositório), lidos em `mode=ro` por `<rascunho>/e3/medir_e5a.py`. Nenhuma chamada à API.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **Faltam dois primitivos** | `exit_surface` cobre `superseded` (sucessor recebe `previous` e `consolidated = 1`), `isolated` e `merged`. Não há operação que marque um `head` como consolidado sem ligação (`new_root`) nem que dê a um `head` `pending` uma `previous` que já está nas `depths` (`branch`). O esquema v1 já aceita os dois: `heads.previous_id` referencia `memories`, e uma `memory` pode ter vários sucessores (D5); o `check` (`lost_chain`) não se opõe | §5.3: `mark_new_root` e `branch_from`, cada um numa transação |
+| 2 | **O estado final não conta a decisão** | `new_root` e `late_event` não deixam `linked_by` (o `CHECK` de `memories` e de `heads` proíbe `linked_by` sem `previous` nem `merged_into`); `supersede` e `branch` terminam iguais (`head` com `previous` nas `depths`) | RNF-06 pede registro próprio: tabela `decisions`, gravada na mesma transação do efeito (D-E3-2) |
+| 3 | **O esquema não migra** | `_ensure_schema` aceita só `user_version = 1` e recusa qualquer outro (“never migrates silently”). Bancos v1 existentes: os do ensaio da E2 e os 20 do ensaio da E5a, todos de ensaio | Uma tabela nova exige esquema v2 e decidir o que fazer com bancos v1 (D-E3-3) |
+| 4 | **Muitas `memory` por `event`** | 40 `event`s, 306 `memory` (278 `head`s + 28 nas `depths`): **7,65 por `event`**, máximo 15 | Chamar o LLM por `memory` multiplicaria o custo por ≈ 7,7; as chamadas são **por `event`**, com todas as `memory` novas dele (D-E3-4) |
+| 5 | **`pending` que nunca se resolve** | 250 dos 278 `head`s seguem `consolidated = 0`: a consolidação mínima não grava `new_root` | A E3 marca todo `new_root` (§5.3); depois de uma `consolidation` completa não sobra `pending` |
+| 6 | **Tamanho da lista de `head`s** | `title`: média 64, máximo 120 caracteres (≈ 16 *tokens*); `excerpts` por `trigger`: média 75, máximo 239 caracteres. 13,9 `head`s por banco (máximo 19). Lista com `excerpts` ≈ 35 *tokens* por `head`: 5.000 `head`s ≈ 175 mil *tokens*; só `title`s ≈ 80 mil | O passo 1 manda só `id` e `title` (RF-08); os `excerpts` vão só para os candidatos, no passo 2 (D-E3-4). Filtro da lista fica para a E4 (D17, R3) |
+| 7 | **Árvores rasas no LongMemEval** | Profundidade dos 278 `head`s: 250 em 0, 28 em 1; nenhum `branch` nem `late_event` possível no ensaio da E5a | `branch` e `late_event` só aparecem em casos sintéticos: M3.1 e testes da M3.3 |
+| 8 | **`title` igual é sinal de `merge`** | 1 par de `head`s com `title` igual nos 20 bancos; os 5 `supersede`s que seriam `merge` (achado 22 do PRD da E5a) tinham o mesmo `title` | O passo 1 marca os candidatos de mesmo `title` (`ids_for_title`, RF-06, D-E1-17) |
+| 9 | **Custo de referência** | US$ 0,0043 por chamada de `consolidation` com ≈ 14 `head`s (achado 25 do PRD da E5a); o 1.º `event` de cada pergunta não chama o LLM | Estimativa: até 2 chamadas por `event` ≈ US$ 0,009; ensaio de 20 perguntas ≈ US$ 0,30 (D-E3-1) |
+
+## 3. Escopo
+
+**Dentro**
+- Pacote `llm_memory.consolidation`: passos 1–3, regras conferidas pelo código, aplicação.
+- Esquema v2: tabela `decisions` (imutável); `mark_new_root`, `branch_from`; `exit_surface` grava a
+  linha de `decisions` na mesma transação; consulta `path_to_root`.
+- `consolidate_pending`: consolida os `pending` por ordem de `event`; usado pelo `ingest` (RF-07,
+  `linked_by = ingestion`) e pelo comando `consolidate` (RF-13, `linked_by = periodic`).
+- CLI: `consolidate`; `ingest` passa a consolidar; código 6.
+- `eval`: troca a consolidação mínima pela nova; apaga `evaluation/minimal_consolidation.py`.
+- Ensaio real dentro do orçamento de D-E3-1.
+
+**Fora**
+- `list_heads`, `open_memory`, `open_event`, servidor MCP e consolidação ao iniciar o `serve` (E4;
+  D-E3-7).
+- Renomear `title` (`title coincidence`, RF-12; D-E1-17) e consolidar na leitura (RF-21; D-E1-19).
+- Filtro da lista de `title`s para muitos `head`s (E4; D17).
+- `code`s novos no `check` além do que o esquema v2 exige (§5.6).
+- Nova medição da hipótese (memória plana com datas, `longmemeval_s`, meta do O1): E5b (D22).
+
+## 4. Princípios
+
+1. **O código decide o que vale.** O LLM propõe; o código confere cada proposta contra as regras
+   (§5.5) e recusa a que não passa. O `enum` do JSON Schema reduz o erro, mas não substitui a
+   conferência (achado 14 do PRD da E5a; o `FakeClient` não aplica `enum`).
+2. **Um resultado, uma transação.** Cada `memory` nova é aplicada numa transação que grava o efeito
+   e a linha de `decisions`; uma queda deixa a `memory` `pending`, e a próxima `consolidation` a
+   retoma. Sem mecanismo de recuperação próprio.
+3. **Nada some em silêncio.** Proposta recusada ou erro do LLM deixa a `memory` `pending`, aparece
+   na saída e muda o código de saída (D-E3-8).
+4. **Ordem dos `event`s.** Os `pending` são consolidados por ordem de `event`; candidatos são só os
+   `head`s já consolidados que não compartilham `event` com a `memory` nova (RF-15).
+5. **Sem custo em teste.** Toda a suíte usa o `FakeClient`; dinheiro só na M3.1 e na M3.5, dentro
+   de D-E3-1.
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```
+src/llm_memory/consolidation/
+├── __init__.py
+├── candidates.py   passo 1: chamada 1 (memory novas × title dos head consolidados)
+├── context.py      passo 2: caminho até a raiz de cada candidato, com excerpts
+├── decide.py       passo 3: chamada 2 e conferência das regras (§5.5)
+└── run.py          consolidate_event e consolidate_pending; resultado e contagens
+src/llm_memory/storage/
+├── db.py           esquema v2, decisions, path_to_root, mark_new_root, branch_from
+└── surface.py      exit_surface grava a linha de decisions na mesma transação
+```
+
+Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e testes próprios.
+
+### 5.2 Configuração
+
+Sem variável nova. `LLM_MEMORY_CONSOLIDATION_MODEL` (padrão `claude-sonnet-5-5`, D18) já existe
+desde a E5a; `effort` `low` nas duas chamadas (o da E5a). `MAX_CANDIDATES = 5` por `memory` nova
+(constante, revista na M3.1).
+
+### 5.3 Esquema v2 e primitivos (`storage/`) — RNF-06, RF-14
+
+```sql
+CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  memory_id INTEGER NOT NULL UNIQUE REFERENCES memory_ids(id),  -- a memory nova
+  outcome TEXT NOT NULL CHECK (outcome IN
+    ('merge', 'supersede', 'branch', 'late_event', 'new_root')),
+  target_id INTEGER REFERENCES memory_ids(id),
+  linked_by TEXT NOT NULL CHECK (linked_by IN ('ingestion', 'periodic')),
+  model TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  CHECK ((outcome = 'new_root') = (target_id IS NULL))
+) STRICT
+```
+
+Mais os gatilhos de imutabilidade (`UPDATE` e `DELETE` recusados), como em `events`, `memories` e
+`triggers`. `target_id`: o `head` H (`merge`, `supersede`), a `previous` (`branch`) ou a `memory`
+das `depths` a que o `event` tardio corresponde (`late_event`).
+
+| Resultado | Operação (uma transação, com a linha de `decisions` e `hook("before_commit")`) |
+|---|---|
+| `merge` em H | `exit_surface(N, kind="merged", successor=H)` |
+| `supersede` de H | `exit_surface(H, kind="superseded", successor=N)` |
+| `branch` de P | `branch_from(N, previous=P)`: `heads.previous_id = P`, `linked_by`, `consolidated = 1`; P está em `memories`, não `isolated` nem `merged` |
+| `late_event` (P) | `exit_surface(N, kind="isolated")`; P só no registro |
+| `new_root` | `mark_new_root(N)`: `consolidated = 1` |
+
+Pré-condições comuns, conferidas dentro da transação (recusa = `StorageError`, nada gravado): N é
+`head` `pending`; `linked_by` em `ingestion`/`periodic`; N ainda sem linha em `decisions`.
+`path_to_root(id)`: a lista de `id`s da `memory` até a raiz, seguindo `previous_id` em `heads` e
+`memories`. Esquema v1 recusado ou migrado conforme D-E3-3.
+
+### 5.4 Passos 1 e 2 (`candidates.py`, `context.py`) — RF-08, RF-09
+
+- **Lote:** os `head`s `pending` de um `event` (as `memory` novas, N₁…Nₖ) e os candidatos C = `head`s
+  com `consolidated = 1` que não têm `trigger` em comum com nenhuma Nᵢ (RF-15).
+- **C vazio:** todas viram `new_root` sem chamar o LLM.
+- **Chamada 1:** mensagem com N₁…Nₖ (`id`, `title`, `excerpts`) e a lista C (`id`, `title`;
+  marcados os de mesmo `title`, achado 8). Resposta: por Nᵢ, até `MAX_CANDIDATES` `id`s de C
+  relacionados (`enum` dos `id`s de C), lista vazia se nenhum.
+- **Nenhuma Nᵢ com candidato:** todas `new_root`; a chamada 2 não acontece.
+- **Contexto (passo 2):** para cada candidato escolhido, `path_to_root` com `title` e `excerpts` de
+  cada nó (o `head` e as `memory` das `depths`).
+
+### 5.5 Passo 3 e regras (`decide.py`) — RF-10, RF-11, RF-15
+
+**Chamada 2:** por Nᵢ com candidatos, os caminhos montados no passo 2. Resposta por Nᵢ:
+`outcome` (`enum` dos cinco) e `target` (`enum` dos `id`s mostrados a ela, ou `""`). Definições
+dadas ao modelo (D-E3-5):
+
+| `outcome` | Quando | `target` |
+|---|---|---|
+| `merge` | N trata da mesma coisa que o `head` H (título igual ou não; D12) | H, um `head` candidato |
+| `supersede` | N torna H obsoleto ou o refina (valor novo do mesmo fato; §9.3) | H, um `head` candidato |
+| `branch` | N se relaciona a uma `memory` das `depths` do caminho sem tornar nada obsoleto | a `memory` das `depths` mais específica |
+| `late_event` | N repete uma `memory` antiga, já superada, das `depths` (D11) | essa `memory` |
+| `new_root` | Sem relação que se encaixe acima | `""` |
+
+**Conferência no código** (recusa = Nᵢ fica `pending`, D-E3-8):
+1. `merge`/`supersede`: `target` é um candidato mostrado a Nᵢ e ainda é `head`.
+2. `branch`/`late_event`: `target` está nas `depths` de um caminho mostrado a Nᵢ, não é `isolated`
+   nem `merged`. *D5:* um `head` nunca é `previous` de um `branch` (deixaria de ser folha).
+3. `new_root` com `target` ≠ `""`, ou outro `outcome` com `""`: recusa.
+4. Dentro do lote, um mesmo H recebe no máximo um `merge` ou `supersede`; o segundo é recusado
+   (aplicação na ordem dos `id`s de N).
+5. As recusas do armazenamento (`StorageError`, por exemplo `merge` com `event` em comum) também
+   deixam Nᵢ `pending`.
+
+### 5.6 Execução (`run.py`) — RF-07, RF-13, RF-14
+
+- `consolidate_event(store, client, event_id, *, linked_by, model)` → resultado com as contagens por
+  `outcome`, as recusas (`memory_id` e regra, sem texto), chamadas e *tokens*.
+- `consolidate_pending(store, client, *, linked_by, model)`: os `event`s com `head` `pending`, por
+  `id` crescente; para no primeiro `event` com recusa ou `LLMError` (preserva a ordem, princípio 4)
+  e devolve o acumulado e o motivo da parada.
+- `check`: aceita o esquema v2; nenhum `code` novo (as regras de `decisions` estão no esquema).
+
+### 5.7 CLI (`cli.py`) — RF-27, D-E3-6, D-E3-7
+
+- `llm-memory consolidate`: `consolidate_pending(linked_by="periodic")`. `stdout`:
+  `consolidated 12 memories: merge 2, supersede 3, branch 1, late_event 0, new_root 6`; `stderr`:
+  uma linha por recusa e o número de `pending` restantes. Códigos: 0 (nenhum `pending` restante),
+  1 (configuração ou credencial), 6 (sobrou `pending`).
+- `llm-memory ingest`: depois de gravar, `consolidate_pending(linked_by="ingestion")`; a linha atual
+  de `stdout` ganha a de cima. Falha na `consolidation` não desfaz o `event` (já gravado): código 6.
+- `eval`: a condição `succession` usa `consolidate_event`; o `summary.json` troca a lista de
+  `supersede`s pelas contagens por `outcome`; `minimal_consolidation.py` e seus testes saem;
+  `answer.py` deixa de importar `_block` dele (D-E3-9).
+
+### 5.8 Dependências
+
+Nenhuma nova.
+
+### 5.9 Segurança e robustez
+
+- Mensagens de recusa e de erro trazem `id`s e regras, nunca `title`, `excerpt` nem texto do
+  `event` (princípio 5 da E2).
+- Queda em `before_commit` de cada resultado: a `memory` segue `pending`, nenhuma linha em
+  `decisions`, e a `consolidation` seguinte a aplica (critério de saída da E3 no PRD mãe).
+
+## 6. Rastreabilidade com o PRD mãe
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| RF-07 `consolidation` na `ingestion` | §5.7 | M3.4 |
+| RF-08 passo 1 (`title`s) | §5.4 | M3.3 |
+| RF-09 passo 2 (caminho até a raiz) | §5.3, §5.4 | M3.2, M3.3 |
+| RF-10 passo 3 (`trigger`s) | §5.5 | M3.3 |
+| RF-11 cinco resultados | §5.3, §5.5 | M3.2, M3.3 |
+| RF-13 na `ingestion` e periódica | §5.6, §5.7 | M3.3, M3.4 |
+| RF-14 `linked_by` | §5.3 | M3.2 |
+| RF-15 sem `supersede` entre `siblings` | §5.4 | M3.3 |
+| RF-27 `consolidate` na CLI | §5.7 | M3.4 |
+| RNF-02 sem custo em teste | §4, §7 | M3.2–M3.4 |
+| RNF-03 segredos | §5.9 | M3.5 |
+| RNF-06 registro das decisões | §5.3 | M3.2 |
+| RNF-08 testes e mutações | §7 | M3.2–M3.4 |
+| R1 ligações erradas | §2.2, M3.1, M3.5 | M3.1, M3.5 |
+| D21 `consolidation` periódica | D-E3-7 | M3.4 |
+| Critério de saída E3: cada resultado coberto por teste com o cliente falso, com falha em `before_commit` por resultado; ensaio real registrado | §5.3, §5.9, M3.5 | M3.2, M3.3, M3.5 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+A aprovação de cada milestone é dada pelo responsável depois de conferir os critérios; um milestone
+intermediário (nem a M3.1 nem o último) que passa em todos eles, sem pendência nem decisão aberta,
+é aprovado por critérios, commitado e seguido do próximo (SKILL.md da skill prd-etapas, §3). Um
+milestone só fecha quando **todos** os seus critérios estão atendidos e as evidências foram
+registradas no WORKLOG/commit.
+
+### M3.1 — Reconhecimento (*prompts* das chamadas 1 e 2 com o Sonnet 5.5)
+
+Objetivo: medir, dentro do orçamento de D-E3-1, o que a §2.2 não mede: se as duas chamadas acertam
+os resultados nos casos conhecidos da E5a e em casos sintéticos de `branch` e `late_event`,
+quantos candidatos o passo 1 devolve, *tokens* e custo por `event`. Nenhum código de produção;
+scripts descartáveis em `<rascunho>/e3/`, sobre cópias dos bancos da E5a e bancos sintéticos.
+A aprovação da M3.1 é a aprovação deste PRD: o código de produção da etapa começa depois dela
+(Portão do SKILL.md; `verificar_portao.py`).
+
+- [ ] **M3.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M3.1.1** — Piloto nas 5 perguntas da E5a com `supersede` que seria `merge` (`830ce83f`, `71315a70`, `07741c44`, `031748ae`, `6aeb4375_abs`, achado 22 do PRD da E5a), reaproveitando a extração gravada (sem chamar o Haiku): resultado por `memory` comparado com a conferência à mão da E5a
+- [ ] **M3.1.2** — 6 cenários sintéticos curtos (2 a 3 `event`s cada): `branch`, `late_event`, `merge` com `title` diferente, `supersede`, refinamento e `new_root`
+- [ ] **M3.1.3** — Medição: candidatos por `memory` no passo 1 (média, máximo; revisar `MAX_CANDIDATES`), *tokens* e custo por `event`, proporção de propostas que as regras da §5.5 recusariam
+- [ ] **M3.1.4** — Ajustes registrados neste PRD (§2.3, texto dos *prompts* na §5.4 e §5.5, decisões)
+
+**Critérios de aprovação**
+
+- [ ] Gasto total da M3.1 registrado e dentro do orçamento de D-E3-1.
+- [ ] Os 5 casos da E5a saem como `merge` (ou o desvio é explicado e levado a decisão) e nenhum dos 20 `supersede`s certos daquelas perguntas vira outro resultado.
+- [ ] Cada um dos cinco resultados aparece ao menos uma vez nos cenários sintéticos, com a resposta esperada.
+- [ ] Nenhum dado do LongMemEval nem credencial dentro do repositório.
+
+### M3.2 — Esquema v2 e primitivos de aplicação
+
+Objetivo: o armazenamento sabe aplicar os cinco resultados e registrar cada um, sem LLM.
+
+- [ ] **M3.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M3.2.1** — Esquema v2 com `decisions` e gatilhos de imutabilidade; bancos v1 tratados como em D-E3-3; `check` aceita v2
+- [ ] **M3.2.2** — `mark_new_root`, `branch_from` e `exit_surface` com registro, cada um numa transação com `hook("before_commit")` (§5.3)
+- [ ] **M3.2.3** — `path_to_root` (caminho de `head` e de `memory`, até a raiz)
+
+**Critérios de aprovação**
+
+- [ ] Um teste por resultado prova efeito e linha de `decisions` gravados juntos, com `target_id` e `linked_by` certos.
+- [ ] Falha em `before_commit` em cada um dos cinco resultados deixa o banco igual ao de antes (consulta das cinco tabelas).
+- [ ] `branch_from` recusa `previous` que é `head`, `isolated`, `merged` ou inexistente; toda operação recusa N já consolidado ou já com linha em `decisions`.
+- [ ] `UPDATE` e `DELETE` em `decisions` recusados pelo banco.
+- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas).
+- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%.
+
+### M3.3 — Passos 1–3, regras e `consolidate_pending`
+
+Objetivo: do lote de `memory` novas aos resultados aplicados, com o `FakeClient`.
+
+- [ ] **M3.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M3.3.1** — Passo 1 (`candidates.py`): lote, candidatos sem `siblings`, chamadas evitadas (C vazio; nenhuma Nᵢ com candidato), `enum` por chamada, marca de mesmo `title`
+- [ ] **M3.3.2** — Passos 2 e 3 (`context.py`, `decide.py`): caminhos com `excerpts`, *schema* com `enum`, as cinco regras da §5.5
+- [ ] **M3.3.3** — `consolidate_event` e `consolidate_pending` (§5.6): ordem dos `event`s, parada na primeira recusa ou `LLMError`, contagens, *tokens*
+
+**Critérios de aprovação**
+
+- [ ] Cada um dos cinco resultados sai de um roteiro do `FakeClient` e fica gravado (teste por resultado).
+- [ ] Cada regra da §5.5 tem teste de recusa: a `memory` fica `pending`, sem linha em `decisions`, e a recusa traz `id` e regra, sem texto.
+- [ ] Nenhuma `sibling` aparece como candidata (RF-15), inclusive depois de um `merge` que copiou `trigger`s.
+- [ ] Retomada: `consolidate_pending` depois de uma queda no meio de um lote aplica só o que faltou.
+- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas).
+- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%; nenhum teste chama a API.
+
+### M3.4 — `consolidate`, `ingest` e `eval` na CLI
+
+Objetivo: a `consolidation` no fluxo principal (RF-07, RF-13, RF-27) e no `eval`.
+
+- [ ] **M3.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M3.4.1** — `llm-memory consolidate` (§5.7): saída, códigos 0, 1 e 6, ajuda
+- [ ] **M3.4.2** — `ingest` consolida depois de gravar; código 6 com o `event` preservado
+- [ ] **M3.4.3** — `eval` com a `consolidation` nova; `minimal_consolidation.py` e testes apagados; `summary.json` com contagens por `outcome`
+
+**Critérios de aprovação**
+
+- [ ] Testes de CLI (rede bloqueada, `FakeClient`) para os três códigos do `consolidate` e para o `ingest` com `consolidation` que falha.
+- [ ] `grep -r minimal_consolidation src tests` sem resultado; testes do `eval` passam com a `consolidation` nova.
+- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas).
+- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%.
+
+### M3.5 — Ensaio real e encerramento
+
+Objetivo: a `consolidation` real nas 20 perguntas da E5a, comparada com o achado 22 do PRD da E5a, e o
+encerramento da etapa.
+
+- [ ] **M3.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M3.5.1** — `llm-memory eval` nas mesmas 20 perguntas, com a saída fora do repositório; gasto somado
+- [ ] **M3.5.2** — Conferência à mão de todas as decisões diferentes de `new_root`, comparada com os 28 `supersede`s da E5a (20 certos, 5 `merge`, 2 refinamentos, 1 errado)
+- [ ] **M3.5.3** — `check` em todos os bancos; suíte inteira (com `slow`) em 3.12 e 3.13; busca da credencial
+
+**Critérios de aprovação**
+
+- [ ] Gasto total da E3 dentro de D-E3-1.
+- [ ] Nenhum `pending` restante nos 20 bancos; `check` com código 0 em todos.
+- [ ] Taxa de decisões erradas (conferidas à mão) registrada e não maior que a da E5a (1 de 28); `current` da `succession` registrado ao lado do da E5a (16).
+- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p`.
+- [ ] Checklist da §8 completo e assinado pelo responsável.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Esforço estimado |
+|---|---|---|
+| M3.1 Reconhecimento | E5a; D-E3-1 decidida | 0,5 d |
+| M3.2 Esquema v2 e primitivos | M3.1; D-E3-2, D-E3-3 | 0,75 d |
+| M3.3 Passos 1–3 e regras | M3.2; D-E3-4, D-E3-5, D-E3-8 | 1 d |
+| M3.4 CLI, `ingest` e `eval` | M3.3; D-E3-6, D-E3-7, D-E3-9 | 0,5 d |
+| M3.5 Ensaio real e encerramento | M3.4; D-E3-1 | 0,5 d |
+| **Total** | | **≈ 3,25 dias úteis** (o PRD mãe estimava 3 d) |
+
+## 8. Definition of Done da E3
+
+- [ ] Todos os critérios de M3.1–M3.5 marcados, com evidência.
+- [ ] Os cinco resultados da §10.2 do PRD mãe são aplicados numa transação cada, com linha em `decisions`; falha em `before_commit` coberta por resultado.
+- [ ] `ingest` e `consolidate` deixam a `memory` consolidada ou `pending` com o motivo na saída; nada some em silêncio.
+- [ ] Nenhuma chamada real à API na suíte; gasto real total dentro de D-E3-1.
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
+- [ ] `evaluation/minimal_consolidation.py` apagado (D-E5a-2).
+- [ ] Documentação suficiente para iniciar a E4 sem contexto adicional (PRDs e WORKLOG; sem README).
+- [ ] Merge e tag realizados; PRD mãe atualizado.
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E3-1 (D19) | Qual o orçamento de custo real de API para a E3? | M3.1 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: **US$ 1** para a E3 inteira. Estimativa (achado 9): M3.1 ≈ US$ 0,10 (5 perguntas sem nova extração + 6 cenários sintéticos); M3.5 ≈ US$ 0,30 (20 perguntas, extração, até 2 chamadas de `consolidation` por `event`, leitor e juiz). Gasto somado a cada rodada; rodada interrompida no limite |
+| D-E3-2 | Como registrar cada decisão (RNF-06), se o estado final não a conta (achado 2)? | M3.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: tabela `decisions` no SQLite (§5.3), imutável, uma linha por `memory` nova, gravada na mesma transação do efeito. Alternativa: arquivo de *log* — sem mudar o esquema, mas sem garantia de que efeito e registro andam juntos |
+| D-E3-3 | O que fazer com bancos v1 (achado 3)? | M3.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). Responsável: não há memória real (só bancos de ensaio). **Proposta**: **sem migração**: o esquema passa a v2 e um banco v1 é recusado com mensagem que manda recriá-lo; os únicos bancos v1 conhecidos são de ensaio (E2, E5a). Alternativa: migração aditiva v1 → v2 ao abrir para escrita, numa transação que só cria `decisions` (≈ 1 função e 3 testes). **Se o responsável já guarda memória real num `LLM_MEMORY_HOME`, a alternativa é a recomendada** |
+| D-E3-4 | Quantas chamadas ao LLM e com o quê (achados 4, 6 e 9)? | M3.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: por `event`, até **2** chamadas com o modelo da `consolidation` (Sonnet 5.5, `effort` `low`): a 1.ª com os `title`s de todos os `head`s consolidados (até 5 candidatos por `memory` nova); a 2.ª só com os caminhos dos candidatos, com `excerpts`. Nenhuma chamada sem candidato. Alternativa: 1 chamada com todos os `head`s e `excerpts`, como na E5a — mais barata hoje (≈ 14 `head`s), mas cresce ≈ 2,2 vezes mais rápido com a lista |
+| D-E3-5 | Definições operacionais dos cinco resultados | M3.1 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: as da §5.5: refinamento é `supersede` (§9.3 do PRD mãe); `branch` só a partir de `memory` das `depths` (um `head` nunca vira `previous`, D5); `late_event` só aponta para `memory` das `depths`; relação apenas com um `head` que não é `merge` nem `supersede` vira `new_root`. Revisar com os números da M3.1 |
+| D-E3-6 (D9) | Como o `ingest` dispara a `consolidation` (RF-07)? | M3.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: **sempre**, logo depois de gravar, consolidando todos os `pending` por ordem de `event` (`linked_by = ingestion`). Detectar “modificação explícita” pediria outra classificação do LLM, com custo e um ponto de erro a mais; a E5a consolidou todo `event` a US$ 0,0043 |
+| D-E3-7 (D21) | Como a `consolidation` periódica é disparada? | M3.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: comando `llm-memory consolidate`, sem agendador; consolidar ao iniciar o `serve` fica para a E4 |
+| D-E3-8 | O que acontece com proposta recusada ou erro do LLM? | M3.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: a `memory` fica `pending`, sem linha em `decisions`; a recusa sai em `stderr` (`id` e regra) e o comando termina com código **6**; `consolidate_pending` para no `event` da recusa para manter a ordem. A próxima `consolidation` decide de novo, já com o estado novo. Alternativa: transformar a recusa em `new_root` — esconderia o erro (CLAUDE.md) |
+| D-E3-9 (D-E5a-2) | O que fazer com a consolidação mínima e o `eval`? | M3.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: apagar `minimal_consolidation.py` e seus testes; o `eval` usa a `consolidation` nova; `summary.json` passa a ter contagens por `outcome`. O ensaio da M3.5 é o próprio `eval` |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| O LLM liga `memory` erradas (R1), agora com cinco resultados em vez de um | Regras no código (§5.5); registro em `decisions` para auditoria; conferência à mão na M3.1 e na M3.5 |
+| `branch` e `late_event` quase não aparecem nos dados reais (achado 7) | Cenários sintéticos na M3.1 e testes por resultado na M3.3; medição maior na E5b |
+| A lista de `title`s cresce além do contexto (R3) | Só `title`s no passo 1 (achado 6); filtro na E4 (D17) |
+| Recusas repetidas deixam `memory` `pending` para sempre | Código 6 e contagem em toda execução; proporção de recusas medida na M3.1 e na M3.5 |
+| Gasto acima do orçamento | Soma por rodada e parada no limite (D-E3-1); suíte sem API (RNF-02) |
+| Mudança de esquema invalida bancos de ensaio | D-E3-3 decidida antes da M3.2 |

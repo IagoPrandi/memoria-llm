@@ -4,6 +4,52 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: PRD v0.2 aprovado; D-E3-1 a D-E3-9 decididas
+
+**Branch:** `e3/consolidation`. Commit `docs(e3)` do PRD e das decisões; sem push (D23).
+
+**Documentos abertos antes da tarefa:** entrada anterior deste WORKLOG; §9 do PRD da E3; cabeçalho, §13.4 e §15 do PRD mãe.
+
+O responsável: “aprovado, concordo com as propostas, não tenho memória real”.
+
+| Item | Registro |
+|---|---|
+| PRD da E3 | v0.2 aprovado (só Status e decisões mudaram em relação à v0.1) |
+| Decisões | D-E3-1 a D-E3-9 decididas como propostas; D-E3-1 (D19): US$ 1 para a E3; D-E3-3: esquema v2 sem migração (o responsável não tem memória real); D-E3-6 (D9, RF-07): `ingest` consolida sempre; D-E3-7 (D21): comando `consolidate` |
+| PRD mãe | v1.23: cabeçalho, histórico, situação das etapas, D19 e D21 |
+| Próximo | M3.1 (reconhecimento pago, orquestrador); a aprovação da M3.1 abre o portão do código |
+
+---
+
+## 13/12/2026 — E3: PRD Consolidation (rascunho)
+
+**Branch:** `e3/consolidation` criada a partir de `feat/memoria-llm` (`0c24629`). Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `.claude/skills` (só `readme`, não aplicável), skill prd-etapas (`SKILL.md`, `modelo-prd-etapa.md`, `modelo-worklog.md` §1 e §6), `WORKLOG.md` (entradas de encerramento da E5a e da E2), PRD mãe (§7, §9.3, §10, §12, §13.1, §13.4, §15), PRD da E5a (achados 13–27), PRD da E2 (M2.1, §8 a §10, como modelo), `storage/db.py` (esquema, gravações, consultas), `storage/surface.py`, `storage/store.py`, `storage/check.py` (linhas 100–188), `llm.py`, `ingestion/ingest.py`, `evaluation/minimal_consolidation.py`, `cli.py` (códigos e despacho).
+
+Nenhum custo real: só leitura do código e dos bancos do ensaio da E5a.
+
+O responsável: “implemente e3”.
+
+### Entregue
+- `docs/PRDs/PRD-E3-consolidation.md` v0.1: objetivo, 9 achados sem custo, escopo, princípios, especificação (§5.1 a §5.9: esquema v2 com `decisions`, `mark_new_root`, `branch_from`, `path_to_root`, passos 1–3 em até 2 chamadas por `event`, regras conferidas pelo código, `consolidate` e `ingest` na CLI, código 6, `eval` sem a consolidação mínima), 5 milestones (M3.1 a M3.5, ≈ 3,25 d), Definition of Done, decisões D-E3-1 a D-E3-9 propostas, riscos.
+- PRD mãe v1.22: cabeçalho, histórico, situação das etapas (“PRD em rascunho”); D19 assumida como D-E3-1, D21 como D-E3-7, RF-07 (D9) como D-E3-6.
+
+### Medições que sustentam o PRD (`<rascunho>/e3/medir_e5a.py`, bancos da M5a.4 em `mode=ro`)
+- 40 `event`s, 306 `memory`: 7,65 por `event` (máximo 15) → chamadas por `event`, não por `memory` (achado 4).
+- 250 de 278 `head`s seguem `pending` (a consolidação mínima não grava `new_root`, achado 5).
+- `title` médio 64 caracteres; `excerpts` por `trigger` 75 → passo 1 só com `title`s (achado 6).
+- Profundidade dos `head`s: 250 em 0, 28 em 1; nenhum `branch` nem `late_event` possível → casos sintéticos (achado 7).
+- Estado final não distingue `supersede` de `branch` nem registra `new_root` e `late_event` (achado 2) → tabela `decisions`, esquema v2; `_ensure_schema` não migra (achado 3).
+- Linha de base: 703 aprovados, 9 `slow` fora, 35,0 s, cobertura 100%.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E3-1 a D-E3-9 (D-E3-1 e D-E3-5 necessárias na M3.1; D-E3-3 depende de haver memória real num `LLM_MEMORY_HOME`).
+- Nenhum código da E3 antes da aprovação. `verificar_portao.py`: aponta `.claude/skills/readme/SKILL.md`, que não é desta etapa (fora do controle de versão desde a E5a).
+- Inconsistência antiga, não corrigida: a linha da E5a na §13.4 do PRD mãe ainda diz “PRD v1.0 e M5a.1 aprovados … próximo: M5a.4”, embora o cabeçalho e o histórico registrem a E5a concluída.
+
+---
+
 ## 13/12/2026 — E5a concluída: M5a.4 aprovada, merge e tag `e5a-medicao-antecipada`
 
 **Branch:** `e5a/medicao-antecipada` → `feat/memoria-llm`.
