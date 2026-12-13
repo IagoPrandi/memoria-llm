@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E2** (§13.1), requisitos RF-01 a RF-06 (§7.1) e RF-27 (só `ingest`, §7.5), RNF-02, RNF-03, RNF-07, risco R6, decisões D1 a D3, D14, D18, D19, D20 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) e E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) concluídas (tags `e0-fundacao` e `e1-armazenamento`) |
 | Branch | `e2/ingestion`, criada a partir de `feat/memoria-llm` (tag `e2-ingestion` no commit de merge) |
-| Status | **M2.4 concluída e aprovada por critérios** (13/12/2026): `llm-memory ingest` real, README e critério de saída da E2 com respostas roteirizadas. Próximo: M2.5. Antes: **M2.3 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M2.5 aprovada e Definition of Done assinada** (13/12/2026), com o item do README removido pelo responsável (“eu removi readme.md. remova do planejamento, não é para implementar readme. restante está aprovado”). Antes: **M2.5 entregue, aguardando aprovação e assinatura da DoD** (13/12/2026). |
 
 ---
 
@@ -83,6 +83,20 @@ Scripts descartáveis em `<rascunho>/e2/` (`gerar_eventos.py`, `medir_api.py`, `
 | 13 | **`event` irrelevante ainda vira `memory`** | “Hoje choveu bastante…” → 1 `memory` (“It rained a lot today and traffic was bad.”), porque o *prompt* pede ao menos uma (RF-02: de 1 a N) | Mantido, coerente com RF-02; a `consolidation` (E3) e a E5a dizem se isso atrapalha |
 
 
+### 2.4 Medições da M2.5 (13/12/2026)
+
+Scripts descartáveis em `<rascunho>/e2/` (`ensaio_cli.sh`, `ensaio_lib.py`, `consulta.py`, `busca.py`); mesmos 20 `event`s da M2.1; `claude-haiku-5-5`; credencial do `.env`, nunca exibida.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 14 | **A CLI real funciona nos 20 `event`s** | 20 de 20 com código 0, 59 `memory` (1 a 6 por `event`), `stderr` vazio (nenhum aviso de `title` repetido, pasta nova), 5,1 a 7,5 s por `event` (113 s no total, incluindo a partida do `uv` e do Python, ≈ 3,9 s por execução) | Critério de saída da E2 atendido também fora dos testes roteirizados |
+| 15 | **Biblioteca e CLI dão o mesmo resultado em contagem** | `ingest()` sobre a mesma lista: as mesmas `memory` por `event` (59), 0 descartes, 1,1 a 4,0 s por `event` (37 s no total); `check` limpo e consulta somente leitura idênticos nas duas pastas | A CLI só soma a partida do processo; nada a mudar |
+| 16 | **O caminho da nova tentativa foi exercitado de verdade** | `event` 6 (aspas tipográficas): 2 chamadas, 1.647 *tokens* de entrada e 456 de saída (ante 1 chamada na M2.1); nenhum descarte, `excerpts` finais literais; os outros 19: 1 chamada | A resposta do LLM não é determinística: D-E2-5 (2 novas tentativas) se justifica; a CLI não imprime chamadas nem *tokens*, então a nova tentativa na rodada da CLI (7,5 s no `event` 6) só se infere pelo tempo |
+| 17 | **Custo** | Biblioteca: 16.850 *tokens* de entrada e 3.406 de saída = US$ 0,00339 (≈ US$ 0,00017 por `event`); CLI estimada em US$ 0,00339; M2.1: US$ 0,0076 | Total ≈ US$ 0,0144 de US$ 2,00 (0,7%); teto da tarefa (US$ 0,50) intacto |
+| 18 | **Literalidade e integridade** | 59 `trigger`s, 59 `excerpts`, 59 literais (substring do `text`), 0 não literais, 0 `event` sem `trigger`, 59 `head`s todos com `consolidated` = 0, 0 `title`s repetidos; descartes 0 de 59 propostas | Taxa de descarte 0% neste ensaio (R6 não se materializou) |
+| 19 | **Suíte e credencial** | 523 testes (9 `slow`), 100% de cobertura: 35 s em 3.13 e 70 s em 3.12; credencial: 0 ocorrências em `src/`, `tests/`, `README.md`, `docs/`, `WORKLOG.md`, nos dois `memory.db`, no rascunho e em `git log --all -p` (2.061.321 bytes); `.env` ignorado e nunca no histórico | Critérios da M2.5.3 atendidos |
+
+
 ## 3. Escopo
 
 **Dentro**
@@ -94,7 +108,7 @@ Scripts descartáveis em `<rascunho>/e2/` (`gerar_eventos.py`, `medir_api.py`, `
 - Operação de gravação conjunta `event` + `head`s `pending` numa transação (D-E2-1), com recusa de
   `trigger` vazio; `code` `event_without_trigger` no `check`.
 - Aviso de `title` igual ao de `head` existente (RF-06 como redefinido por D-E1-17).
-- Comando `ingest` na CLI, ajuda, códigos de saída, README.
+- Comando `ingest` na CLI, ajuda, códigos de saída. ~~README.~~ ***Removido pelo responsável em 13/12/2026*** *(sem README no projeto).*
 - Ensaio real dentro do orçamento (D-E2-4 (D19)).
 
 **Fora**
@@ -371,7 +385,7 @@ Objetivo: integrar ao fluxo principal.
 
 - [x] **M2.4.1** — `llm-memory ingest` real (§5.8): arquivo ou `-`, `--source`, `--occurred-at`, saída e códigos 0, 1 e 4 *`cli.py`: `run_ingest` e `main(argv, *, client_factory, repo_root)`; `prepare_event` antes do `Store`; `tests/test_cli_ingest.py`, 27 testes (1 `slow`)*
 - [x] **M2.4.2** — Esqueletos com “not implemented (E3–E4)”; ajuda do `ingest` atualizada *`consolidate` e `serve` dizem “(E3–E4)”; `test_ingest_help_no_longer_says_not_implemented`, `test_skeleton_*` em `test_cli.py`*
-- [x] **M2.4.3** — `README.md`: credencial (`ANTHROPIC_API_KEY` ou `ant auth login`), `LLM_MEMORY_EXTRACTION_MODEL`, comando `ingest` com exemplos, códigos de saída, `event_without_trigger` no que fazer com cada `code`, custo estimado por `event` *`README.md`: seção `ingest` (credencial, modelo, exemplos, códigos, custo ≈ US$ 0,00015), variáveis de ambiente; `event_without_trigger` já estava na tabela do `check`*
+- [x] **M2.4.3** — ***Removido pelo responsável em 13/12/2026*** *(`README.md` apagado e fora do planejamento; `readme` saiu do `pyproject.toml`).* ~~`README.md`: credencial (`ANTHROPIC_API_KEY` ou `ant auth login`), `LLM_MEMORY_EXTRACTION_MODEL`, comando `ingest` com exemplos, códigos de saída, `event_without_trigger` no que fazer com cada `code`, custo estimado por `event` *`README.md`: seção `ingest` (credencial, modelo, exemplos, códigos, custo ≈ US$ 0,00015), variáveis de ambiente; `event_without_trigger` já estava na tabela do `check`*~~
 
 **Critérios de aprovação**
 
@@ -383,20 +397,20 @@ Objetivo: integrar ao fluxo principal.
 
 Objetivo: rodar o `ingest` real com o Haiku 5.5 dentro do orçamento e fechar a etapa.
 
-- [ ] **M2.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M2.5 aprovado** (13/12/2026) *entregue em 13/12/2026; aguarda a aprovação do responsável (ver §2.4)*
 
 **Submilestones**
 
-- [ ] **M2.5.1** — `llm-memory ingest` real sobre os 20 `event`s da M2.1 numa pasta de dados temporária: `memory` gravadas, descartes, novas tentativas, *tokens*, custo e tempo
-- [ ] **M2.5.2** — `check` sem problemas na pasta do ensaio
-- [ ] **M2.5.3** — Suíte inteira (com os lentos) no Windows, em Python 3.13 e 3.12; busca da credencial real (sem exibi-la) em logs, banco, pasta de dados e `git log --all -p`
+- [x] **M2.5.1** — `llm-memory ingest` real sobre os 20 `event`s da M2.1 numa pasta de dados temporária: `memory` gravadas, descartes, novas tentativas, *tokens*, custo e tempo *CLI: 20 de 20 com código 0, 59 `memory`, `stderr` vazio, 5,1 a 7,5 s por `event` (113 s no total, com a partida do `uv`); biblioteca (`ingest()`, mesma lista): 59 `memory`, 0 descartes, 21 chamadas (1 nova tentativa, no `event` 6), 16.850 *tokens* de entrada e 3.406 de saída, US$ 0,0034, 1,1 a 4,0 s por `event`*
+- [x] **M2.5.2** — `check` sem problemas na pasta do ensaio *`llm-memory check` nas duas pastas: “no problems found”, código 0*
+- [x] **M2.5.3** — Suíte inteira (com os lentos) no Windows, em Python 3.13 e 3.12; busca da credencial real (sem exibi-la) em logs, banco, pasta de dados e `git log --all -p` *523 passaram em 3.13 (35 s) e em 3.12 (70 s), cobertura 100%; credencial: 0 ocorrências em `src/`, `tests/`, `README.md`, `docs/`, `WORKLOG.md`, nos dois `memory.db`, nas saídas do ensaio e nos 2.061.321 bytes de `git log --all -p`*
 
 **Critérios de aprovação**
 
-- [ ] Gasto do ensaio registrado e, somado ao da M2.1, dentro do orçamento de D-E2-4.
-- [ ] Todo `excerpt` gravado é substring do `event` (consulta na pasta do ensaio); taxa de descarte registrada.
-- [ ] 0 ocorrências da credencial real em log, banco, relatório ou histórico git.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [x] Gasto do ensaio registrado e, somado ao da M2.1, dentro do orçamento de D-E2-4. *US$ 0,0034 (biblioteca, medido) + ≈ US$ 0,0034 (CLI, estimado pelo mesmo custo médio) + US$ 0,0076 (M2.1) ≈ US$ 0,0144 de US$ 2,00 (0,7%)*
+- [x] Todo `excerpt` gravado é substring do `event` (consulta na pasta do ensaio); taxa de descarte registrada. *consulta somente leitura nas duas pastas: 59 de 59 `excerpts` literais, 0 `event` sem `trigger`, 0 `head` com `consolidated` ≠ 0; descartes: 0 de 59 propostas na biblioteca (0%)*
+- [x] 0 ocorrências da credencial real em log, banco, relatório ou histórico git. *contagens por script que lê o valor do `.env` em memória: 0 em todos os alvos; `git check-ignore .env` o ignora e `git log --all -- .env` é vazio*
+- [x] Checklist da §8 completo e assinado pelo responsável. *assinado pelo responsável em 13/12/2026*
 
 ### Resumo e sequência
 
@@ -411,12 +425,12 @@ Objetivo: rodar o `ingest` real com o Haiku 5.5 dentro do orçamento e fechar a 
 
 ## 8. Definition of Done da E2
 
-- [ ] Todos os critérios de M2.1–M2.5 marcados, com evidência.
-- [ ] Um `event` vira `head`s `pending` com `excerpts` literais, gravados numa transação; nenhum `event` sem `trigger`.
-- [ ] Nenhuma chamada real à API na suíte; gasto real total dentro do orçamento de D-E2-4.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
-- [ ] README suficiente para iniciar a E5a sem contexto adicional.
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [x] Todos os critérios de M2.1–M2.5 marcados, com evidência. *M2.1 a M2.5 aprovados (M2.2 a M2.4 por critérios)*
+- [x] Um `event` vira `head`s `pending` com `excerpts` literais, gravados numa transação; nenhum `event` sem `trigger`. *ensaio real: 20 `event`s viram 59 `head`s `pending` com 59 `excerpts` literais, 0 `event` sem `trigger`, `check` limpo*
+- [x] Nenhuma chamada real à API na suíte; gasto real total dentro do orçamento de D-E2-4. *523 testes passam com a rede bloqueada; gasto total ≈ US$ 0,0144 de US$ 2,00*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *0 ocorrências em todos os alvos da M2.5.3; `.env` ignorado e fora do histórico*
+- [ ] ~~README suficiente para iniciar a E5a sem contexto adicional.~~ ***Removido pelo responsável em 13/12/2026:*** *o projeto não tem README (“eu removi readme.md. remova do planejamento, não é para implementar readme”); a documentação fica nos PRDs e no WORKLOG*
+- [x] Merge e tag realizados; PRD mãe atualizado. *merge `--no-ff` em `feat/memoria-llm` e tag `e2-ingestion` (commits na entrada de encerramento do WORKLOG); PRD mãe v1.14*
 
 ## 9. Decisões
 

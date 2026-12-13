@@ -4,6 +4,68 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E2: M2.5 aprovada; Definition of Done assinada; README removido do planejamento
+
+**Branch:** `e2/ingestion`. Commits `chore(e2)` (remoção do README) e `docs(e2)` (aprovação), sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M2.5; seção `### 2.4` e §8 do PRD da E2; `git status`.
+
+O responsável: “eu removi readme.md. remova do planejamento, não é para implementar readme. restante está aprovado”.
+
+| Item | Registro |
+|---|---|
+| M2.5 | Aprovada pelo responsável; revisão do orquestrador: suíte inteira 523 passaram em 36,7 s, cobertura 100%; `check` na pasta do ensaio sem problemas |
+| README | Apagado pelo responsável e removido do planejamento: M2.4.3 e o item da DoD marcados como removidos no PRD; `readme` tirado do `pyproject.toml` e as 2 asserções de README de `tests/test_cli.py` (subagente Sonnet, esforço medium, correção pós-aprovação); suíte inteira: 523 passaram, cobertura 100% |
+| Definition of Done | Assinada; item do README removido, demais marcados com evidência |
+| Pedido do responsável | Sem README nas próximas etapas (registrado também na memória do assistente) |
+
+---
+
+## 13/12/2026 — E2: M2.5 (ensaio real e encerramento) — entregue
+
+**Branch:** `e2/ingestion`. Sem commit: aguarda aprovação e a assinatura da DoD pelo responsável (merge, tag e PRD mãe ficam com ele).
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; PRD da E2 (§2.2, §2.3, M2.5, §8); `ingestion/ingest.py`, `cli.py` (`run_ingest`), `config.py` (`load_api_key_from_dotenv`), `llm.py`, `storage/db.py` (esquema); modelo de entrada da M2.4.
+
+**Execução:** subagente Sonnet; nenhum código, teste ou configuração alterado. Scripts e saídas em `C:/Users/iagoo/AppData/Local/Temp/claude/s/491103535331/scratchpad/e2/` (`ensaio_cli.sh`, `ensaio_lib.py`, `consulta.py`, `busca.py`, `saida_*.txt`, pastas `ensaio_cli` e `ensaio_lib`).
+
+**Custo real:** biblioteca US$ 0,00339 (16.850 *tokens* de entrada, 3.406 de saída, 21 chamadas); CLI ≈ US$ 0,00339 (estimado pelo mesmo custo médio, a CLI não imprime *tokens*); M2.5 ≈ US$ 0,0068; com a M2.1 (US$ 0,0076), total da E2 ≈ **US$ 0,0144 de US$ 2,00** (0,7%).
+
+| Submilestone | Entregue |
+|---|---|
+| M2.5.1 | `llm-memory ingest <arquivo> --source ensaio` nos 20 `event`s (`LLM_MEMORY_HOME` = `ensaio_cli`): 20 de 20 código 0, 59 `memory`, `stderr` vazio; 5,1 a 7,5 s por `event` (113 s, com a partida do `uv`). `ingest()` com `AnthropicClient("claude-haiku-5-5")` em `ensaio_lib`: 59 `memory`, 0 descartes, 21 chamadas (1 nova tentativa, `event` 6), 1,1 a 4,0 s por `event` (37 s) |
+| M2.5.2 | `llm-memory check` nas duas pastas: “no problems found”, código 0 |
+| M2.5.3 | Suíte inteira em 3.13 e em 3.12; busca da credencial (valor lido do `.env` em memória, só contagens); `.env` ignorado e fora do histórico |
+
+### Evidências
+
+| Execução | Resultado |
+|---|---|
+| CLI, 20 `event`s | `memory` por `event`: 2, 3, 2, 3, 4, 2, 3, 5, 1, 1, 3, 3, 3, 3, 2, 3, 5, 6, 3, 2 (59); códigos 0; nenhum aviso; `event` 6 levou 7,5 s (provável nova tentativa) |
+| Biblioteca, 20 `event`s | as mesmas contagens; 0 descartes (0 de 59 propostas); `event` 6 com 2 chamadas (1.647 entrada, 456 saída); `event` 20 o maior (2.339 entrada) |
+| `check` | `ensaio_cli` e `ensaio_lib`: sem problemas, código 0 |
+| Consulta somente leitura (`consulta.py`) | cada pasta: 20 `event`s, 59 `head`s, 59 `trigger`s, 59 `excerpts`; 0 não literais; 0 `event` sem `trigger`; 0 `head` com `consolidated` ≠ 0; 0 `title`s repetidos |
+| Lint, formatação, suíte rápida | limpos; 514 passaram, 9 `slow` fora, 40 s; cobertura 100% |
+| Suíte inteira, Python 3.13 | 523 passaram, 35 s, cobertura 100% |
+| Suíte inteira, Python 3.12 (`uv run --python 3.12`) | 523 passaram, 70 s, cobertura 100% (o `uv` recriou o `.venv`, ignorado pelo git) |
+
+| Busca da credencial (contagens) | Ocorrências |
+|---|---|
+| `src/` (20 arquivos), `tests/` (18), `README.md`, `docs/` (5), `WORKLOG.md` | 0 |
+| `ensaio_cli` e `ensaio_lib` (inclusive os `memory.db`, em bytes) | 0 |
+| rascunho `e2/` inteiro (7.757 arquivos, com as saídas gravadas) | 0 |
+| `git log --all -p` (2.061.321 bytes) | 0 |
+| `git check-ignore .env` / `git log --all --oneline -- .env` | ignorado / vazio |
+
+- **Achado novo:** a nova tentativa, que a M2.1 não viu (0 em 20), apareceu no `event` 6 (aspas tipográficas) e se resolveu sem descarte; ver §2.4, achados 14 a 19.
+- **Observação:** a CLI não mostra chamadas nem *tokens*; se o responsável quiser vê-los sem script, seria uma mudança de especificação (proposta: `--verbose` ou linha em `stderr`); não feito.
+
+### Pendente
+
+- Aprovação da M2.5 e assinatura da DoD (§8) pelo responsável; merge `--no-ff`, tag `e2-ingestion` e atualização do PRD mãe.
+
+---
+
 ## 13/12/2026 — E2: M2.4 (`ingest` na CLI e documentação) — aprovada por critérios
 
 **Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).
