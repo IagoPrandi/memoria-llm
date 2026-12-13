@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.5 |
+| Versão | 1.6 |
 | Data | 12/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
-| Status | **Aprovado** em 11/12/2026 pelo responsável; E0: M0.1 a M0.3 aprovadas (12/12/2026) |
+| Status | **Aprovado** em 11/12/2026 pelo responsável; E0 concluída (12/12/2026); próxima: PRD da E1 |
 | Repositório | Local, `gestao-projetos/memoria-llm`, sem remoto — branch de trabalho `feat/memoria-llm` |
 | Escopo de código | `src/llm_memory/`, `tests/` |
 
-**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês)
+**Histórico:** v0.1 diagnóstico, arquitetura e plano por macroetapas (a partir da sessão de desenho de 09 a 11/12/2026) · v0.2 decisão do responsável: D18 (Haiku na extração, Sonnet na `consolidation`) · v0.3 decisões do responsável: D23 (testes locais, sem remoto) e D24 (`uv`, `ruff`, `pytest`, Python 3.12+) · v1.0 aprovado pelo responsável em 11/12/2026 · v1.1 E0: PRD em rascunho · v1.2 E0: M0.1 entregue (PRD v0.3) · v1.3 E0: PRD v1.0 e M0.1 aprovados · v1.4 E0: M0.2 aprovada por critérios · v1.5 E0: M0.3 aprovada por critérios (D-E0-7: CLI em inglês) · v1.6 E0 concluída (merge `24d03c4`, tag `e0-fundacao`); desvios em §13.4
 
 ---
 
@@ -387,11 +387,17 @@ flowchart LR
 
 ### 13.4 Situação das etapas
 
-| Etapa | Situação (11/12/2026) | Onde |
+| Etapa | Situação (12/12/2026) | Onde |
 |---|---|---|
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
-| E0 | PRD v1.2; M0.1 a M0.3 aprovadas (12/12/2026); M0.4 em andamento | [PRD-E0-fundacao.md](PRD-E0-fundacao.md), branch `e0/fundacao` |
+| E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
 | E1–E5 | Não iniciadas | — |
+
+**Desvios da E0 em relação a este PRD:**
+- Toda a saída da CLI é em inglês (D-E0-7, decidida pelo responsável); o PRD mãe não fixava o idioma.
+- `config.load()` acha a raiz do repositório pelo primeiro ancestral com `pyproject.toml` e falha com erro claro se não achar (numa instalação fora do clone, a CLI sai com código 1); o PRD mãe não dizia como a raiz seria descoberta (§9.2).
+- Python gerenciado pelo `uv` (3.13 em `.python-version`; suíte também em 3.12), em vez do Python da Microsoft Store (D-E0-1).
+- Duração: ≈ 1 dia, como estimado.
 
 ## 14. Riscos e mitigação
 
