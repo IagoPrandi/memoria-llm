@@ -1,14 +1,18 @@
-"""Configuração por variável de ambiente (PRD E0, §5.3).
+"""Configuração por variável de ambiente (PRD E0, §5.3; PRD E2, §5.2).
 
-Só `LLM_MEMORY_HOME` é lida. `ANTHROPIC_API_KEY` está reservada para a E2 e não é lida aqui.
+`load` lê `LLM_MEMORY_HOME` e `LLM_MEMORY_EXTRACTION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`.
+`load_api_key_from_dotenv` é chamada só pelo `ingest` (D-E2-3, variante) e nunca expõe o valor.
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 
 HOME_VAR = "LLM_MEMORY_HOME"
+MODEL_VAR = "LLM_MEMORY_EXTRACTION_MODEL"
+DEFAULT_EXTRACTION_MODEL = "claude-haiku-5-5"
+API_KEY_VAR = "ANTHROPIC_API_KEY"
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
 _EXTENDED_UNC_PREFIX = "\\\\?\\UNC\\"
@@ -21,6 +25,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     home: Path
+    extraction_model: str = DEFAULT_EXTRACTION_MODEL
 
 
 def find_repo_root(start: Path) -> Path:
@@ -81,4 +86,51 @@ def load(environ: Mapping[str, str] | None = None, repo_root: Path | None = None
         raise ConfigError(f"{HOME_VAR} must not be the repository root ({root}): {home}")
     if home_key.startswith(root_key.rstrip(os.sep) + os.sep):
         raise ConfigError(f"{HOME_VAR} must not be inside the repository ({root}): {home}")
-    return Config(home=home)
+    return Config(home=home, extraction_model=_extraction_model(environ))
+
+
+def _extraction_model(environ: Mapping[str, str]) -> str:
+    if MODEL_VAR not in environ:
+        return DEFAULT_EXTRACTION_MODEL
+    value = environ[MODEL_VAR]
+    if not value or any(character.isspace() for character in value):
+        raise ConfigError(f"{MODEL_VAR} must be a non-empty model name without whitespace")
+    return value
+
+
+def _unquote(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def load_api_key_from_dotenv(repo_root: Path, environ: MutableMapping[str, str]) -> bool:
+    """Copia `ANTHROPIC_API_KEY` de `<repo_root>/.env` para `environ` se a variável falta.
+
+    A variável definida vence o arquivo. Arquivo ausente, ou sem a linha (ou com valor vazio), não
+    é erro: devolve `False`. Aceita linhas `CHAVE=valor`, ignora vazias e `#`, e tira um par de
+    aspas simples ou duplas em volta do valor. Só essa chave é copiada; o valor nunca aparece em
+    mensagem. Arquivo ilegível ou que não é UTF-8 é `ConfigError`, sem o conteúdo.
+    """
+    if API_KEY_VAR in environ:
+        return False
+    path = repo_root / ".env"
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return False
+    except OSError as error:
+        raise ConfigError(f"could not read {path}: {error.strerror}") from error
+    except UnicodeDecodeError as error:
+        raise ConfigError(f"{path} is not valid UTF-8") from error
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, separator, value = line.partition("=")
+        if separator and name.strip() == API_KEY_VAR:
+            value = _unquote(value.strip())
+            if value:
+                environ[API_KEY_VAR] = value
+                return True
+    return False
