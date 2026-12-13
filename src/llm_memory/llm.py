@@ -11,6 +11,9 @@ from typing import Any, Protocol
 
 import anthropic
 
+NO_CREDENTIALS = "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login"
+# Texto do `TypeError` que o SDK levanta ao enviar o pedido sem nenhuma credencial.
+_SDK_NO_AUTH_MARKER = "Could not resolve authentication method"
 MAX_TOKENS = 16_000
 EFFORT = "low"  # medido na M2.1 (achado 10)
 SDK_MAX_RETRIES = 2
@@ -70,9 +73,13 @@ class AnthropicClient:
                 },
             )
         except anthropic.AuthenticationError as error:
-            raise LLMError(
-                "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login"
-            ) from error
+            raise LLMError(NO_CREDENTIALS) from error
+        except TypeError as error:
+            # *M2.4:* sem credencial nenhuma o SDK levanta `TypeError` ao enviar o pedido (não ao
+            # criar o cliente); só esse caso é `LLMError`, qualquer outro `TypeError` sobe.
+            if _SDK_NO_AUTH_MARKER not in str(error):
+                raise
+            raise LLMError(NO_CREDENTIALS) from error
         except anthropic.RateLimitError as error:
             raise LLMError("Anthropic API rate limit reached; try again later") from error
         except anthropic.APIStatusError as error:

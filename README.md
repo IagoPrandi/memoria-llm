@@ -1,12 +1,12 @@
 # memoria-llm
 
-Memória persistente para LLMs, local e em Python, para Windows. O projeto está na etapa E1
-(armazenamento): o pacote `llm_memory` guarda `event`s, `memory`s, `head`s e `trigger`s num só
-SQLite, tira uma `memory` da superfície sem que uma queda a corrompa (cada operação é uma
-transação) e confere a integridade com `llm-memory check`. Os comandos `ingest`, `consolidate` e `serve` ainda são
-esqueleto (E2 a E4). O plano completo está em
+Memória persistente para LLMs, local e em Python, para Windows. O projeto está na etapa E2
+(ingestão): o pacote `llm_memory` guarda `event`s, `memory`s, `head`s e `trigger`s num só SQLite,
+confere a integridade com `llm-memory check` e transforma o texto de uma conversa em `head`s com
+`llm-memory ingest`, que extrai as `memory` com um LLM e só grava as que citam trechos literais do
+texto. Os comandos `consolidate` e `serve` ainda são esqueleto (E3 e E4). O plano completo está em
 [`docs/PRDs/PRD_memoria-llm.md`](docs/PRDs/PRD_memoria-llm.md) e o da etapa em
-[`docs/PRDs/PRD-E1-armazenamento.md`](docs/PRDs/PRD-E1-armazenamento.md).
+[`docs/PRDs/PRD-E2-ingestion.md`](docs/PRDs/PRD-E2-ingestion.md).
 
 ## Requisitos
 
@@ -47,16 +47,51 @@ uv run llm-memory <comando>
 
 | Comando | Função | Situação |
 |---|---|---|
-| `ingest` | ingerir uma conversa na memória | esqueleto (E2) |
+| `ingest` | ingerir uma conversa na memória | pronto (E2) |
 | `consolidate` | consolidar a memória periodicamente | esqueleto (E3) |
 | `check` | verificar a integridade da pasta de dados, sem alterar nada | pronto (E1) |
 | `serve` | iniciar o servidor MCP | esqueleto (E4) |
 
 Todo comando carrega a configuração primeiro: configuração inválida vai para `stderr` e o código é
-1. Os esqueletos escrevem em `stderr` "`<command>`: not implemented (E2–E4)" e saem com código 2.
+1. Os esqueletos escrevem em `stderr` "`<command>`: not implemented (E3–E4)" e saem com código 2.
 Sem comando: a ajuda vai para `stderr` e o código é 2. `python -m llm_memory` equivale a
 `llm-memory`. A saída da CLI (ajuda e mensagens) é em inglês (D-E0-7), sempre em UTF-8; este
 README e os demais documentos são em português.
+
+### `ingest`
+
+```
+llm-memory ingest FILE [--source TEXT] [--occurred-at ISO8601]
+```
+
+Lê o texto de uma conversa (UTF-8), pede ao LLM as `memory` que ele sustenta, confere que cada
+`excerpt` é um trecho literal do texto e grava o `event` e os `head`s numa só transação. `FILE` é
+um caminho ou `-` (entrada padrão). `--source` e `--occurred-at` (ISO 8601) são metadados do
+`event`. Os `head`s nascem `pending` (ainda não consolidados).
+
+```
+uv run llm-memory ingest conversa.txt --source chat --occurred-at 2026-12-13
+uv run llm-memory ingest - < conversa.txt     # cmd ou shell POSIX; no PowerShell, use um arquivo
+```
+
+| Código | Saída | Quando |
+|---|---|---|
+| 0 | `ingested event <id>: memories <id>, <id>` em `stdout` | `event` e `memory` gravados |
+| 1 | mensagem em `stderr` | configuração inválida, arquivo ilegível, texto que não é UTF-8 ou vazio, `--occurred-at` inválido ou erro do LLM (sem credencial, limite de uso, rede) |
+| 4 | mensagem em `stderr`; nada gravado | o LLM respondeu, mas nenhuma `memory` passou na conferência dos `excerpts` |
+
+Avisos, um por linha em `stderr`, com o código 0: `memory <id> has the same title as head(s) <id>, …`
+(o `title` já existe como `head`; não é erro) e `discarded <n> memory/memories: …` (descartadas na
+conferência). Nenhuma mensagem traz o texto do `event`, um `excerpt` ou um `title`.
+
+**Credencial.** O `ingest` é o único comando que chama a API da Anthropic. A chave vem, por ordem,
+de: a variável `ANTHROPIC_API_KEY` já definida; um arquivo `.env` na raiz do repositório com a
+linha `ANTHROPIC_API_KEY=…` (o `.env` é ignorado pelo git); ou `ant auth login`. A variável
+definida vence o `.env`. O projeto nunca imprime nem grava a chave; `check` não a lê.
+
+**Modelo e custo.** O modelo padrão é `claude-haiku-5-5`; troque-o com `LLM_MEMORY_EXTRACTION_MODEL`.
+Na medição da M2.1 (20 `event`s sintéticos, `effort` `low`), um `event` custou cerca de
+US$ 0,00015 e levou em torno de 1,6 s.
 
 ### `check`
 
@@ -132,7 +167,8 @@ nenhum processo usando a pasta.
 | Variável | Uso | Regra |
 |---|---|---|
 | `LLM_MEMORY_HOME` | Pasta de dados da memória | Obrigatória para os comandos, sem valor padrão. Caminho absoluto, **fora** do repositório (nem a raiz dele, nem uma subpasta). A pasta não é criada por `check` nem pela configuração: só por um comando que grava |
-| `ANTHROPIC_API_KEY` | Chave da API da Anthropic | Reservada para a E2; a E1 não a lê |
+| `LLM_MEMORY_EXTRACTION_MODEL` | Modelo que extrai as `memory` no `ingest` | Opcional; padrão `claude-haiku-5-5`. Nome não vazio e sem espaço |
+| `ANTHROPIC_API_KEY` | Chave da API da Anthropic | Só o `ingest` a usa. Se faltar, é lida do `.env` da raiz do repositório; sem ela, vale `ant auth login` |
 
 Exemplo (PowerShell), com uma pasta fora do repositório:
 

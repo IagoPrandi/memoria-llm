@@ -214,3 +214,38 @@ def test_fake_client_fails_when_called_beyond_the_script():
 
     with pytest.raises(AssertionError, match="called 2 times; script has 1"):
         fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_no_credentials_at_all_becomes_the_credentials_llm_error(monkeypatch, tmp_path):
+    # *M2.4:* o SDK levanta `TypeError` ao enviar o pedido; sem rede (o pedido nem sai).
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_CONFIG_DIR",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    # Sem perfil do `ant` em disco: a pasta pessoal e o `APPDATA` apontam para uma pasta vazia.
+    for name in ("HOME", "USERPROFILE", "APPDATA"):
+        monkeypatch.setenv(name, str(tmp_path))
+    client = AnthropicClient("the-model")
+
+    with pytest.raises(LLMError) as error_info:
+        client.complete_json(system="sys", messages=MESSAGES, schema=SCHEMA)
+
+    assert str(error_info.value) == (
+        "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login"
+    )
+
+
+def test_a_type_error_from_another_cause_is_not_hidden():
+    class Broken:
+        class messages:  # noqa: N801
+            @staticmethod
+            def create(**kwargs):
+                raise TypeError("something else")
+
+    with pytest.raises(TypeError, match="something else"):
+        AnthropicClient("m", client=Broken()).complete_json(
+            system="s", messages=MESSAGES, schema=SCHEMA
+        )

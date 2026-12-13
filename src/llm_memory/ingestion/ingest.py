@@ -38,6 +38,27 @@ class IngestResult:
     output_tokens: int
 
 
+@dataclass(frozen=True)
+class PreparedEvent:
+    """Texto normalizado e metadados já validados: nada disso toca o LLM nem o disco."""
+
+    text: str
+    source: str | None
+    occurred_at: str | None
+
+
+def prepare_event(
+    raw_text: bytes | str, *, source: str | None = None, occurred_at: str | None = None
+) -> PreparedEvent:
+    """Valida a entrada (`IngestionError`) sem chamar o LLM nem abrir o armazenamento."""
+    text = normalize_event_text(raw_text)
+    if source is not None:
+        validate_source(source)
+    if occurred_at is not None:
+        validate_occurred_at(occurred_at)
+    return PreparedEvent(text, source, occurred_at)
+
+
 def ingest(
     store: Store,
     client: LLMClient,
@@ -47,11 +68,7 @@ def ingest(
     occurred_at: str | None = None,
 ) -> IngestResult:
     """Grava o `event` e as `memory` de `raw_text`; `IngestionError` se a entrada é ruim."""
-    text = normalize_event_text(raw_text)
-    if source is not None:
-        validate_source(source)
-    if occurred_at is not None:
-        validate_occurred_at(occurred_at)
+    text = prepare_event(raw_text, source=source, occurred_at=occurred_at).text
     extraction = extract(client, text)
     if not extraction.memories:
         raise NoValidMemoryError(
