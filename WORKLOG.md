@@ -4,6 +4,87 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E1: M1.4 aprovada por critérios
+
+**Branch:** `e1/armazenamento`.
+
+**Documentos abertos antes da tarefa:** relatório do subagente da M1.4, `src/llm_memory/storage/{heads,store,__init__}.py` (`create_head`, `replace_head`, `delete_head`, `Store`), `docs/PRDs/PRD-E1-armazenamento.md` (§5.7, M1.4), `docs/PRDs/PRD_memoria-llm.md` (§13.4).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M1.4 é intermediário |
+| Tudo atendido | 4 submilestones e 3 critérios com teste nomeado; consulta `title → ids` abaixo de 1 ms também na máxima medida (106,9 µs) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos (30 arquivos); `pytest -m "not slow"`: 684 passaram, 4,8 s; `pytest -m slow`: 1 passou, 20,5 s (montagem 17,0 s logo após escrever, 0,71 s aquecida; mediana 6,9 µs, p99 9,6 µs, máxima 106,9 µs); cobertura 100% (`heads.py` 163/163, `store.py` 36/36); mutações 101/101 mortas, 0 vivas na saída (relatado pelo subagente; `<rascunho>/e1/mutar_m1_4.py`) |
+| Nada a decidir | Refinos `*M1.4:*` sem mudar regra decidida: varredura ignora arquivos que não são `.md` (o `check` da M1.6 decide se os lista); `.md.tmp` antigo é truncado (nunca um `.md`); teste asserta o p99 e registra a máxima; `Store` só abre para gravar. Nota para a M1.5: o `recover()` não varre, então precisa de primitivos por nome de arquivo (`leaving_file`, `successor_file`), não por `id` via índice |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M1.4` OK |
+| Escopo do diff | `storage/heads.py`, `storage/store.py`, `storage/__init__.py`, `tests/storage/test_heads.py`, `tests/storage/test_store.py`, PRD da E1 e WORKLOG; `db.py`, `filenames.py`, `head_format.py` intocados |
+
+Commits: `feat(e1): M1.4 — heads em disco e índice` e `docs(e1): M1.4 aprovada por critérios`.
+
+---
+
+## 13/12/2026 — E1: M1.4 (`head`s em disco e índice) — entregue
+
+**Branch:** `e1/armazenamento`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5, §7; `references/modelo-worklog.md` §2), `WORKLOG.md` (entradas de 13/12/2026 "M1.2 … — entregue", "M1.2 aprovada por critérios", "M1.3 … — entregue" e "M1.3 aprovada por critérios"), `docs/PRDs/PRD-E1-armazenamento.md` (inteiro: §4, §5.1, §5.4 a §5.8, M1.4, D-E1-4, D-E1-6, D-E1-7, D-E1-9, D-E1-12, D-E1-13, achados 8, 11, 12, 13, 18 e 20, anotações `*M1.2:*` e `*M1.3:*`), `src/llm_memory/storage/{db,filenames,head_format,layout,errors,__init__}.py`, `tests/storage/{test_db,test_filenames,test_head_format}.py`, `pyproject.toml`, `<rascunho>/e1/mutar_m1_3.py` e `medir_link.py` (scripts-modelo) e `medir_varredura.py` da M1.1.
+
+Nenhum custo real: sem API, sem rede, nenhum segredo lido; dados de teste sintéticos (títulos e trechos inventados em inglês) e `tmp_path`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M1.4.1 | `storage/heads.py`: `HeadStore` com `create_head` (três passos de D-E1-9, seis pontos de `hook`, publicação por `os.link`, sufixo ` (<id>)`), `replace_head` (`.tmp` com `flush` e `fsync`, `os.replace`, `hook("after_tmp")`), `delete_head`, `read_head`, `scan_heads`; `scan_directory(heads_dir)` (leitura sem banco); `storage/store.py`: fachada `Store` (`open`, `add_event` e as cinco operações); `storage/__init__.py` reexporta `Store`, `HeadStore`, `HeadIndex`, `HeadEntry`, `HeadFile` |
+| M1.4.2 | `HeadIndex` e `HeadEntry` (`id → (title, nome, previous, events, consolidated)` e `title → [ids]`), montado na primeira vez que `HeadStore.index` é pedido e mantido por `create_head`, `replace_head` e `delete_head` |
+| M1.4.3 | `test_the_index_answers_title_to_ids_in_under_a_millisecond_with_5000_heads` (`@pytest.mark.slow`) |
+| M1.4.4 | `<rascunho>/e1/mutar_m1_4.py`, saída em `mutar_m1_4.saida.txt`: 101/101 mortas |
+| Testes | `tests/storage/test_heads.py` (79 rápidos e 1 lento), `tests/storage/test_store.py` (6) |
+
+### Evidências (critérios da M1.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| `create_head` com nome livre | `test_create_head_with_a_free_name_publishes_the_natural_name_and_returns_the_id`: `ana-lives-in-santos..md`, `id` 1 |
+| Mesmo nome em outra caixa | `test_create_head_with_the_same_name_in_another_case_gets_the_id_suffix_and_keeps_the_first` (`title`s que só diferem na caixa dão o mesmo nome, D-E1-13: o segundo vira `ana-lives-in-santos (2).md`, o primeiro com os mesmos bytes); `test_create_head_does_not_overwrite_a_file_whose_name_differs_only_in_case` (arquivo alheio com outra caixa no disco, Windows); `test_create_head_uses_the_id_suffix_when_the_cut_stem_collides` |
+| `.md` com `events` e corpo regerados dos `trigger`s | `test_the_created_file_has_the_events_and_body_regenerated_from_the_stored_triggers`; `test_the_created_file_is_generated_from_sqlite_and_not_from_the_argument` (argumento em ordem decrescente, arquivo em ordem crescente) |
+| `pending_creates` vazia ao fim | `test_pending_creates_is_empty_and_no_temp_file_is_left_at_the_end`; `test_create_head_runs_the_three_steps_calling_the_hook_points_in_order` (estado em cada um dos seis pontos) |
+| `triggers` vazio recusado sem gravar nada (D-E1-12) | `test_create_head_with_empty_triggers_is_refused_without_writing_anything` (`[]` e `()`: nada em `memory_ids`, `triggers`, `pending_creates`, nenhum arquivo) |
+| `excerpt` com `\r` recusado sem gravar nada | `test_create_head_with_a_carriage_return_excerpt_is_refused_without_writing_anything` (o texto do `excerpt` não aparece no erro) |
+| `.tmp` ignorado na varredura | `test_scan_heads_ignores_temp_files_and_files_that_are_not_md` |
+| `replace_head` sem deixar `.tmp` | `test_replace_head_swaps_the_content_and_leaves_no_temp_file` |
+| Falha antes do `os.replace` deixa o arquivo antigo intacto | `test_a_failure_before_the_replace_keeps_the_old_file_intact` (exceção em `after_tmp`), `test_a_failure_while_writing_the_replacement_keeps_the_old_file_intact` (`fsync` falha) |
+| `delete_head` de `id` ausente é erro | `test_delete_head_of_an_absent_id_is_an_error`, `test_delete_head_twice_is_an_error_the_second_time`, `test_delete_head_of_a_file_removed_behind_the_back_is_an_error_and_keeps_the_index` |
+| Arquivo aberto impede a troca e o erro sobe (achado 12) | `test_an_open_file_blocks_the_replace_and_the_error_rises_without_a_retry` (`os.replace` chamado 1 vez; arquivo antigo e índice intactos; passa depois de fechar o leitor); o mesmo para `delete_head` |
+| Índice atualizado por `create`, `replace` e `delete` | `test_the_index_is_updated_by_create_head`, `…_by_replace_head`, `…_by_delete_head`; `test_create_head_does_not_build_the_index` |
+| `title → ids` < 1 ms com 5.000 `head`s | teste lento: p99 das 5.000 consultas assertado < 1 ms; medido 9,5 a 13,8 µs |
+| Cobertura ≥ 90%; lint, formatação e suíte limpos | `ruff check` e `ruff format --check` limpos (30 arquivos); 684 passaram, 0 pulados, 4,5 s (os 599 da M1.3 incluídos); cobertura `heads.py` 100% (163/163), `store.py` 100% (36/36), total 100% |
+| Todas as mutações mortas | 101/101 |
+
+- **Medição (M1.4.3, 3 execuções do teste lento, 5.000 `head`s, Python 3.13, NTFS, `pytest -m slow -s`, cada uma 22 a 28 s):** montagem do índice logo depois de escrever os arquivos 24,75 s, 19,02 s e 18,75 s (o caso ruim do achado 11); montagem aquecida (segundo `Store`) 0,81 s, 0,68 s e 0,69 s; consulta `title → ids` (5.000 consultas por execução) mediana 6,5 a 7,2 µs, p99 9,5 a 13,8 µs, máxima 90 a 314 µs. O tempo de montagem só é registrado (antivírus).
+- **Mutações (101/101 mortas):** script `<rascunho>/e1/mutar_m1_4.py`, saída completa em `mutar_m1_4.saida.txt`. Cada mutação roda só o arquivo de teste do módulo (`test_heads.py` para `heads.py`, `test_store.py` para `store.py`, sem os lentos), com `uv run --no-sync`, sem `.pyc`, restauração byte a byte e as duas suítes verdes depois. `create_head` e o arquivo temporário: título sem NFC; `triggers` vazio aceito e recusado só depois do passo 1; corpo sem validar e validado depois do passo 1; `hook` e `collides_with` fora do passo 1; cada um dos pontos `after_step_1`, `after_step_2`, `after_step_3`, `after_tmp`, `after_link` removido; passo 3 omitido e antes do passo 2; passo 1 depois do passo 2; `id` devolvido errado; texto gerado dos argumentos e não do SQLite; `head` já consolidado; `collides_with` fora do arquivo; codificação errada; `.tmp` em modo texto, sem `flush`, sem `fsync`, `fsync` antes do `flush`, em `xb`, com *handle* de escrita ou de leitura nunca fechado, com outro sufixo, sem virar `StorageError`; publicação sobrescrevendo (duas variantes); nome existente sem sufixo, qualquer `OSError` caindo no sufixo, erro sem virar `StorageError`; sufixo sem o `id`; segundo nome ocupado aceito; nome natural sempre com `id`; `.tmp` não apagado e erro de apagar sem virar `StorageError`; índice sem acompanhar a criação, sempre montado na criação, com o nome natural. `replace_head`: `title` mutável; texto sem os `trigger`s do SQLite; arquivo ausente aceito; gravação direta sem `.tmp`; `after_tmp` removido e depois da troca; cópia no lugar do `os.replace`; nova tentativa; `PermissionError` engolido ou sem virar `StorageError`; índice sem atualizar, com a linha antiga e antes da troca. `delete_head`, `read_head` e `scan_heads`: arquivo não apagado, `id` ausente aceito, arquivo ausente ignorado, nova tentativa, erro sem virar `StorageError`, índice sem atualizar e atualizado antes; `id` do arquivo não conferido, análise sem o nome; `.tmp` e outros arquivos lidos (3 variantes), sem ordem por `id` (2), `.md` malformado ignorado, pasta ausente aceita, duplicado recusado na varredura, erro de leitura sem virar `StorageError`. `HeadIndex` e `HeadStore`: remontado a cada uso, sem varredura, sem NFC, sem distinguir a caixa, `id`s fora de ordem, lista interna devolvida, `title` inválido aceito, `id` repetido aceito, remover e substituir ausente aceitos, linha antiga reinserida, `_entry` sem `previous`, sem `events`, sem `consolidated`, com o nome errado, banco só de leitura aceito. `store.py` (11). A primeira execução deixou 3 vivas (erro do `unlink` do `.tmp`; nome do arquivo na análise de `read_head`; erro de leitura na varredura): 3 testes novos, e as 101 reexecutadas, todas mortas. Nenhuma equivalente.
+- **Suíte:** lint e formatação limpos; 684 passaram, 0 pulados, 4,5 s; cobertura total 100%; teste lento: 1 passou, 22,8 s.
+
+### Decisões de implementação e desvios
+
+Refinos `*M1.4:*` anotados nas §5.1 e §5.7 do PRD, sem mudar regra decidida (o PRD é omisso; escolhido o mais estrito, salvo o ponto 1):
+
+1. **Arquivo que não termina em `.md` na varredura (proposta):** `scan_directory` ignora qualquer nome que não termine em `.md` (`.md.tmp` por regra, e também `Thumbs.db`, `desktop.ini` etc.). **Alternativa mais estrita:** recusar tudo o que não for `.md` nem `.md.tmp`; **proposta:** manter o que está (o Windows cria `Thumbs.db` e `desktop.ini` sozinho) e deixar o `check` (M1.6) listar o que não é `head`.
+2. **`.tmp` antigo:** o `.md.tmp` abre em `wb`, então um `.tmp` deixado por uma queda é truncado (e não bloqueia a criação nem a troca); um `.md` nunca é sobrescrito. **Alternativa:** `xb`, erro enquanto o `recovery` não rodar.
+3. **Falha depois do passo 1 deixa o estado de queda:** `pending_creates` e o `.tmp` ficam (inclusive para o erro de “os dois nomes ocupados”); a falha de `replace_head` deixa o `.tmp`. Nada é desfeito às escondidas; é o `recovery` (M1.5) que limpa.
+4. **Índice e custo da primeira chamada:** `replace_head`, `delete_head` e `read_head` acham o arquivo pelo índice, então a primeira chamada de um processo paga a varredura (0,7 s aquecida; 19 a 25 s logo depois de escrever 5.000 arquivos); `create_head` não monta o índice. O `recover()` da M1.5 não pode usar essas operações por `id` (não varre): precisará de primitivos por **nome** (`pending_exits.leaving_file`), a acrescentar na M1.5.
+5. **Teste de desempenho:** assertado o p99 das 5.000 consultas (< 1 ms), não a máxima (um tique do sistema numa consulta de 7 µs derrubaria o teste sem defeito do índice); a máxima fica registrada (90 a 314 µs).
+6. **`Store`:** só abre para gravar (`Store.open(layout)`), e `HeadStore` recusa um `Database` de leitura; o `check` lê por conta própria. `db.py`, `filenames.py` e `head_format.py` não foram alterados.
+7. **API fora do PRD:** `scan_directory`, `HeadFile`, `HeadEntry`, `Store.index` e a recusa de `title` inválido em `ids_for_title`.
+- **Não feito (fora da M1.4):** `exit_surface`, `recover`, `check`, CLI; testes de queda em cada ponto de `hook` (M1.5).
+
+### Pendente
+
+- Aprovação da M1.4.
+- Próximo: M1.5 (saída da `surface` e `recovery`).
+
+---
+
 ## 13/12/2026 — E1: M1.3 aprovada por critérios; D-E1-13 decidida
 
 **Branch:** `e1/armazenamento`.
