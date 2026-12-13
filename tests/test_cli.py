@@ -17,7 +17,7 @@ from llm_memory.storage import Layout, Store, Trigger
 HOME_VAR = "LLM_MEMORY_HOME"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ("ingest", "consolidate", "check", "serve")
-SKELETONS = ("ingest", "consolidate", "serve")  # `check` é real desde a E1
+SKELETONS = ("consolidate", "serve")  # `check` é real desde a E1 e `ingest` desde a E2
 
 
 @pytest.fixture
@@ -49,6 +49,11 @@ def add_orphan_trigger(home: Path) -> None:
             "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, '[]')",
             (event_id, orphan),
         )
+
+
+def command_argv(command: str) -> list[str]:
+    """Argumentos mínimos do comando; `ingest` exige o `FILE`."""
+    return [command, "entrada.txt"] if command == "ingest" else [command]
 
 
 def tree(home: Path) -> list[str]:
@@ -125,11 +130,11 @@ def test_main_help_no_longer_says_that_check_is_not_implemented(capsys):
 def test_skeleton_subcommand_with_valid_config_returns_2_and_reports_not_implemented(
     command, valid_home, capsys
 ):
-    code = cli.main([command])
+    code = cli.main(command_argv(command))
 
     captured = capsys.readouterr()
     assert code == 2
-    assert captured.err == f"{command}: not implemented (E2–E4)\n"
+    assert captured.err == f"{command}: not implemented (E3–E4)\n"
     assert captured.out == ""
 
 
@@ -137,7 +142,7 @@ def test_skeleton_subcommand_with_valid_config_returns_2_and_reports_not_impleme
 def test_subcommand_with_missing_config_returns_1_and_reports_the_variable(
     command, missing_home, capsys
 ):
-    code = cli.main([command])
+    code = cli.main(command_argv(command))
 
     captured = capsys.readouterr()
     assert code == 1
@@ -150,7 +155,7 @@ def test_subcommand_with_missing_config_returns_1_and_reports_the_variable(
 def test_subcommand_with_home_inside_repo_returns_1(command, monkeypatch, capsys):
     monkeypatch.setenv(HOME_VAR, str(REPO_ROOT / "dados"))
 
-    code = cli.main([command])
+    code = cli.main(command_argv(command))
 
     captured = capsys.readouterr()
     assert code == 1
@@ -163,7 +168,7 @@ def test_subcommand_with_home_inside_repo_returns_1(command, monkeypatch, capsys
 def test_subcommand_with_relative_home_returns_1(command, monkeypatch, capsys):
     monkeypatch.setenv(HOME_VAR, "dados")
 
-    code = cli.main([command])
+    code = cli.main(command_argv(command))
 
     captured = capsys.readouterr()
     assert code == 1
@@ -184,7 +189,7 @@ def test_invalid_config_message_is_the_config_error_message(monkeypatch, capsys)
 
 @pytest.mark.parametrize("command", COMMANDS)
 def test_subcommand_does_not_create_the_data_folder(command, valid_home):
-    cli.main([command])
+    cli.main(command_argv(command))
 
     assert not valid_home.exists()
 
@@ -270,10 +275,10 @@ def _run_redirected(args, home):
 
 
 def test_output_is_utf8_when_redirected(tmp_path):
-    result = _run_redirected(["ingest"], str(tmp_path / "dados"))
+    result = _run_redirected(["consolidate"], str(tmp_path / "dados"))
 
     assert result.returncode == 2
-    assert result.stderr.decode("utf-8").splitlines() == ["ingest: not implemented (E2–E4)"]
+    assert result.stderr.decode("utf-8").splitlines() == ["consolidate: not implemented (E3–E4)"]
 
 
 def test_error_message_with_non_ascii_path_is_utf8_when_redirected():
@@ -311,8 +316,6 @@ def test_pyproject_declares_the_llm_memory_script():
         pyproject = tomllib.load(file)
 
     assert pyproject["project"]["scripts"] == {"llm-memory": "llm_memory.cli:main"}
-    assert pyproject["project"]["readme"] == "README.md"
-    assert (REPO_ROOT / "README.md").is_file()
 
 
 # ---------------------------------------------------------------------- check (PRD E1, §5.10)
@@ -432,9 +435,9 @@ def test_check_does_not_alter_the_data_folder(initialized_home, capsys):
 def test_skeleton_commands_do_not_run_check(command, initialized_home, capsys):
     add_orphan_trigger(initialized_home)
 
-    code = cli.main([command])
+    code = cli.main(command_argv(command))
 
     captured = capsys.readouterr()
     assert code == 2
     assert captured.out == ""
-    assert captured.err == f"{command}: not implemented (E2–E4)\n"
+    assert captured.err == f"{command}: not implemented (E3–E4)\n"

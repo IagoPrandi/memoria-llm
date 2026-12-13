@@ -1,0 +1,251 @@
+"""Cliente LLM (PRD E2, §5.4): `AnthropicClient` com transporte falso e `FakeClient`."""
+
+import json
+import socket
+
+import anthropic
+import httpx2
+import pytest
+
+from llm_memory.llm import MAX_TOKENS, AnthropicClient, FakeClient, LLMError, LLMReply
+
+pytestmark = pytest.mark.usefixtures("block_network")
+
+FAKE_KEY = "sk-ant-fake-key-must-not-appear"
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["items"],
+    "properties": {"items": {"type": "array", "items": {"type": "string"}}},
+}
+MESSAGES = [{"role": "user", "content": "hello"}]
+
+
+@pytest.fixture(autouse=True)
+def _fake_key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+
+
+def message_body(text="", *, stop_reason="end_turn", blocks=None):
+    content = blocks if blocks is not None else [{"type": "text", "text": text}]
+    return {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "m",
+        "content": content,
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 7, "output_tokens": 3},
+    }
+
+
+def make_client(handler, model="the-model", retries=0):
+    transport = httpx2.MockTransport(handler)
+    sdk = anthropic.Anthropic(
+        max_retries=retries, http_client=anthropic.DefaultHttpxClient(transport=transport)
+    )
+    return AnthropicClient(model, client=sdk)
+
+
+def reply_with(body, status=200):
+    return make_client(lambda request: httpx2.Response(status, json=body))
+
+
+def test_the_network_is_blocked():
+    with pytest.raises(RuntimeError, match="network access is blocked"):
+        socket.create_connection(("127.0.0.1", 9))
+    with pytest.raises(RuntimeError, match="network access is blocked"):
+        socket.socket().connect(("127.0.0.1", 9))
+
+
+def test_request_carries_model_schema_and_effort():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=message_body('{"items": ["a"]}'))
+
+    reply = make_client(handler).complete_json(system="sys", messages=MESSAGES, schema=SCHEMA)
+
+    body = seen[0]
+    assert body["model"] == "the-model"
+    assert body["max_tokens"] == MAX_TOKENS == 16_000
+    assert body["system"] == "sys"
+    assert body["messages"] == MESSAGES
+    assert body["output_config"] == {
+        "effort": "low",
+        "format": {"type": "json_schema", "schema": SCHEMA},
+    }
+    assert reply == LLMReply({"items": ["a"]}, input_tokens=7, output_tokens=3)
+
+
+def test_the_default_client_is_built_from_the_environment():
+    client = AnthropicClient("m")
+
+    assert client._client.max_retries == 2
+    assert client._client.api_key == FAKE_KEY
+
+
+@pytest.mark.parametrize("reason", ["refusal", "max_tokens"])
+def test_a_stop_reason_other_than_end_turn_is_an_llm_error(reason):
+    client = reply_with(message_body('{"items": []}', stop_reason=reason))
+
+    with pytest.raises(LLMError, match=f"stop_reason is {reason}"):
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_a_reply_without_a_text_block_is_an_llm_error():
+    client = reply_with(message_body(blocks=[]))
+
+    with pytest.raises(LLMError, match="no text block"):
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_invalid_json_is_an_llm_error():
+    client = reply_with(message_body("not json at all"))
+
+    with pytest.raises(LLMError, match="not valid JSON"):
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[]",
+        "{}",
+        '{"items": ["a"], "extra": 1}',
+        '{"items": "a"}',
+        '{"items": [1]}',
+    ],
+)
+def test_json_outside_the_schema_is_an_llm_error(text):
+    client = reply_with(message_body(text))
+
+    with pytest.raises(LLMError, match="does not match the requested schema"):
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_an_unsupported_schema_type_is_a_programming_error():
+    client = reply_with(message_body("1"))
+
+    with pytest.raises(ValueError, match="unsupported schema type"):
+        client.complete_json(system="s", messages=MESSAGES, schema={"type": "number"})
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login"),
+        (429, "Anthropic API rate limit reached; try again later"),
+        (500, "Anthropic API returned HTTP status 500"),
+        (400, "Anthropic API returned HTTP status 400"),
+    ],
+)
+def test_sdk_status_errors_become_short_llm_errors_without_the_key(status, message):
+    body = {"type": "error", "error": {"type": "x", "message": f"echo {FAKE_KEY}"}}
+    client = reply_with(body, status=status)
+
+    with pytest.raises(LLMError) as error:
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert str(error.value) == message
+    assert FAKE_KEY not in str(error.value)
+    assert FAKE_KEY not in repr(error.value)
+
+
+def test_a_connection_error_becomes_an_llm_error_without_the_key():
+    def handler(request):
+        raise httpx2.ConnectError(f"boom {FAKE_KEY}", request=request)
+
+    with pytest.raises(LLMError) as error:
+        make_client(handler).complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert str(error.value) == "could not reach the Anthropic API (connection error)"
+    assert FAKE_KEY not in str(error.value)
+
+
+def test_a_timeout_is_a_connection_error():
+    def handler(request):
+        raise httpx2.ReadTimeout("slow", request=request)
+
+    with pytest.raises(LLMError, match="could not reach"):
+        make_client(handler).complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_the_sdk_retries_a_rate_limit_twice_before_failing():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx2.Response(429, json={"type": "error", "error": {"type": "r", "message": "x"}})
+
+    client = make_client(handler, retries=2)
+
+    with pytest.raises(LLMError, match="rate limit"):
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert len(calls) == 3
+
+
+def test_fake_client_replies_in_order_and_records_the_calls():
+    fake = FakeClient([{"a": 1}, {"b": 2}])
+    messages = [{"role": "user", "content": "one"}]
+
+    first = fake.complete_json(system="s1", messages=messages, schema=SCHEMA)
+    messages.append({"role": "assistant", "content": "x"})
+    second = fake.complete_json(system="s2", messages=messages, schema=SCHEMA)
+
+    assert (first.data, second.data) == ({"a": 1}, {"b": 2})
+    assert fake.calls[0] == {"system": "s1", "messages": [messages[0]], "schema": SCHEMA}
+    assert len(fake.calls[1]["messages"]) == 2
+
+
+def test_fake_client_raises_a_scripted_exception():
+    fake = FakeClient([LLMError("scripted")])
+
+    with pytest.raises(LLMError, match="scripted"):
+        fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_fake_client_fails_when_called_beyond_the_script():
+    fake = FakeClient([{"a": 1}])
+    fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    with pytest.raises(AssertionError, match="called 2 times; script has 1"):
+        fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+
+def test_no_credentials_at_all_becomes_the_credentials_llm_error(monkeypatch, tmp_path):
+    # *M2.4:* o SDK levanta `TypeError` ao enviar o pedido; sem rede (o pedido nem sai).
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_CONFIG_DIR",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    # Sem perfil do `ant` em disco: a pasta pessoal e o `APPDATA` apontam para uma pasta vazia.
+    for name in ("HOME", "USERPROFILE", "APPDATA"):
+        monkeypatch.setenv(name, str(tmp_path))
+    client = AnthropicClient("the-model")
+
+    with pytest.raises(LLMError) as error_info:
+        client.complete_json(system="sys", messages=MESSAGES, schema=SCHEMA)
+
+    assert str(error_info.value) == (
+        "no valid Anthropic credentials: set ANTHROPIC_API_KEY or run ant auth login"
+    )
+
+
+def test_a_type_error_from_another_cause_is_not_hidden():
+    class Broken:
+        class messages:  # noqa: N801
+            @staticmethod
+            def create(**kwargs):
+                raise TypeError("something else")
+
+    with pytest.raises(TypeError, match="something else"):
+        AnthropicClient("m", client=Broken()).complete_json(
+            system="s", messages=MESSAGES, schema=SCHEMA
+        )

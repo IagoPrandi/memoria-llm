@@ -265,11 +265,34 @@ class Database:
     ) -> int:
         """Grava um `event` (imutável depois) e devolve o `id`."""
         with self.transaction():
-            cursor = self.conn.execute(
-                "INSERT INTO events (text, occurred_at, source, received_at) VALUES (?, ?, ?, ?)",
-                (text, occurred_at, source, received_at),
-            )
-            return int(cursor.lastrowid)
+            return self._insert_event(text, occurred_at, source, received_at)
+
+    def _insert_event(
+        self, text: str, occurred_at: str | None, source: str | None, received_at: str
+    ) -> int:
+        cursor = self.conn.execute(
+            "INSERT INTO events (text, occurred_at, source, received_at) VALUES (?, ?, ?, ?)",
+            (text, occurred_at, source, received_at),
+        )
+        return int(cursor.lastrowid)
+
+    def _insert_head(self, title: str, triggers: Sequence[Trigger]) -> int:
+        """Aloca o `id`, grava o `head` (`consolidated = 0`) e os `trigger`s; já em transação."""
+        cursor = self.conn.execute("INSERT INTO memory_ids DEFAULT VALUES")
+        memory_id = int(cursor.lastrowid)
+        self.conn.execute(
+            "INSERT INTO heads (id, title, previous_id, linked_by, consolidated) "
+            "VALUES (?, ?, NULL, NULL, 0)",
+            (memory_id, title),
+        )
+        self.conn.executemany(
+            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
+            [
+                (t.event_id, memory_id, json.dumps(list(t.excerpts), ensure_ascii=False))
+                for t in triggers
+            ],
+        )
+        return memory_id
 
     def create_head(
         self, title: str, *, triggers: Sequence[Trigger], hook: Hook | None = None
@@ -288,23 +311,56 @@ class Database:
         except StorageError as error:
             raise StorageError(f"{self.path}: {error}") from error
         with self.transaction():
-            cursor = self.conn.execute("INSERT INTO memory_ids DEFAULT VALUES")
-            memory_id = int(cursor.lastrowid)
-            self.conn.execute(
-                "INSERT INTO heads (id, title, previous_id, linked_by, consolidated) "
-                "VALUES (?, ?, NULL, NULL, 0)",
-                (memory_id, normalized),
-            )
-            self.conn.executemany(
-                "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
-                [
-                    (t.event_id, memory_id, json.dumps(list(t.excerpts), ensure_ascii=False))
-                    for t in triggers
-                ],
-            )
+            memory_id = self._insert_head(normalized, triggers)
             if hook is not None:
                 hook("before_commit")
         return memory_id
+
+    def add_event_with_heads(
+        self,
+        text: str,
+        occurred_at: str | None,
+        source: str | None,
+        received_at: str,
+        memories: Sequence[tuple[str, Sequence[str]]],
+        *,
+        hook: Hook | None = None,
+    ) -> tuple[int, list[int]]:
+        """Grava um `event` e os `head`s das suas `memory` numa única transação (D-E2-1).
+
+        `memories` é uma lista de `(title, excerpts)`. Recusa, antes da transação, a lista vazia,
+        `excerpts` vazio, `excerpt` vazio ou que não é substring de `text` e `title` inválido
+        (`normalize_title`); as mensagens trazem posições (a partir de 1), nunca o texto. Dentro
+        dela: o `event` e, por `memory`, o `id` em `memory_ids`, o `head` (`consolidated = 0`) e o
+        `trigger`. Uma exceção (ou `hook`) antes do `COMMIT` não deixa `event`, `id`, `head` nem
+        `trigger`. `hook("before_commit")` roda dentro. Devolve `(event_id, [memory_id, ...])`.
+        """
+        if not memories:
+            raise StorageError(f"{self.path}: an event needs at least one memory")
+        prepared: list[tuple[str, tuple[str, ...]]] = []
+        for position, (title, excerpts) in enumerate(memories, start=1):
+            try:
+                normalized = normalize_title(title)
+            except StorageError as error:
+                raise StorageError(f"{self.path}: memory {position}: {error}") from error
+            if not excerpts:
+                raise StorageError(f"{self.path}: memory {position} has no excerpts")
+            if any(not excerpt for excerpt in excerpts):
+                raise StorageError(f"{self.path}: memory {position} has an empty excerpt")
+            if any(excerpt not in text for excerpt in excerpts):
+                raise StorageError(
+                    f"{self.path}: memory {position} has an excerpt that is not in the event text"
+                )
+            prepared.append((normalized, tuple(excerpts)))
+        with self.transaction():
+            event_id = self._insert_event(text, occurred_at, source, received_at)
+            memory_ids = [
+                self._insert_head(title, [Trigger(event_id, excerpts)])
+                for title, excerpts in prepared
+            ]
+            if hook is not None:
+                hook("before_commit")
+        return event_id, memory_ids
 
     # ------------------------------------------------------------------ consultas
 

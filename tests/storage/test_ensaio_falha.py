@@ -48,7 +48,7 @@ class Ids:
 
 @pytest.fixture
 def case(tmp_path) -> tuple[Path, Ids]:
-    """Pasta com dois `head`s (saindo e sucessor) e um `event` sem `head`, pronta para a queda."""
+    """Pasta com dois `head`s (saindo e sucessor) e um `event` avulso, pronta para a queda."""
     home = tmp_path / "data"
     with Store.open(Layout(home)) as store:
         first = store.add_event("evento a", None, None, RECEIVED_AT)
@@ -56,6 +56,8 @@ def case(tmp_path) -> tuple[Path, Ids]:
         spare = store.add_event("evento avulso", None, None, RECEIVED_AT)
         leaving = store.create_head("Saindo", triggers=[Trigger(first, ("a",))])
         successor = store.create_head("Sucessor", triggers=[Trigger(second, ("b",))])
+        # sem um `trigger`, o `check` acusaria `event_without_trigger` (M2.2.4)
+        store.create_head("Avulso", triggers=[Trigger(spare, ("x",))])
     assert check(home) == []
     return home, Ids(leaving, successor, spare)
 
@@ -107,6 +109,25 @@ def test_the_operation_works_after_a_failed_attempt(case, operation):
     run_operation(home, ids, operation, None)
 
     assert snapshot(home) != before
+    assert check(home) == []
+
+
+def test_a_failure_in_the_joint_write_leaves_the_database_as_it_was(case):
+    home, _ = case
+    before = snapshot(home)
+
+    with Store.open(Layout(home)) as store, pytest.raises(InjectedFailure):
+        store.add_event_with_heads(
+            "Ana mora em Santos.",
+            None,
+            None,
+            RECEIVED_AT,
+            [("Ana lives in Santos.", ["Ana mora"])],
+            hook=fail_at_commit,
+        )
+
+    assert snapshot(home) == before
+    assert not (home / "memory.db-journal").exists()
     assert check(home) == []
 
 

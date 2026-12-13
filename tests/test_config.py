@@ -315,14 +315,15 @@ class RecordingEnviron(Mapping[str, str]):
         return len(self._data)
 
 
-def test_load_reads_only_the_home_variable(tmp_path, repo):
+def test_load_reads_only_the_home_and_model_variables(tmp_path, repo):
     environ = RecordingEnviron(
         {HOME_VAR: str(tmp_path / "dados"), "ANTHROPIC_API_KEY": "sentinel-must-not-be-read"}
     )
 
     load(environ, repo_root=repo)
 
-    assert environ.accessed == {HOME_VAR}
+    assert environ.accessed <= {HOME_VAR, "LLM_MEMORY_EXTRACTION_MODEL"}
+    assert "ANTHROPIC_API_KEY" not in environ.accessed
 
 
 def test_load_errors_never_expose_other_variables(tmp_path, repo):
@@ -338,3 +339,136 @@ def test_load_errors_never_expose_other_variables(tmp_path, repo):
         with pytest.raises(ConfigError) as error:
             load(environ, repo_root=repo)
         assert secret not in str(error.value)
+
+
+# ============================================================ M2.3.4: modelo e chave do `.env`
+
+MODEL_VAR = "LLM_MEMORY_EXTRACTION_MODEL"
+KEY_VAR = "ANTHROPIC_API_KEY"
+FAKE_KEY = "sk-ant-fake-dotenv-key-must-not-appear"
+
+
+def test_extraction_model_defaults_to_haiku(tmp_path, repo):
+    result = load({HOME_VAR: str(tmp_path / "dados")}, repo_root=repo)
+
+    assert result.extraction_model == "claude-haiku-5-5"
+
+
+def test_extraction_model_comes_from_the_variable(tmp_path, repo):
+    result = load({HOME_VAR: str(tmp_path / "dados"), MODEL_VAR: "claude-x-1"}, repo_root=repo)
+
+    assert result.extraction_model == "claude-x-1"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "claude x", " claude", "claude\t"])
+def test_extraction_model_empty_or_with_whitespace_is_a_config_error(tmp_path, repo, value):
+    with pytest.raises(ConfigError, match=MODEL_VAR):
+        load({HOME_VAR: str(tmp_path / "dados"), MODEL_VAR: value}, repo_root=repo)
+
+
+def test_load_does_not_touch_the_api_key(tmp_path, repo):
+    environ = {HOME_VAR: str(tmp_path / "dados")}
+    (tmp_path / "repo").mkdir()
+    (tmp_path / "repo" / ".env").write_text(f"{KEY_VAR}={FAKE_KEY}\n", encoding="utf-8")
+
+    load(environ, repo_root=repo)
+
+    assert KEY_VAR not in environ
+
+
+def write_env(root, content):
+    root.mkdir(exist_ok=True)
+    (root / ".env").write_text(content, encoding="utf-8")
+    return root
+
+
+def test_dotenv_key_is_copied_when_the_variable_is_missing(tmp_path):
+    root = write_env(tmp_path, f"{KEY_VAR}={FAKE_KEY}\n")
+    environ = {"OTHER": "x"}
+
+    copied = config.load_api_key_from_dotenv(root, environ)
+
+    assert copied is True
+    assert environ == {"OTHER": "x", KEY_VAR: FAKE_KEY}
+
+
+def test_a_defined_variable_wins_over_the_dotenv(tmp_path):
+    root = write_env(tmp_path, f"{KEY_VAR}={FAKE_KEY}\n")
+    environ = {KEY_VAR: "from-the-environment"}
+
+    copied = config.load_api_key_from_dotenv(root, environ)
+
+    assert copied is False
+    assert environ[KEY_VAR] == "from-the-environment"
+
+
+def test_a_missing_dotenv_is_not_an_error(tmp_path):
+    environ = {}
+
+    assert config.load_api_key_from_dotenv(tmp_path, environ) is False
+    assert environ == {}
+
+
+@pytest.mark.parametrize(
+    "content", ["", "# only a comment\n\nOTHER=1\n", f"{KEY_VAR}=\n", "junk\n"]
+)
+def test_a_dotenv_without_the_line_is_not_an_error(tmp_path, content):
+    root = write_env(tmp_path, content)
+    environ = {}
+
+    assert config.load_api_key_from_dotenv(root, environ) is False
+    assert environ == {}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"{KEY_VAR}={FAKE_KEY}",
+        f'{KEY_VAR}="{FAKE_KEY}"',
+        f"{KEY_VAR}='{FAKE_KEY}'",
+        f"  {KEY_VAR} = {FAKE_KEY}  ",
+    ],
+)
+def test_dotenv_parsing_handles_quotes_and_spaces(tmp_path, line):
+    root = write_env(tmp_path, f"# comment\n\nOTHER=1\n{line}\nLATER=2\n")
+    environ = {}
+
+    config.load_api_key_from_dotenv(root, environ)
+
+    assert environ == {KEY_VAR: FAKE_KEY}
+
+
+def test_dotenv_with_a_bom_and_crlf_is_read(tmp_path):
+    (tmp_path / ".env").write_bytes(f"﻿OTHER=1\r\n{KEY_VAR}={FAKE_KEY}\r\n".encode())
+    environ = {}
+
+    config.load_api_key_from_dotenv(tmp_path, environ)
+
+    assert environ == {KEY_VAR: FAKE_KEY}
+
+
+def test_an_unreadable_dotenv_is_a_config_error_without_content(tmp_path):
+    (tmp_path / ".env").mkdir()
+
+    with pytest.raises(ConfigError, match="could not read") as error:
+        config.load_api_key_from_dotenv(tmp_path, {})
+
+    assert FAKE_KEY not in str(error.value)
+
+
+def test_a_dotenv_that_is_not_utf8_is_a_config_error_without_content(tmp_path):
+    (tmp_path / ".env").write_bytes(f"{KEY_VAR}={FAKE_KEY}\xff".encode("latin-1"))
+
+    with pytest.raises(ConfigError, match="not valid UTF-8") as error:
+        config.load_api_key_from_dotenv(tmp_path, {})
+
+    assert FAKE_KEY not in str(error.value)
+
+
+def test_the_key_value_is_never_printed(tmp_path, capsys):
+    root = write_env(tmp_path, f"{KEY_VAR}={FAKE_KEY}\n")
+
+    config.load_api_key_from_dotenv(root, {})
+
+    captured = capsys.readouterr()
+    assert FAKE_KEY not in captured.out + captured.err

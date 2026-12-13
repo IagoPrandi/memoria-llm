@@ -24,7 +24,7 @@ from llm_memory.storage.layout import DB_NAME, Layout
 
 JOURNAL_NAME = DB_NAME + "-journal"
 
-# Os 8 códigos da §5.0, na ordem em que o resultado é ordenado.
+# Os 9 códigos (§5.0 da E1 e §5.7 da E2), na ordem em que o resultado é ordenado.
 CODES = (
     "hot_journal",
     "sqlite_integrity",
@@ -34,6 +34,7 @@ CODES = (
     "broken_merge",
     "head_without_trigger",
     "orphan_trigger",
+    "event_without_trigger",
 )
 
 
@@ -139,6 +140,12 @@ def _cross_checks(db: sqlite3.Connection) -> list[Problem]:
             "in memories",
         )
         for memory_id, events in orphans.items()
+    ]
+    problems += [
+        Problem("event_without_trigger", f"event {event_id} has no trigger")
+        for (event_id,) in db.execute(
+            "SELECT id FROM events WHERE id NOT IN (SELECT event_id FROM triggers) ORDER BY id"
+        )
     ]
     return problems
 

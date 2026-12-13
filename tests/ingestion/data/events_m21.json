@@ -1,0 +1,488 @@
+[
+ {
+  "name": "01_mudanca",
+  "text": "Ana contou que estava cansada da cidade e decidiu se mudar para Santos no mês que vem.",
+  "memories": [
+   {
+    "title": "Ana decided to move to Santos.",
+    "excerpts": [
+     "Ana contou que estava cansada da cidade e decidiu se mudar para Santos no mês que vem."
+    ]
+   },
+   {
+    "title": "Ana is tired of living in the city.",
+    "excerpts": [
+     "Ana contou que estava cansada da cidade e decidiu se mudar para Santos no mês que vem."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "02_emprego",
+  "text": "Conversa com o Bruno hoje: ele saiu da Petrobras em outubro e agora trabalha como consultor independente de energia solar. Disse que ganha menos, mas está mais feliz.",
+  "memories": [
+   {
+    "title": "Bruno left Petrobras in October.",
+    "excerpts": [
+     "Conversa com o Bruno hoje: ele saiu da Petrobras em outubro e agora trabalha como consultor independente de energia solar."
+    ]
+   },
+   {
+    "title": "Bruno works as an independent solar energy consultant.",
+    "excerpts": [
+     "Disse que ganha menos, mas está mais feliz."
+    ]
+   },
+   {
+    "title": "Bruno earns less but is happier now.",
+    "excerpts": [
+     "Conversa com o Bruno hoje: ele saiu da Petrobras em outubro e agora trabalha como consultor independente de energia solar."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "03_en_simple",
+  "text": "Maria said she switched from Python to Rust for the backend because the memory usage was too high.",
+  "memories": [
+   {
+    "title": "Maria switched the backend from Python to Rust.",
+    "excerpts": [
+     "Maria said she switched from Python to Rust for the backend because the memory usage was too high."
+    ]
+   },
+   {
+    "title": "Maria switched to Rust because Python's memory usage was too high.",
+    "excerpts": [
+     "Maria said she switched from Python to Rust for the backend because the memory usage was too high."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "04_crlf",
+  "text": "Reunião de 12/12.\r\nDecisões:\r\n- o deploy passa para sexta-feira;\r\n- a Carla assume o módulo de faturamento;\r\n- o orçamento de nuvem fica em R$ 3.000 por mês.\r\n",
+  "memories": [
+   {
+    "title": "The deploy is moved to Friday.",
+    "excerpts": [
+     "Reunião de 12/12."
+    ]
+   },
+   {
+    "title": "Carla takes over the billing module.",
+    "excerpts": [
+     "Decisões:"
+    ]
+   },
+   {
+    "title": "The cloud budget is set at R$ 3.000 per month.",
+    "excerpts": [
+     "- o deploy passa para sexta-feira;"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "05_nfd",
+  "text": "O João está com alergia a camarão e não pode comer moqueca. A mãe dele, Conceição, mora em Niterói.",
+  "memories": [
+   {
+    "title": "João has a shrimp allergy.",
+    "excerpts": [
+     "O João está com alergia a camarão e não pode comer moqueca."
+    ]
+   },
+   {
+    "title": "João cannot eat moqueca.",
+    "excerpts": [
+     "A mãe dele, Conceição, mora em Niterói."
+    ]
+   },
+   {
+    "title": "Conceição is João's mother.",
+    "excerpts": [
+     "O João está com alergia a camarão e não pode comer moqueca."
+    ]
+   },
+   {
+    "title": "Conceição lives in Niterói.",
+    "excerpts": [
+     "A mãe dele, Conceição, mora em Niterói."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "06_aspas",
+  "text": "O Pedro escreveu: “não vou mais usar o Notion, migrei tudo para o Obsidian”. Ele também disse que ‘odeia’ ferramentas pagas.",
+  "memories": [
+   {
+    "title": "Pedro stopped using Notion and migrated everything to Obsidian.",
+    "excerpts": [
+     "O Pedro escreveu: “não vou mais usar o Notion, migrei tudo para o Obsidian”."
+    ]
+   },
+   {
+    "title": "Pedro hates paid tools.",
+    "excerpts": [
+     "Ele também disse que ‘odeia’ ferramentas pagas."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "07_dialogo",
+  "text": "— Você ainda corre? — perguntei.\n— Parei em março — respondeu a Lúcia. — Machuquei o joelho e o médico proibiu.\n— E a natação?\n— Comecei em abril, três vezes por semana.",
+  "memories": [
+   {
+    "title": "Lúcia stopped running in March.",
+    "excerpts": [
+     "— Você ainda corre?"
+    ]
+   },
+   {
+    "title": "Lúcia hurt her knee.",
+    "excerpts": [
+     "— perguntei."
+    ]
+   },
+   {
+    "title": "A doctor forbade Lúcia from running.",
+    "excerpts": [
+     "— Parei em março — respondeu a Lúcia."
+    ]
+   },
+   {
+    "title": "Lúcia started swimming in April.",
+    "excerpts": [
+     "— Machuquei o joelho e o médico proibiu."
+    ]
+   },
+   {
+    "title": "Lúcia swims three times a week.",
+    "excerpts": [
+     "— E a natação?"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "08_lista_en",
+  "text": "Project status update:\n* The API migration is done.\n* Tom left the team; Priya now owns the billing service.\n* We dropped support for Internet Explorer.\n* Next release: January 15.",
+  "memories": [
+   {
+    "title": "The API migration is done.",
+    "excerpts": [
+     "Project status update:"
+    ]
+   },
+   {
+    "title": "Tom left the team.",
+    "excerpts": [
+     "* The API migration is done."
+    ]
+   },
+   {
+    "title": "Priya owns the billing service.",
+    "excerpts": [
+     "* Tom left the team; Priya now owns the billing service."
+    ]
+   },
+   {
+    "title": "The team dropped support for Internet Explorer.",
+    "excerpts": [
+     "* We dropped support for Internet Explorer."
+    ]
+   },
+   {
+    "title": "The next release is on January 15.",
+    "excerpts": [
+     "* Next release: January 15."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "09_correcao",
+  "text": "Correção: eu tinha dito que o aniversário da Helena é em 3 de maio, mas na verdade é em 5 de maio.",
+  "memories": [
+   {
+    "title": "Helena's birthday is on May 5.",
+    "excerpts": [
+     "Correção: eu tinha dito que o aniversário da Helena é em 3 de maio, mas na verdade é em 5 de maio."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "10_irrelevante",
+  "text": "Hoje choveu bastante e o trânsito estava ruim.",
+  "memories": [
+   {
+    "title": "It rained a lot today and traffic was bad.",
+    "excerpts": [
+     "Hoje choveu bastante e o trânsito estava ruim."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "11_misto",
+  "text": "Meeting notes (em português e inglês): O cliente ACME aprovou o orçamento. The contract will be signed on Monday by Rafael, who is the new CFO.",
+  "memories": [
+   {
+    "title": "ACME approved the budget.",
+    "excerpts": [
+     "Meeting notes (em português e inglês): O cliente ACME aprovou o orçamento."
+    ]
+   },
+   {
+    "title": "Rafael will sign the contract on Monday.",
+    "excerpts": [
+     "The contract will be signed on Monday by Rafael, who is the new CFO."
+    ]
+   },
+   {
+    "title": "Rafael is the new CFO.",
+    "excerpts": [
+     "Meeting notes (em português e inglês): O cliente ACME aprovou o orçamento."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "12_numeros",
+  "text": "A conta de luz de novembro veio R$ 412,37, 18% a mais que outubro. O Marcos acha que é o ar-condicionado novo de 12.000 BTUs.",
+  "memories": [
+   {
+    "title": "The November electricity bill was R$ 412,37.",
+    "excerpts": [
+     "A conta de luz de novembro veio R$ 412,37, 18% a mais que outubro."
+    ]
+   },
+   {
+    "title": "The November electricity bill was 18% higher than October's.",
+    "excerpts": [
+     "O Marcos acha que é o ar-condicionado novo de 12.000 BTUs."
+    ]
+   },
+   {
+    "title": "Marcos thinks the new 12.000 BTUs air conditioner is the cause of the higher electricity bill.",
+    "excerpts": [
+     "A conta de luz de novembro veio R$ 412,37, 18% a mais que outubro."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "13_typos",
+  "text": "o carlos disse q vai vender o carro dele, um civic 2018, pq comprou uma moto. ele nao gosta mais de dirigir no transito",
+  "memories": [
+   {
+    "title": "Carlos vai vender seu carro, um Civic 2018.",
+    "excerpts": [
+     "o carlos disse q vai vender o carro dele, um civic 2018, pq comprou uma moto."
+    ]
+   },
+   {
+    "title": "Carlos comprou uma moto.",
+    "excerpts": [
+     "ele nao gosta mais de dirigir no transito"
+    ]
+   },
+   {
+    "title": "Carlos não gosta mais de dirigir no trânsito.",
+    "excerpts": [
+     "o carlos disse q vai vender o carro dele, um civic 2018, pq comprou uma moto."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "14_preferencia_en",
+  "text": "I prefer tea over coffee now. I stopped drinking coffee last year because of insomnia. My favorite is green tea without sugar.",
+  "memories": [
+   {
+    "title": "The speaker prefers tea over coffee.",
+    "excerpts": [
+     "I prefer tea over coffee now."
+    ]
+   },
+   {
+    "title": "The speaker stopped drinking coffee because of insomnia.",
+    "excerpts": [
+     "I stopped drinking coffee last year because of insomnia."
+    ]
+   },
+   {
+    "title": "The speaker's favorite tea is green tea without sugar.",
+    "excerpts": [
+     "My favorite is green tea without sugar."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "15_espacos",
+  "text": "O  Diego   mudou  de  time:  agora  torce  para  o  Palmeiras.\tAntes era  corintiano.",
+  "memories": [
+   {
+    "title": "Diego supports Palmeiras.",
+    "excerpts": [
+     "O  Diego   mudou  de  time:  agora  torce  para  o  Palmeiras."
+    ]
+   },
+   {
+    "title": "Diego used to support Corinthians.",
+    "excerpts": [
+     "Antes era  corintiano."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "16_negacao",
+  "text": "A Fernanda não é mais vegetariana. Ela voltou a comer peixe, mas continua sem comer carne vermelha.",
+  "memories": [
+   {
+    "title": "Fernanda is no longer vegetarian.",
+    "excerpts": [
+     "A Fernanda não é mais vegetariana."
+    ]
+   },
+   {
+    "title": "Fernanda eats fish again.",
+    "excerpts": [
+     "Ela voltou a comer peixe, mas continua sem comer carne vermelha."
+    ]
+   },
+   {
+    "title": "Fernanda does not eat red meat.",
+    "excerpts": [
+     "A Fernanda não é mais vegetariana."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "17_multiplos",
+  "text": "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro.",
+  "memories": [
+   {
+    "title": "Beatriz graduated in medicine.",
+    "excerpts": [
+     "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro."
+    ]
+   },
+   {
+    "title": "Gustavo was promoted to manager.",
+    "excerpts": [
+     "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro."
+    ]
+   },
+   {
+    "title": "Rosa turned 90 years old.",
+    "excerpts": [
+     "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro."
+    ]
+   },
+   {
+    "title": "Rosa lives with Sônia in Campinas.",
+    "excerpts": [
+     "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro."
+    ]
+   },
+   {
+    "title": "Thor, the dog, died in September.",
+    "excerpts": [
+     "Atualizações da família: a Beatriz se formou em medicina; o Gustavo foi promovido a gerente; a avó Rosa fez 90 anos e mora agora com a tia Sônia em Campinas; o cachorro, Thor, morreu em setembro."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "18_en_long",
+  "text": "Sam called this morning. He talked about many things. He talked about many things. He talked about many things. The important part: he accepted the job offer from Lisbon and will move there in February with his wife, Nora. Nora will keep working remotely for the same bank. They are selling the apartment in Porto, and they will rent in Lisbon for the first year. Sam also mentioned he is learning to sail on weekends.",
+  "memories": [
+   {
+    "title": "Sam accepted a job offer from Lisbon.",
+    "excerpts": [
+     "Sam called this morning."
+    ]
+   },
+   {
+    "title": "Sam will move to Lisbon in February with his wife Nora.",
+    "excerpts": [
+     "He talked about many things."
+    ]
+   },
+   {
+    "title": "Nora will keep working remotely for the same bank.",
+    "excerpts": [
+     "He talked about many things."
+    ]
+   },
+   {
+    "title": "Sam and Nora are selling the apartment in Porto.",
+    "excerpts": [
+     "He talked about many things."
+    ]
+   },
+   {
+    "title": "Sam and Nora will rent in Lisbon for the first year.",
+    "excerpts": [
+     "The important part: he accepted the job offer from Lisbon and will move there in February with his wife, Nora."
+    ]
+   },
+   {
+    "title": "Sam is learning to sail on weekends.",
+    "excerpts": [
+     "Nora will keep working remotely for the same bank."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "19_emoji",
+  "text": "A Júlia adotou uma gata 🐱 chamada Mel. Ela é alérgica a pelo, mas toma antialérgico todo dia.",
+  "memories": [
+   {
+    "title": "Júlia adopted a cat named Mel.",
+    "excerpts": [
+     "A Júlia adotou uma gata 🐱 chamada Mel."
+    ]
+   },
+   {
+    "title": "Júlia is allergic to animal hair.",
+    "excerpts": [
+     "Ela é alérgica a pelo, mas toma antialérgico todo dia."
+    ]
+   },
+   {
+    "title": "Júlia takes antihistamine every day.",
+    "excerpts": [
+     "A Júlia adotou uma gata 🐱 chamada Mel."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "20_longo",
+  "text": "Parágrafo 1: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 2: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 3: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 4: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 5: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 6: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 7: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 8: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 9: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 10: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 11: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 12: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 13: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 14: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 15: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 16: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 17: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 18: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 19: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 20: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 21: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 22: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 23: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 24: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 25: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 26: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 27: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 28: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nParágrafo 29: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos.\nNo fim, ficou decidido que o Otávio substitui a Renata como líder técnico a partir de janeiro, porque a Renata vai sair de licença-maternidade.",
+  "memories": [
+   {
+    "title": "Otávio replaces Renata as technical lead starting in January.",
+    "excerpts": [
+     "Parágrafo 1: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos."
+    ]
+   },
+   {
+    "title": "Renata is going on maternity leave.",
+    "excerpts": [
+     "Parágrafo 2: discutimos o andamento do projeto sem decisões relevantes, apenas revisões de rotina e comentários gerais sobre prazos."
+    ]
+   }
+  ]
+ }
+]
