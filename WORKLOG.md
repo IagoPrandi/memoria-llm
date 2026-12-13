@@ -4,6 +4,73 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E2: M2.2 (Texto, conferência literal e gravação conjunta) — aprovada por critérios
+
+**Branch:** `e2/ingestion`. Commits de código e de documentação, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente; `git status`, `git diff --stat`; diff de `storage/db.py` e `pyproject.toml`; `.gitignore`.
+
+**Implementação:** subagente Sonnet (esforço high), 0 rodada de correção; conferência dos critérios, leitura dos pontos de integração e commits pelo orquestrador. Submilestones e evidências: entrada "M2.2 … — entregue" abaixo.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M2.2 é intermediário |
+| Subagente | `effort` high: integridade de dados persistidos (gravação conjunta numa transação) |
+| Tudo atendido | M2.2.1 a M2.2.5 e os 5 critérios com teste nomeado (entrada abaixo) |
+| Suíte limpa | Lint e formatação limpos; 416 passaram, 8 lentos à parte (8 passaram), 6,1 s; cobertura 100%; mutações 18/18 mortas (relatado pelo subagente, `<rascunho>/e2/mutar_m2_2.py`) |
+| Nada a decidir | Nenhuma D-E2 aberta. Questões do subagente: (1) nova tentativa para `memory` recusada só pelo `title` — refino para a M2.3, sem mudar D-E2-5 (toda `memory` recusada entra na nova tentativa): linha `memory N: invalid title`; (2) escolhas onde o PRD é omisso (`source` vazio aceito, `excerpt` só de espaços aceito se literal, gravação sem limite de 300 nem deduplicação, que são da conferência) — refinos anotados `*M2.2:*`, sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M2.2`: sem `FALHA` |
+| Fora do subagente | `.gitignore` com `.env`: alteração do responsável, anterior à delegação; commit próprio |
+
+Próximo: M2.3 (Cliente LLM e extração), delegada a subagente novo.
+
+---
+
+## 13/12/2026 — E2: M2.2 (Texto, conferência literal e gravação conjunta) — entregue
+
+**Branch:** `e2/ingestion`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; PRD da E2 (linhas 57–72, 108–122, 154–164, 190–238, 252–256, 317–339, 419–431); `src/llm_memory/storage/` (`db.py` 20–145 e 196–357, `store.py`, `check.py` 20–60 e 95–181, `errors.py`, `__init__.py`); `tests/storage/` (fixtures e alguns testes de `test_db.py`, `test_check.py`, `test_ensaio_falha.py`, `test_store.py`); `README.md` (seção do `check`); `pyproject.toml`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M2.2.1 | `ingestion/text.py`: `normalize_event_text(bytes \| str)` (UTF-8 estrito, BOM, `\r\n`/`\r` → `\n`, NFC; recusa vazio, só espaços, > 200.000 caracteres depois da normalização, substituto isolado), `decode_event_bytes`, `validate_occurred_at`, `validate_source`, `validate_received_at`, `received_at_now`; `ingestion/errors.py`: `IngestionError(ValueError)` |
+| M2.2.2 | `ingestion/verify.py`: `verify_memories(texto, [(title, excerpts)])` → `Verification(memories, refusals)`; `Refusal(position, title_error, no_excerpts, bad_excerpts)` com índices a partir de 1; NFC dos `excerpts`, redução de repetidos, união de `title`s iguais em ordem estável, `title` até 300 caracteres |
+| M2.2.3 | `Database.add_event_with_heads` e `Store.add_event_with_heads`: recusas antes da transação, uma transação, `hook("before_commit")` dentro; `create_head` e `add_event` fatorados em `_insert_head` e `_insert_event` (mesmo SQL, comportamento da E1 igual) |
+| M2.2.4 | `check`: `event_without_trigger` (9.º `code`, depois de `orphan_trigger`; `detail` `event <id> has no trigger`); README atualizado |
+| M2.2.5 | `uv add anthropic` → `anthropic>=2.20.0` em `pyproject.toml` e `uv.lock`; nenhum uso no código |
+| Testes | `tests/ingestion/test_text.py` (53), `tests/ingestion/test_verify.py` (25); em `tests/storage/`: `test_db.py` (20 da gravação conjunta, 10 delas casos de recusa), `test_check.py` (4 novos e 4 adaptados), `test_store.py` (1), `test_ensaio_falha.py` (1 novo e fixture adaptada) |
+
+### Evidências (critérios da M2.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| `\r\n`/`\r`, NFD, BOM, vazio, só espaços, limite, substituto isolado | `test_text.py`: `test_crlf_and_cr_become_lf`, `test_nfd_becomes_nfc`, `test_bom_is_removed_from_bytes`, `test_empty_or_whitespace_only_text_is_refused`, `test_text_above_the_limit_is_refused_with_counts_and_no_text`, `test_a_lone_surrogate_is_refused_without_the_text`; 53 passam |
+| Literal aceito; paráfrase, vazio, lista vazia, NFD | `test_verify.py`: `test_a_literal_excerpt_is_accepted`, `test_a_paraphrase_is_refused_by_index`, `test_an_empty_excerpt_is_refused_by_index`, `test_an_empty_excerpt_list_is_refused_as_no_excerpts`, `test_an_nfd_excerpt_against_an_nfc_text_is_accepted_after_the_normalization`; 25 passam |
+| Gravação conjunta, recusa antes da transação, falha em `before_commit`, `check` | `test_db.py`: `test_add_event_with_heads_creates_the_event_the_pending_heads_and_the_triggers`, `..._refuses_before_the_transaction_and_writes_nothing` (10 casos), `..._undone_by_an_exception_in_before_commit_leaves_nothing`; `test_ensaio_falha.py`: `test_a_failure_in_the_joint_write_leaves_the_database_as_it_was`; `test_check.py`: `test_a_joint_write_leaves_no_problem_for_check`, `test_an_event_alone_after_add_event_is_reported_after_a_clean_state` |
+| Mutações | 18/18 mortas (abaixo) |
+| Lint, formatação, suíte, cobertura | limpos; 416 passaram; cobertura 100% |
+
+- **Mutações:** 18 de 18 mortas; script em `C:/Users/iagoo/AppData/Local/Temp/claude/s/491103535331/scratchpad/e2/mutar_m2_2.py`. As três exigidas: (a) `event` gravado antes, em transação separada → `test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_nothing`; (b) sem a recusa de `excerpts` vazio e (c) sem a conferência de substring → `test_add_event_with_heads_refuses_before_the_transaction_and_writes_nothing`. Extras (todas mortas): sem a recusa de `excerpt` vazio, de lista de `memory` vazia, `hook` fora da transação, `consolidated = 1`, `check` sem o novo `code`, e 9 em `text.py` e `verify.py` (CRLF, NFC, limite, BOM, só espaços, NFC do `excerpt`, `excerpt` vazio, união de `title`s, repetidos, 300 caracteres). Uma primeira rodada deixou viva a mutação de “repetidos mantidos” (código redundante); o código foi simplificado e a mutação morreu.
+- **Suíte:** lint e formatação limpos; testes: 416 passaram, 8 `slow` não selecionados (os 8 do ensaio de queda passam à parte), cerca de 9 s; cobertura total 100%; módulos novos (`text.py`, `verify.py`, `errors.py`) 100%.
+
+### Decisões de implementação e desvios
+
+- `ruff format --check .` também confere o Markdown e já falhava no bloco de código da §5.4 do PRD (comentário alinhado e linha em branco): reformatado com `ruff format` (3 linhas, sem mudar o conteúdo).
+- A fixture de `test_ensaio_falha.py` tinha um `event` avulso (sem `head`); com o novo `code` o `check` o acusaria. Ganhou o `head` “Avulso”. Em `test_check.py`, os testes que apagam o `trigger` de um `head` passaram a esperar também `event_without_trigger` (ordem e corrupção geral) ou a manter o `event` ligado a outro `head` (`head_without_trigger`).
+- `source`: além de uma linha e 200 caracteres, recusa substituto isolado (o SQLite não o grava); `source` vazio é aceito (a §5.3 não o proíbe).
+- `verify_memories`: `excerpt` só de espaços, se for substring, é aceito (a §5.5 só pede “não vazio”); `title` inválido ou com mais de 300 caracteres recusa a `memory` com a regra em `title_error` (sem o texto). A gravação não repete o limite de 300 (a §5.6 manda só `normalize_title`).
+- `add_event_with_heads` compara `excerpt` e `text` sem normalizar e não recusa `excerpts` repetidos nem `title`s repetidos (D-E1-17).
+
+### Pendente
+
+- Aprovação da M2.2.
+- Questão para a M2.3: a §5.5 só prevê duas formas de linha na nova tentativa (`excerpts … are not exact copies` e `no excerpts`); uma `memory` recusada só por `title` inválido não tem forma. Proposta: tratá-la como `memory N: invalid title` na mesma lista (ou descartá-la sem nova tentativa, já que o `title` é do LLM e raro).
+
+---
+
 ## 13/12/2026 — E2: PRD v1.0 e M2.1 (reconhecimento) aprovados; D-E2-1 a D-E2-9 decididas
 
 **Branch:** `e2/ingestion`. Commit `docs(e2): PRD da ingestion e M2.1 (reconhecimento) aprovada`, sem push (sem remoto, D23).

@@ -404,7 +404,7 @@ flowchart LR
 | PRD mãe | **Aprovado** v1.0 (11/12/2026) | Este arquivo, WORKLOG |
 | E0 | **Concluída** (12/12/2026): PRD v1.3, M0.1 a M0.4 aprovadas, Definition of Done assinada; merge `24d03c4` em `feat/memoria-llm`, tag `e0-fundacao` | [PRD-E0-fundacao.md](PRD-E0-fundacao.md) |
 | E1 | **Concluída** (13/12/2026): PRD v1.1; M1.1 aprovada pelo responsável; M1.2 a M1.6 aprovadas por critérios; M1.7 substituída pela M1.8 (`head`s no SQLite, D-E1-16 a D-E1-19), aprovada pelo responsável; Definition of Done assinada; merge `0fd42a0` em `feat/memoria-llm`, tag `e1-armazenamento` | [PRD-E1-armazenamento.md](PRD-E1-armazenamento.md) |
-| E2 | **Em andamento** (13/12/2026): PRD v1.0 e M2.1 aprovados; D-E2-1 a D-E2-9 decididas (D19 → D-E2-4: US$ 2; D20 → D-E2-5: 2 novas tentativas); M2.1 gastou US$ 0,0076 | [PRD-E2-ingestion.md](PRD-E2-ingestion.md) |
+| E2 | **Em andamento** (13/12/2026): PRD v1.0, M2.1 e M2.2 aprovados (M2.2 por critérios); D-E2-1 a D-E2-9 decididas (D19 → D-E2-4: US$ 2; D20 → D-E2-5: 2 novas tentativas); M2.1 gastou US$ 0,0076 | [PRD-E2-ingestion.md](PRD-E2-ingestion.md) |
 | E5a, E3, E4, E5b | Não iniciadas | — |
 
 **Desvios da E1 em relação a este PRD** (aprovados com o PRD da E1 em 13/12/2026; o texto das seções citadas é reescrito no encerramento da E1):

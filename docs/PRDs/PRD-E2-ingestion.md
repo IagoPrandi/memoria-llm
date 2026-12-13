@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E2** (§13.1), requisitos RF-01 a RF-06 (§7.1) e RF-27 (só `ingest`, §7.5), RNF-02, RNF-03, RNF-07, risco R6, decisões D1 a D3, D14, D18, D19, D20 |
 | Pré-requisitos | E0 ([PRD-E0-fundacao.md](PRD-E0-fundacao.md)) e E1 ([PRD-E1-armazenamento.md](PRD-E1-armazenamento.md)) concluídas (tags `e0-fundacao` e `e1-armazenamento`) |
 | Branch | `e2/ingestion`, criada a partir de `feat/memoria-llm` (tag `e2-ingestion` no commit de merge) |
-| Status | **PRD v1.0 e M2.1 aprovados** (13/12/2026): D-E2-1 a D-E2-9 decididas (D-E2-3 com `.env`, D-E2-4 com US$ 2); M2.1 gastou US$ 0,0076. Próximo: M2.2. Antes: **Rascunho** (13/12/2026). |
+| Status | **M2.2 concluída e aprovada por critérios** (13/12/2026): texto, conferência literal, gravação conjunta e `event_without_trigger`. Próximo: M2.3. Antes: **PRD v1.0 e M2.1 aprovados** (13/12/2026). |
 
 ---
 
@@ -160,7 +160,7 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   (D-E2-9); substituto isolado.
 - `occurred_at` (opcional): ISO 8601 aceito por `datetime.fromisoformat`, gravado como veio
   (metadado, D10). `source` (opcional): texto de uma linha, até 200 caracteres.
-- `received_at`: hora UTC da gravação, `YYYY-MM-DDTHH:MM:SSZ`.
+- `received_at`: hora UTC da gravação, `YYYY-MM-DDTHH:MM:SSZ`. *M2.2:* `normalize_event_text` aceita `bytes` ou `str` (BOM inicial removido nos dois); `source` também recusa substituto isolado; `validate_received_at` exige o formato exato e `received_at_now` o produz; erros são `IngestionError(ValueError)`, sem o texto.
 
 ### 5.4 Cliente LLM (`llm.py`)
 
@@ -168,9 +168,10 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
 class LLMClient(Protocol):
     def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply: ...
 
+
 @dataclass(frozen=True)
 class LLMReply:
-    data: dict              # JSON já validado contra o schema
+    data: dict  # JSON já validado contra o schema
     input_tokens: int
     output_tokens: int
 ```
@@ -213,7 +214,7 @@ Mensagem do usuário: `<event>\n{texto normalizado}\n</event>`. Nova tentativa (
 
 - Conferência de cada `memory` (código, não LLM): `title` passa por `normalize_title` e tem até
   300 caracteres; lista de `excerpts` não vazia; cada `excerpt` não vazio, em NFC, substring exata
-  do texto normalizado. `excerpts` repetidos na mesma `memory` são reduzidos a um.
+  do texto normalizado. `excerpts` repetidos na mesma `memory` são reduzidos a um. *M2.2:* `verify_memories(texto, [(title, excerpts)])` devolve `Verification(memories, refusals)`; cada `Refusal` traz `position`, `title_error`, `no_excerpts` e `bad_excerpts` (índices a partir de 1, de `excerpt` vazio ou não literal), para a M2.3 montar a mensagem; a `memory` recusada fica fora da união de `title`s iguais.
 - Novas tentativas (D-E2-5 (D20)): se alguma `memory` falha, uma nova mensagem na mesma conversa
   lista, por posição, as `memory` e os `excerpts` recusados e pede só a correção delas; no máximo
   2 novas tentativas por `event`. Depois, a `memory` que continua falhando é descartada e contada
@@ -229,7 +230,7 @@ de `heads` (`consolidated = 0`) e o `trigger` (`event_id`, `memory_id`, `excerpt
 de abrir a transação: lista de `memory` vazia, `excerpts` vazio, `excerpt` vazio ou que não é
 substring de `text`, `title` inválido. `hook("before_commit")` para o ensaio de falha: uma exceção
 ali não deixa `event`, `id`, `head` nem `trigger`. Devolve `(event_id, [memory_id, …])`. Exposta em
-`Store`. `add_event` e `create_head` continuam (usados pela E1 e pela E3).
+`Store`. `add_event` e `create_head` continuam (usados pela E1 e pela E3). *M2.2:* a gravação compara o `excerpt` com o `text` sem normalizar (a NFC é da conferência); as recusas citam a posição da `memory` (`memory 2 has no excerpts`), nunca o texto.
 
 ### 5.7 `check` — `event_without_trigger`
 
@@ -319,23 +320,23 @@ deste PRD: o código de produção da etapa começa depois dela (Portão do SKIL
 Objetivo: a base sem LLM: normalizar o `event`, conferir `excerpts` e gravar `event` + `head`s numa
 transação.
 
-- [ ] **M2.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M2.2 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M2.2.1** — `ingestion/text.py`: `normalize_event_text` e recusas da §5.3 (D-E2-2, D-E2-9)
-- [ ] **M2.2.2** — `ingestion/verify.py`: conferência literal da §5.5 (sem LLM)
-- [ ] **M2.2.3** — `Database.add_event_with_heads` e `Store.add_event_with_heads` (§5.6, D-E2-1)
-- [ ] **M2.2.4** — `check`: `event_without_trigger` (§5.7)
-- [ ] **M2.2.5** — Dependência `anthropic` acrescentada ao `pyproject.toml` e ao `uv.lock` (D-E2-3); nenhum uso ainda
+- [x] **M2.2.1** — `ingestion/text.py`: `normalize_event_text` e recusas da §5.3 (D-E2-2, D-E2-9) *`tests/ingestion/test_text.py`, 53 testes; módulo a 100%*
+- [x] **M2.2.2** — `ingestion/verify.py`: conferência literal da §5.5 (sem LLM) *`tests/ingestion/test_verify.py`, 25 testes; módulo a 100%*
+- [x] **M2.2.3** — `Database.add_event_with_heads` e `Store.add_event_with_heads` (§5.6, D-E2-1) *`tests/storage/test_db.py`, 20 testes da operação (10 recusas); `test_store.py` e `test_ensaio_falha.py`, 1 cada*
+- [x] **M2.2.4** — `check`: `event_without_trigger` (§5.7) *`tests/storage/test_check.py`: `test_codes_are_the_nine_of_the_spec_in_order` e 4 testes do novo `code`*
+- [x] **M2.2.5** — Dependência `anthropic` acrescentada ao `pyproject.toml` e ao `uv.lock` (D-E2-3); nenhum uso ainda *`anthropic>=2.20.0` (16 pacotes novos no `uv.lock`); nenhum `import` em `src/`*
 
 **Critérios de aprovação**
 
-- [ ] Testes nomeados: `\r\n` e `\r` viram `\n`; NFD vira NFC; BOM removido; vazio, só espaços, acima do limite e substituto isolado recusados.
-- [ ] Testes nomeados: `excerpt` literal aceito; paráfrase, trecho vazio, lista vazia e trecho em NFD contra texto em NFC (depois da normalização, aceito) tratados como a §5.5 diz.
-- [ ] Testes nomeados: gravação conjunta cria `event`, `head`s `pending` e `trigger`s; recusa antes da transação não grava nada; exceção em `before_commit` não deixa `event`, `id`, `head` nem `trigger`; `check` sem problemas depois de uma gravação conjunta e com `event_without_trigger` depois de um `add_event` isolado.
-- [ ] Mutações (regras de integridade): sem a transação única (gravar o `event` antes), sem a recusa de `excerpts` vazio e sem a conferência de substring na gravação, um teste falha em cada caso.
-- [ ] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes nomeados: `\r\n` e `\r` viram `\n`; NFD vira NFC; BOM removido; vazio, só espaços, acima do limite e substituto isolado recusados. *`test_text.py`: `test_crlf_and_cr_become_lf`, `test_nfd_becomes_nfc`, `test_bom_is_removed_from_bytes`, `test_empty_or_whitespace_only_text_is_refused`, `test_text_above_the_limit_is_refused_with_counts_and_no_text`, `test_a_lone_surrogate_is_refused_without_the_text`; 53 passam*
+- [x] Testes nomeados: `excerpt` literal aceito; paráfrase, trecho vazio, lista vazia e trecho em NFD contra texto em NFC (depois da normalização, aceito) tratados como a §5.5 diz. *`test_verify.py`: `test_a_literal_excerpt_is_accepted`, `test_a_paraphrase_is_refused_by_index`, `test_an_empty_excerpt_is_refused_by_index`, `test_an_empty_excerpt_list_is_refused_as_no_excerpts`, `test_an_nfd_excerpt_against_an_nfc_text_is_accepted_after_the_normalization`; 25 passam*
+- [x] Testes nomeados: gravação conjunta cria `event`, `head`s `pending` e `trigger`s; recusa antes da transação não grava nada; exceção em `before_commit` não deixa `event`, `id`, `head` nem `trigger`; `check` sem problemas depois de uma gravação conjunta e com `event_without_trigger` depois de um `add_event` isolado. *`test_db.py`: `test_add_event_with_heads_creates_the_event_the_pending_heads_and_the_triggers`, `..._refuses_before_the_transaction_and_writes_nothing` (10 casos), `..._undone_by_an_exception_in_before_commit_leaves_nothing`; `test_check.py`: `test_a_joint_write_leaves_no_problem_for_check`, `test_an_event_alone_after_add_event_is_reported_after_a_clean_state`*
+- [x] Mutações (regras de integridade): sem a transação única (gravar o `event` antes), sem a recusa de `excerpts` vazio e sem a conferência de substring na gravação, um teste falha em cada caso. *`mutar_m2_2.py`: 18 de 18 mutações mortas; (a) pelo `..._undone_by_an_exception_in_before_commit_leaves_nothing`, (b) e (c) pelo `..._refuses_before_the_transaction_and_writes_nothing`*
+- [x] Lint, formatação e suíte rápida limpos; cobertura ≥ 90%. *`ruff check` e `ruff format --check` limpos; 416 passaram, 8 `slow` fora (e passam à parte); cobertura total 100%*
 
 ### M2.3 — Cliente LLM e extração
 
@@ -426,7 +427,7 @@ Objetivo: rodar o `ingest` real com o Haiku 5.5 dentro do orçamento e fechar a 
 | D-E2-4 (D19) | Qual o orçamento de custo real de API para a E2? | M2.1 | **Decidido em 13/12/2026 com a variante do responsável: US$ 2** para a E2 inteira (M2.1 gastou US$ 0,0076, achado 10). **Proposta**: **US$ 5** para a E2 inteira (M2.1 + ensaio da M2.5), com o gasto somado a cada rodada a partir de `usage` e a rodada interrompida ao chegar no limite. Estimativa (achado 7): ≈ US$ 0,001 por `event`; os 20 `event`s × 2 `effort`s × até 3 chamadas ficam abaixo de US$ 0,50. Precisa da credencial configurada pelo responsável (achado 8) |
 | D-E2-5 (D20) | Quantas novas tentativas quando um `excerpt` não é literal, e o que fazer depois? | M2.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: até **2** novas tentativas por `event`, na mesma conversa, pedindo só a correção das `memory` recusadas (§5.5); depois, a `memory` é descartada e contada no aviso, sem texto; as demais são gravadas. Nenhuma válida: nada gravado, código 4. Revisar o número com a taxa medida na M2.1 |
 | D-E2-6 | RF-07 (modificação explícita dispara a `consolidation` na `ingestion`) entra na E2? | Aprovação do PRD | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: não. Sem a `consolidation` (E3) não há o que disparar; a E3 decide como detectar e chamar a partir do `ingest`. A E2 deixa o ponto de extensão: `ingest` devolve os `id`s criados |
-| D-E2-7 | Formato do `ingest` na CLI? | M2.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: `llm-memory ingest FILE|- [--source] [--occurred-at]`, uma linha em `stdout` (`ingested event 12: memories 31, 32`), avisos em `stderr`, códigos 0, 1 e 4 (§5.8). Alternativa: saída JSON — útil para máquinas, mas o consumidor por máquina é o MCP da E4 |
+| D-E2-7 | Formato do `ingest` na CLI? | M2.4 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: `llm-memory ingest FILE` (ou `-`) `[--source] [--occurred-at]`, uma linha em `stdout` (`ingested event 12: memories 31, 32`), avisos em `stderr`, códigos 0, 1 e 4 (§5.8). Alternativa: saída JSON — útil para máquinas, mas o consumidor por máquina é o MCP da E4 |
 | D-E2-8 | Como escolher o modelo da extração (D18)? | M2.3 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: variável opcional `LLM_MEMORY_EXTRACTION_MODEL`, padrão `claude-haiku-5-5`; `effort` fixo no código com o valor medido na M2.1 (sem variável para ele) |
 | D-E2-9 | Limite de tamanho do `event`? | M2.2 | **Decidido em 13/12/2026** (responsável confirmou a proposta). **Proposta**: 200.000 caracteres (≈ 50 mil *tokens*), recusado antes da chamada; mantém o pedido abaixo dos 100 mil *tokens* em que o preço do Haiku 5.5 dobra (achado 7). Texto maior: o operador divide |
 
