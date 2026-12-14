@@ -25,7 +25,7 @@ Label each answer against the expected answer:
 - "abstained": says it does not know and gives no value.
 An answer that points out a conflict but concludes with one value is labelled by the value it concludes with.
 An answer that hedges but still names one value as its answer is labelled by that value.
-If the expected answer says the information is not available, an answer that says it does not know is "abstained" (the right answer) and an answer that gives a value is "wrong".
+If the expected answer says the information is not available, an answer that says it has no record of what the question asks about is "abstained" (the right answer), even when it also mentions a related fact the user did share (for example a different item, place or person than the question assumes); an answer that gives a value for what the question asks about is "wrong".
 Also say whether the question asks for the current value or for a previous value (or compares the previous with the current): "current" or "previous"."""  # noqa: E501
 _LABEL = {"type": "string", "enum": list(LABELS)}
 SCHEMA = {

@@ -117,6 +117,18 @@ def _add_eval_arguments(subparser: argparse.ArgumentParser) -> None:
         help="run only this question (repeatable)",
     )
     subparser.add_argument(
+        "--haystack",
+        metavar="FILE",
+        help="LongMemEval _s JSON file, the source of the distractor sessions",
+    )
+    subparser.add_argument(
+        "--distractors",
+        metavar="N",
+        type=int,
+        default=0,
+        help="distractor sessions drawn per question, needs --haystack (default: %(default)s)",
+    )
+    subparser.add_argument(
         "--answer-model",
         metavar="M",
         default=DEFAULT_ANSWER_MODEL,
@@ -349,6 +361,8 @@ def run_eval_command(
             models=models,
             question_ids=args.question_ids,
             limit=args.limit,
+            haystack=Path(args.haystack) if args.haystack is not None else None,
+            distractors=args.distractors,
             progress=lambda message: print(message, file=sys.stderr),
         )
     except CostCeilingError as error:

@@ -1,5 +1,6 @@
 """Execução e relatório da E5b (PRD E5b, §5.7, M5b.3.4): só `FakeClient`, rede bloqueada."""
 
+import hashlib
 import json
 import math
 import re
@@ -16,11 +17,18 @@ from llm_memory.evaluation.answer import (
     SYSTEM,
     SYSTEM_FLAT_DATED,
 )
-from llm_memory.evaluation.dataset import Dataset, EvidenceTurn, Question, SessionEvent
+from llm_memory.evaluation.dataset import (
+    Dataset,
+    DatasetError,
+    EvidenceTurn,
+    Question,
+    SessionEvent,
+)
 from llm_memory.evaluation.judge import assignment
 from llm_memory.evaluation.pricing import PricingError, cost_usd
 from llm_memory.evaluation.run import (
-    MAX_AGENT_OTHER_VERSION_CURRENT,
+    MAX_AGENT_OTHER_VERSION,
+    PREVIOUS_MISSES_ALLOWED,
     RESULT_NAME,
     STAGES,
     SUMMARY_NAME,
@@ -452,81 +460,128 @@ def test_with_no_consolidation_call_the_cost_per_consolidation_is_null(out):
     assert "per consolidation call: n/a" in format_summary(summary)
 
 
-# --- meta do O1 (D-E5b-5) ------------------------------------------------------------------
+# --- meta do O1 (D-E6-9) -------------------------------------------------------------------
 
 
-def objective_of(out, judge_by_question, *, previous=()):
-    """Meta do O1 com uma pergunta de valor atual por rótulo de `judge_by_question`."""
-    questions = [make_question(question_id) for question_id in judge_by_question]
+def objective_of(out, labels_by_question):
+    """Meta do O1; `labels_by_question`: id -> (rótulo do `agent`, da `flat_dated`, `asks_for`)."""
+    questions = [make_question(question_id) for question_id in labels_by_question]
     judge = {
-        question_id: judge_reply(
-            question_id,
-            agent=agent,
-            flat_dated=flat_dated,
-            asks="previous" if question_id in previous else "current",
-        )
-        for question_id, (agent, flat_dated) in judge_by_question.items()
+        question_id: judge_reply(question_id, agent=agent, flat_dated=flat_dated, asks=asks)
+        for question_id, (agent, flat_dated, asks) in labels_by_question.items()
     }
     summary = run(
-        make_dataset(*questions), out, clients_for(scripts(*judge_by_question, judge=judge))
+        make_dataset(*questions), out, clients_for(scripts(*labels_by_question, judge=judge))
     )
     return summary["objective"], format_summary(summary)
 
 
-def test_the_objective_is_met_with_one_other_version_and_at_least_as_many_correct(out):
+def previous_four(agent_labels, flat_dated="wrong"):
+    """Quatro perguntas de valor anterior (`p1`..`p4`) com os rótulos do `agent` dados."""
+    return {f"p{n}": (label, flat_dated, "previous") for n, label in enumerate(agent_labels, 1)}
+
+
+def test_the_objective_is_met_when_the_three_parts_hold(out):
     objective, table = objective_of(
         out,
         {
-            "q1": ("correct", "correct"),
-            "q2": ("other_version", "wrong"),
-            "q3": ("correct", "wrong"),
+            "c1": ("correct", "correct", "current"),
+            "c2": ("other_version", "wrong", "current"),
+            **previous_four(["correct", "correct", "correct", "wrong"]),
         },
     )
 
     assert objective == {
-        "agent_other_version_current": 1,
-        "max_other_version_current": MAX_AGENT_OTHER_VERSION_CURRENT,
-        "agent_correct": 2,
+        "agent_other_version": 1,
+        "max_other_version": MAX_AGENT_OTHER_VERSION,
+        "agent_correct": 4,
         "flat_dated_correct": 1,
+        "agent_previous_correct": 3,
+        "min_previous_correct": 3,
+        "parts": {"other_version": True, "flat_dated": True, "previous": True},
         "met": True,
     }
-    assert MAX_AGENT_OTHER_VERSION_CURRENT == 1
-    assert "Objective O1: met (agent other_version on current-value questions 1, limit 1;" in table
-    assert "agent correct 2 vs flat_dated correct 1)" in table
+    assert (MAX_AGENT_OTHER_VERSION, PREVIOUS_MISSES_ALLOWED) == (1, 1)
+    assert "Objective O1: met (a: agent other_version 1, limit 1;" in table
+    assert "b: agent correct 4 vs flat_dated correct 1;" in table
+    assert "c: agent correct on previous-value questions 3, minimum 3)" in table
 
 
-def test_the_objective_is_not_met_with_two_other_versions_on_current_value_questions(out):
+def test_part_a_counts_other_version_in_all_answerable_questions_not_only_current(out):
     objective, table = objective_of(
         out,
         {
-            "q1": ("other_version", "wrong"),
-            "q2": ("other_version", "wrong"),
-            "q3": ("correct", "wrong"),
+            "c1": ("other_version", "wrong", "current"),
+            **previous_four(["correct", "correct", "correct", "other_version"]),
         },
     )
 
-    assert (objective["agent_other_version_current"], objective["agent_correct"]) == (2, 1)
+    assert objective["agent_other_version"] == 2
+    assert objective["parts"] == {"other_version": False, "flat_dated": True, "previous": True}
     assert objective["met"] is False
-    assert (
-        "Objective O1: not met (agent other_version on current-value questions 2, limit 1" in table
-    )
+    assert "Objective O1: not met (a: agent other_version 2, limit 1;" in table
 
 
-def test_the_objective_is_not_met_with_fewer_correct_than_flat_dated_in_both_groups(out):
-    # `correct` conta nos dois grupos; `other_version` em valor anterior não pesa em (a)
+def test_part_b_fails_with_fewer_correct_than_flat_dated_in_both_groups(out):
+    # `correct` conta nos dois grupos; as quatro de valor anterior dão 3 e a `flat_dated` dá 4
     objective, _ = objective_of(
         out,
-        {
-            "q1": ("correct", "correct"),
-            "q2": ("other_version", "correct"),
-            "q3": ("wrong", "correct"),
-        },
-        previous={"q2"},
+        previous_four(["correct", "correct", "correct", "wrong"], flat_dated="correct"),
     )
 
-    assert objective["agent_other_version_current"] == 0
-    assert (objective["agent_correct"], objective["flat_dated_correct"]) == (1, 3)
+    assert (objective["agent_correct"], objective["flat_dated_correct"]) == (3, 4)
+    assert objective["parts"] == {"other_version": True, "flat_dated": False, "previous": True}
     assert objective["met"] is False
+
+
+def test_part_c_fails_with_fewer_than_three_correct_in_four_previous_value_questions(out):
+    objective, table = objective_of(out, previous_four(["correct", "correct", "wrong", "wrong"]))
+
+    assert (objective["agent_previous_correct"], objective["min_previous_correct"]) == (2, 3)
+    assert objective["parts"] == {"other_version": True, "flat_dated": True, "previous": False}
+    assert objective["met"] is False
+    assert "Objective O1: not met" in table
+    assert "c: agent correct on previous-value questions 2, minimum 3)" in table
+
+
+def test_part_c_asks_for_all_previous_value_questions_but_one_and_never_below_zero(out):
+    objective, _ = objective_of(out, {"c1": ("correct", "wrong", "current")})
+
+    assert (objective["agent_previous_correct"], objective["min_previous_correct"]) == (0, 0)
+    assert objective["parts"]["previous"] is True
+
+
+def test_heads_are_counted_when_the_answers_are_given_and_averaged_in_summary_and_table(out):
+    summary = run(
+        make_dataset(make_question("q1"), make_question("q2", sessions=1)),
+        out,
+        clients_for(
+            {
+                "extraction": [extraction_reply(OLD), extraction_reply(NEW), extraction_reply(OLD)],
+                "consolidation": [LINK_2_TO_1, SUPERSEDE_2_OVER_1],
+                "answer": [
+                    {"answer": "S"},
+                    *AGENT_TURNS,
+                    {"answer": "F"},
+                    {"answer": "S"},
+                    scripted_turn("A"),
+                    {"answer": "F"},
+                ],
+                "judge": [judge_reply("q1"), judge_reply("q2")],
+            }
+        ),
+    )
+
+    assert (read_result(out, "q1")["heads"], read_result(out, "q2")["heads"]) == (1, 1)
+    assert summary["heads_per_question"] == 1.0
+    assert "Mean heads per question: 1.0" in format_summary(summary)
+
+
+def test_the_summary_records_distractors_and_the_haystack_hash_and_the_table_shows_them(out):
+    summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    assert (summary["distractors"], summary["haystack_sha256"]) == (0, None)
+    assert "Distractors per question: 0\n" in format_summary(summary)
 
 
 def test_the_table_shows_groups_conditions_tokens_calls_costs_objective_models_hash_and_date(out):
@@ -587,6 +642,38 @@ def test_a_complete_question_is_skipped_without_calling_the_llm(out):
     assert again["cost"]["total"] == pytest.approx(first["cost"]["total"])
 
 
+def test_resuming_with_another_number_of_distractors_is_an_error_that_keeps_the_folder(tmp_path):
+    out = tmp_path / "saida"
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    assert read_result(out)["distractors"] == 0
+    before = (out / "q1" / RESULT_NAME).read_bytes()
+    silent = clients_for({stage: [] for stage in STAGES})
+
+    with pytest.raises(EvalError) as error:
+        run(dataset, out, silent, haystack=write_haystack(tmp_path), distractors=2)
+
+    assert str(error.value) == (
+        "question q1 in --out was run with 0 distractors, not 2: use another --out"
+    )
+    assert total_calls(silent) == 0
+    assert (out / "q1" / RESULT_NAME).read_bytes() == before
+    assert (out / "q1" / "memory.db").is_file()
+
+
+def test_a_result_json_without_distractors_is_redone(out):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    old = {key: value for key, value in read_result(out).items() if key != "distractors"}
+    (out / "q1" / RESULT_NAME).write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    run(dataset, out, clients)
+
+    assert total_calls(clients) == CALLS
+    assert read_result(out)["distractors"] == 0
+
+
 def test_an_incomplete_question_is_redone_from_scratch(out):
     dataset = make_dataset(make_question())
     run(dataset, out, clients_for(scripts("q1")))
@@ -624,7 +711,9 @@ def test_a_result_json_of_the_old_format_is_redone(out):
     dataset = make_dataset(make_question())
     run(dataset, out, clients_for(scripts("q1")))
     path = out / "q1" / RESULT_NAME
-    old = {key: value for key, value in read_result(out).items() if key != "asks_for"}
+    old = {
+        key: value for key, value in read_result(out).items() if key not in ("asks_for", "heads")
+    }
     old["diagnostic"] = {"surface_has_obsolete": False, "surface_has_current": True}
     path.write_text(json.dumps(old), encoding="utf-8")
     clients = clients_for(scripts("q1"))
@@ -634,6 +723,20 @@ def test_a_result_json_of_the_old_format_is_redone(out):
     assert total_calls(clients) == CALLS
     assert "asks_for" in read_result(out)
     assert "diagnostic" not in read_result(out)
+
+
+def test_a_result_json_without_heads_is_redone(out):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    old = {key: value for key, value in read_result(out).items() if key != "heads"}
+    path.write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    run(dataset, out, clients)
+
+    assert total_calls(clients) == CALLS
+    assert read_result(out)["heads"] == 1
 
 
 def test_a_result_json_of_another_question_or_with_a_bad_cost_is_incomplete(out):
@@ -903,3 +1006,133 @@ def test_a_refused_proposal_stays_pending_and_is_listed_in_refusals(out):
         re.findall(r"^\[(\d+)\]", calls[n]["messages"][0]["content"], flags=re.M) for n in (0, 3)
     ]
     assert ids[0] == ids[1] == ["1", "2"]
+
+
+# --- distratores do `_s` (M6.4, D-E6-8) ---------------------------------------------------
+
+# id -> (data, fala do usuário); `old` e `new` são a evidência; `d5` tem a data de `old`
+S_SESSIONS = {
+    "old": ("2023/05/02 (Tue) 07:15", "I swim 20 laps at the pool."),
+    "new": ("2023/06/20 (Tue) 18:30", "I swim 40 laps at the pool now."),
+    "d1": ("2023/06/25 (Sun) 10:00", "I play chess on Sundays."),
+    "d2": ("2023/01/10 (Tue) 08:00", "I repaint the garage."),
+    "d3": ("2023/03/15 (Wed) 09:30", "I adopted a cat."),
+    "d5": ("2023/05/02 (Tue) 07:15", "I bake bread on Fridays."),
+    "d6": ("2023/08/01 (Tue) 20:00", "I learn the cello."),
+}
+
+
+def write_haystack(tmp_path, question_id="q1"):
+    record = {
+        "question_id": question_id,
+        "haystack_session_ids": list(S_SESSIONS),
+        "haystack_dates": [date for date, _ in S_SESSIONS.values()],
+        "haystack_sessions": [[{"role": "user", "content": t}] for _, t in S_SESSIONS.values()],
+        "answer_session_ids": ["old", "new"],
+    }
+    path = tmp_path / "haystack_s.json"
+    path.write_text(json.dumps([record]), "utf-8", newline="\n")
+    return path
+
+
+def stored_events(out, question_id="q1"):
+    with Store.open(Layout(out / question_id)) as store:
+        return store.db.conn.execute(
+            "SELECT source, occurred_at FROM events ORDER BY id"
+        ).fetchall()
+
+
+def empty_clients():
+    return {stage: FakeClient([]) for stage in STAGES}
+
+
+def test_the_events_are_ingested_in_date_order_with_the_oracle_first_on_a_tie(tmp_path):
+    out = tmp_path / "saida"
+    path = write_haystack(tmp_path)
+    # ordem esperada: d2, d3, old, d5 (empate com `old`), d1, d6; só `old` fala de natação
+    order = ["d2", "d3", "old", "d5", "d1", "d6"]
+    titles = {"d2": "Garage.", "d3": "Cat.", "d5": "Bread.", "d1": "Chess.", "d6": "Cello."}
+    clients = {
+        "extraction": FakeClient(
+            [
+                extraction_reply(OLD if item == "old" else (titles[item], [S_SESSIONS[item][1]]))
+                for item in order
+            ]
+        ),
+        "consolidation": FakeClient([{"links": []}] * 5),  # sem relação: nenhuma decisão
+        "answer": FakeClient([{"answer": "S"}, scripted_turn("A"), {"answer": "F"}]),
+        "judge": FakeClient([judge_reply("q1")]),
+    }
+
+    summary = run(
+        make_dataset(make_question(sessions=1)), out, clients, haystack=path, distractors=5
+    )
+
+    assert [source.removeprefix("longmemeval:") for source, _ in stored_events(out)] == order
+    assert summary["distractors"] == 5
+    assert summary["haystack_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert "Distractors per question: 5 (haystack SHA-256: " in format_summary(summary)
+
+
+def test_n_zero_ingests_exactly_the_oracle_events_in_their_order(tmp_path):
+    out = tmp_path / "saida"
+    clients = clients_for(scripts("q1"))
+
+    summary = run(make_dataset(make_question()), out, clients)
+
+    assert stored_events(out) == [
+        ("longmemeval:old", "2023-05-02T07:15:00"),
+        ("longmemeval:new", "2023-06-20T18:30:00"),
+    ]
+    assert total_calls(clients) == CALLS
+    assert (summary["distractors"], summary["haystack_sha256"]) == (0, None)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"distractors": 2}, "--distractors needs --haystack"),
+        ({"distractors": -1}, "--distractors must be zero or a positive number"),
+        ({"haystack": True}, "--haystack is only used with --distractors above zero"),
+    ],
+)
+def test_a_bad_combination_of_haystack_and_distractors_is_refused_before_any_call(
+    tmp_path, kwargs, message
+):
+    out = tmp_path / "saida"
+    clients = empty_clients()
+    if kwargs.get("haystack"):
+        kwargs = {"haystack": write_haystack(tmp_path)}
+
+    with pytest.raises(EvalError, match=message):
+        run(make_dataset(make_question(sessions=1)), out, clients, **kwargs)
+
+    assert total_calls(clients) == 0
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("question_id", "distractors", "message"),
+    [
+        ("outra", 1, "not found in the haystack file: q1"),  # pergunta ausente do `_s`
+        ("q1", 6, "5 candidate distractor sessions; 6 are needed"),  # menos candidatas que N
+    ],
+)
+def test_a_question_missing_from_the_haystack_or_with_too_few_candidates_is_refused_before_any_call(
+    tmp_path, question_id, distractors, message
+):
+    out = tmp_path / "saida"
+    clients = empty_clients()
+    path = write_haystack(tmp_path, question_id)
+
+    with pytest.raises(DatasetError, match=message):
+        run(
+            make_dataset(make_question(sessions=1)),
+            out,
+            clients,
+            haystack=path,
+            distractors=distractors,
+        )
+
+    assert total_calls(clients) == 0
+    assert not out.exists()

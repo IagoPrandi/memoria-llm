@@ -14,6 +14,7 @@ from llm_memory.evaluation.judge import (
     assignment,
     judge_question,
 )
+from llm_memory.evaluation.run import DEFAULT_JUDGE_MODEL
 from llm_memory.llm import FakeClient
 
 ANSWERS = {SUCCESSION: "ANS-SUC", AGENT: "ANS-AGENT", FLAT_DATED: "ANS-FLAT"}
@@ -115,3 +116,18 @@ def test_the_prompt_has_the_rules_for_conflicts_hedging_and_abstention():
     assert "points out a conflict but concludes with one value is labelled by" in SYSTEM
     assert "hedges but still names one value as its answer is labelled by that value" in SYSTEM
     assert "lists both values without concluding" in SYSTEM
+
+
+def test_the_abstention_rule_asks_for_no_record_of_what_the_question_asks_about():
+    assert (
+        "If the expected answer says the information is not available, an answer that says it "
+        'has no record of what the question asks about is "abstained" (the right answer), even '
+        "when it also mentions a related fact the user did share (for example a different item, "
+        "place or person than the question assumes); an answer that gives a value for what the "
+        'question asks about is "wrong".'
+    ) in SYSTEM
+    assert "says it does not know is" not in SYSTEM
+
+
+def test_the_default_judge_model_is_sonnet_5_5():
+    assert DEFAULT_JUDGE_MODEL == "claude-sonnet-5-5"  # D-E6-7

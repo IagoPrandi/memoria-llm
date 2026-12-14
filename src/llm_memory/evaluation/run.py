@@ -1,8 +1,9 @@
-"""Execução e relatório da E5a/E5b (PRD E5b, §5.7; PRD E5a, D-E5a-9): uma pergunta por vez, sem
-paralelismo.
+"""Execução e relatório da E5a/E5b/E6 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4): uma pergunta
+por vez, sem paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
-consolidação da E3 depois de cada um), as respostas das três condições e o julgamento, tudo
+consolidação da E3 depois de cada um; com `--distractors`, junto das sessões distratoras do `_s`,
+em ordem de data), as respostas das três condições e o julgamento, tudo
 gravado em `result.json` por último e de uma vez. Pergunta com `result.json` completo é pulada;
 sem ele, a pasta é apagada e a pergunta é refeita do zero. O teto de custo é conferido antes de cada
 pergunta, pelos *tokens* devolvidos pela API (`pricing.py`). Nenhuma mensagem traz conteúdo de
@@ -15,6 +16,7 @@ import os
 import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,7 +33,7 @@ from llm_memory.evaluation.answer import (
     answer_question,
     build_context,
 )
-from llm_memory.evaluation.dataset import Dataset, Question
+from llm_memory.evaluation.dataset import Dataset, Question, SessionEvent, load_distractors
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
 from llm_memory.ingestion.errors import IngestionError
@@ -41,14 +43,16 @@ from llm_memory.storage import Layout, StorageError, Store
 
 STAGES = ("extraction", "consolidation", "answer", "judge")
 DEFAULT_ANSWER_MODEL = "claude-sonnet-5-5"  # D-E5a-6
-DEFAULT_JUDGE_MODEL = "claude-haiku-5-5"  # D-E5a-6
+DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5"  # D-E6-7 (na E5a/E5b era o Haiku, D-E5a-6)
 RESULT_NAME = "result.json"
 SUMMARY_NAME = "summary.json"
 RESULT_KEYS = frozenset(
     {
         "question_id",
         "is_abstention",
+        "distractors",
         "event_ids",
+        "heads",
         "memory_ids",
         "decisions",
         "outcomes",
@@ -60,8 +64,11 @@ RESULT_KEYS = frozenset(
     }
 )
 GROUPS = ("current", "previous", "abstention")
-# D-E5b-5, meta do O1: o `agent` com `other_version` em no máximo 1 das perguntas de valor atual.
-MAX_AGENT_OTHER_VERSION_CURRENT = 1
+# D-E6-9, meta do O1, nas perguntas respondíveis: (a) o `agent` com no máximo 1 `other_version`;
+# (b) o `agent` com pelo menos tantos `correct` quanto a `flat_dated`; (c) o `agent` com `correct`
+# em todas as de valor anterior, menos 1.
+MAX_AGENT_OTHER_VERSION = 1
+PREVIOUS_MISSES_ALLOWED = 1
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
 
 
@@ -90,6 +97,8 @@ def run_eval(
     models: Mapping[str, str],
     question_ids: Sequence[str] = (),
     limit: int | None = None,
+    haystack: Path | None = None,
+    distractors: int = 0,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
 ) -> dict:
@@ -97,19 +106,40 @@ def run_eval(
 
     `clients` e `models` têm uma entrada por estágio (`STAGES`). `EvalError` para argumento
     inválido; `CostCeilingError` se o teto passou; `LLMError`, `IngestionError` e `StorageError`
-    de uma pergunta sobem como `EvalError` com o `id` dela.
+    de uma pergunta sobem como `EvalError` com o `id` dela. `haystack` (o `_s`) e `distractors`
+    (N sessões distratoras por pergunta, M6.4): N > 0 exige `haystack` e `haystack` exige N > 0;
+    os erros de configuração e de entrada saem antes de qualquer chamada à API.
     """
+    if distractors < 0:
+        raise EvalError("--distractors must be zero or a positive number")
+    if distractors > 0 and haystack is None:
+        raise EvalError("--distractors needs --haystack")
+    if distractors == 0 and haystack is not None:
+        raise EvalError("--haystack is only used with --distractors above zero")
     if not 0 < max_cost_usd < math.inf:
         raise EvalError("--max-cost-usd must be a positive number")
     for model in models.values():
         cost_usd(model, 0, 0)  # `PricingError` se o modelo não tem preço
     questions = _select(dataset, question_ids, limit)
+    haystack_sha256 = None
+    if haystack is not None:
+        loaded = load_distractors(haystack, [q.question_id for q in questions], distractors)
+        haystack_sha256 = loaded.sha256
+        questions = [
+            replace(q, events=_in_date_order(q.events, loaded.distractors[q.question_id]))
+            for q in questions
+        ]
     out.mkdir(parents=True, exist_ok=True)
 
     results: dict[str, dict] = {}
     for question in questions:
         existing = _read_complete(out / question.question_id / RESULT_NAME, question.question_id)
         if existing is not None:
+            if existing["distractors"] != distractors:
+                raise EvalError(
+                    f"question {question.question_id} in --out was run with "
+                    f"{existing['distractors']} distractors, not {distractors}: use another --out"
+                )
             results[question.question_id] = existing
     spent = sum(result["cost_usd"] for result in results.values())
     for question in questions:
@@ -118,7 +148,7 @@ def run_eval(
             continue
         if spent > max_cost_usd:
             raise CostCeilingError(spent, max_cost_usd)
-        result = _run_question(question, out / question.question_id, clients, models)
+        result = _run_question(question, out / question.question_id, clients, models, distractors)
         results[question.question_id] = result
         spent += result["cost_usd"]
         progress(f"question {question.question_id}: done, cost US$ {result['cost_usd']:.4f}")
@@ -128,6 +158,8 @@ def run_eval(
         dataset.sha256,
         models,
         (now or datetime.now(UTC)).isoformat(timespec="seconds"),
+        distractors,
+        haystack_sha256,
     )
     _write_json(out / SUMMARY_NAME, summary)
     return summary
@@ -152,6 +184,14 @@ def _select(dataset: Dataset, question_ids: Sequence[str], limit: int | None) ->
         if not _SAFE_NAME.fullmatch(question.question_id):
             raise EvalError(f"question id {question.question_id!r} is not usable as a folder name")
     return questions
+
+
+def _in_date_order(
+    events: tuple[SessionEvent, ...], distractors: tuple[SessionEvent, ...]
+) -> tuple[SessionEvent, ...]:
+    """Junta as sessões do *oracle* e as distratoras por `occurred_at`; `sorted` é estável, então
+    em empate o *oracle* vem antes e a ordem original se mantém."""
+    return tuple(sorted((*events, *distractors), key=lambda event: event.occurred_at))
 
 
 def _read_complete(path: Path, question_id: str) -> dict | None:
@@ -190,7 +230,11 @@ def _usage(calls: int, input_tokens: int, output_tokens: int, model: str) -> dic
 
 
 def _run_question(
-    question: Question, folder: Path, clients: Mapping[str, LLMClient], models: Mapping[str, str]
+    question: Question,
+    folder: Path,
+    clients: Mapping[str, LLMClient],
+    models: Mapping[str, str],
+    distractors: int,
 ) -> dict:
     if folder.exists():
         shutil.rmtree(folder)
@@ -244,7 +288,7 @@ def _run_question(
                 decision = store.get_decision(memory_id)  # sem linha: recusada, ainda `pending`
                 if decision is not None:
                     decisions.append([memory_id, decision.outcome, decision.target_id])
-            heads = {head_id for head_id, _ in store.heads_list()}
+            heads = {head_id for head_id, _ in store.heads_list()}  # no momento das respostas
             # `flat_dated`: toda `memory` extraída, uma vez (`head`s e as que saíram da `surface`).
             not_heads = [m for ids in memory_ids for m in ids if m not in heads]
             answer_model = models["answer"]
@@ -289,7 +333,9 @@ def _run_question(
     result = {
         "question_id": question.question_id,
         "is_abstention": question.abstention,
+        "distractors": distractors,
         "event_ids": event_ids,
+        "heads": len(heads),
         "memory_ids": memory_ids,
         "decisions": decisions,
         "outcomes": outcomes,
@@ -311,7 +357,14 @@ def _mean(total: float, count: int) -> float | None:
     return total / count if count else None
 
 
-def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date: str) -> dict:
+def _summarize(
+    results: list[dict],
+    sha256: str,
+    models: Mapping[str, str],
+    date: str,
+    distractors: int,
+    haystack_sha256: str | None,
+) -> dict:
     labels = {
         condition: {
             group: {
@@ -335,22 +388,32 @@ def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date
         stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
     }
     total = sum(by_stage.values())
-    agent_other_version = labels[AGENT]["current"]["other_version"]
-    agent_correct = sum(labels[AGENT][group]["correct"] for group in ("current", "previous"))
-    flat_dated_correct = sum(
-        labels[FLAT_DATED][group]["correct"] for group in ("current", "previous")
-    )
+    answerable = ("current", "previous")
+    agent_other_version = sum(labels[AGENT][group]["other_version"] for group in answerable)
+    agent_correct = sum(labels[AGENT][group]["correct"] for group in answerable)
+    flat_dated_correct = sum(labels[FLAT_DATED][group]["correct"] for group in answerable)
+    previous_questions = sum(_group(result) == "previous" for result in results)
+    agent_previous_correct = labels[AGENT]["previous"]["correct"]
+    min_previous_correct = max(previous_questions - PREVIOUS_MISSES_ALLOWED, 0)
+    parts = {
+        "other_version": agent_other_version <= MAX_AGENT_OTHER_VERSION,
+        "flat_dated": agent_correct >= flat_dated_correct,
+        "previous": agent_previous_correct >= min_previous_correct,
+    }
     return {
         "dataset_sha256": sha256,
         "date": date,
+        "distractors": distractors,
+        "haystack_sha256": haystack_sha256,
         "models": dict(models),
         "questions": {
             "total": len(results),
             "answerable": sum(not result["is_abstention"] for result in results),
             "abstention": sum(result["is_abstention"] for result in results),
             "current": sum(_group(result) == "current" for result in results),
-            "previous": sum(_group(result) == "previous" for result in results),
+            "previous": previous_questions,
         },
+        "heads_per_question": _mean(sum(result["heads"] for result in results), len(results)),
         "labels": labels,
         "turn_limit": sum(result["conditions"][AGENT]["turn_limit"] for result in results),
         "input_tokens_per_answer": {
@@ -380,12 +443,14 @@ def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date
             },
         },
         "objective": {
-            "agent_other_version_current": agent_other_version,
-            "max_other_version_current": MAX_AGENT_OTHER_VERSION_CURRENT,
+            "agent_other_version": agent_other_version,
+            "max_other_version": MAX_AGENT_OTHER_VERSION,
             "agent_correct": agent_correct,
             "flat_dated_correct": flat_dated_correct,
-            "met": agent_other_version <= MAX_AGENT_OTHER_VERSION_CURRENT
-            and agent_correct >= flat_dated_correct,
+            "agent_previous_correct": agent_previous_correct,
+            "min_previous_correct": min_previous_correct,
+            "parts": parts,
+            "met": all(parts.values()),
         },
     }
 
@@ -396,6 +461,8 @@ def format_summary(summary: dict) -> str:
     lines = [
         f"Dataset SHA-256: {summary['dataset_sha256']}",
         f"Date: {summary['date']}",
+        f"Distractors per question: {summary['distractors']}"
+        + (f" (haystack SHA-256: {summary['haystack_sha256']})" if summary["distractors"] else ""),
         "Models: " + ", ".join(f"{stage}={model}" for stage, model in summary["models"].items()),
         f"Questions: {questions['total']} ({questions['current']} current value, "
         f"{questions['previous']} previous value, {questions['abstention']} abstention)",
@@ -410,6 +477,7 @@ def format_summary(summary: dict) -> str:
     objective = summary["objective"]
     lines += [
         "",
+        f"Mean heads per question: {_decimal(summary['heads_per_question'])}",
         f"Agent turn limit reached: {summary['turn_limit']} of {questions['total']} questions",
         "Mean input tokens per answer: "
         + ", ".join(f"{c} {_number(v)}" for c, v in summary["input_tokens_per_answer"].items()),
@@ -426,10 +494,11 @@ def format_summary(summary: dict) -> str:
         f"per question: {_money(cost['per_question'])}",
         "Cost per answer: " + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items()),
         f"Objective O1: {'met' if objective['met'] else 'not met'} "
-        f"(agent other_version on current-value questions "
-        f"{objective['agent_other_version_current']}, limit "
-        f"{objective['max_other_version_current']}; agent correct {objective['agent_correct']} "
-        f"vs flat_dated correct {objective['flat_dated_correct']})",
+        f"(a: agent other_version {objective['agent_other_version']}, limit "
+        f"{objective['max_other_version']}; b: agent correct {objective['agent_correct']} vs "
+        f"flat_dated correct {objective['flat_dated_correct']}; c: agent correct on "
+        f"previous-value questions {objective['agent_previous_correct']}, minimum "
+        f"{objective['min_previous_correct']})",
     ]
     return "\n".join(lines)
 
@@ -444,3 +513,7 @@ def _money(value: float | None) -> str:
 
 def _number(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.0f}"
+
+
+def _decimal(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1f}"

@@ -135,11 +135,11 @@ def test_eval_uses_the_configured_models_and_the_flags_for_reader_and_judge(
         return shared
 
     cli.main(eval_argv(dataset_file, out, "--limit", "1"), client_factory=factory, repo_root=repo)
-    assert seen == [
+    assert seen == [  # o juiz padrão é o Sonnet 5.5 (D-E6-7)
         "claude-haiku-5-5",
         "claude-sonnet-5-5",
         "claude-sonnet-5-5",
-        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
     ]
 
     seen.clear()
@@ -154,7 +154,7 @@ def test_eval_uses_the_configured_models_and_the_flags_for_reader_and_judge(
             "--answer-model",
             "claude-haiku-5-5",
             "--judge-model",
-            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
         ),
         client_factory=factory,
         repo_root=repo,
@@ -163,7 +163,7 @@ def test_eval_uses_the_configured_models_and_the_flags_for_reader_and_judge(
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
         "claude-haiku-5-5",
-        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
     ]
 
 
@@ -426,5 +426,117 @@ def test_eval_appears_in_the_help_with_its_options(capsys):
         "--question-id",
         "--answer-model",
         "--judge-model",
+        "--haystack",
+        "--distractors",
     ):
         assert fragment in out
+
+
+def haystack_file(tmp_path, question_id="q01", extra=2) -> Path:
+    """`_s` da pergunta: as duas sessões de evidência e `extra` distratoras de uma fala."""
+    ids = [f"{question_id}_old", f"{question_id}_new"] + [f"d{n}" for n in range(extra)]
+    sessions = [[{"role": "user", "content": f"fact {n}"}] for n in range(len(ids))]
+    path = tmp_path / "haystack_s.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "question_id": question_id,
+                    "haystack_session_ids": ids,
+                    "haystack_dates": ["2023/05/02 (Tue) 07:15"] * len(ids),
+                    "haystack_sessions": sessions,
+                    "answer_session_ids": ids[:2],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--distractors", "2"], "--distractors needs --haystack"),
+        (["--distractors", "-1"], "--distractors must be zero or a positive number"),
+    ],
+)
+def test_distractors_without_haystack_or_negative_returns_1_without_calling_the_api(
+    dataset_file, out, repo, capsys, extra, message
+):
+    client = FakeClient([])
+
+    code = run_cli(eval_argv(dataset_file, out, "--limit", "1", *extra), client, repo)
+
+    assert code == 1
+    assert message in capsys.readouterr().err
+    assert client.calls == []
+    assert not out.exists()
+
+
+def test_a_haystack_with_zero_distractors_returns_1_without_calling_the_api(
+    dataset_file, out, repo, tmp_path, capsys
+):
+    client = FakeClient([])
+    argv = eval_argv(dataset_file, out, "--limit", "1", "--haystack", str(haystack_file(tmp_path)))
+
+    code = run_cli(argv, client, repo)
+
+    assert code == 1
+    assert "--haystack is only used with --distractors above zero" in capsys.readouterr().err
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("distractors", "message"),
+    [
+        ("3", "has 2 candidate distractor sessions; 3 are needed"),
+        ("1", "not found in the haystack file: q01"),
+    ],
+)
+def test_a_haystack_without_the_question_or_enough_candidates_returns_1_without_the_api(
+    dataset_file, out, repo, tmp_path, capsys, distractors, message
+):
+    client = FakeClient([])
+    path = haystack_file(tmp_path, "q01" if distractors == "3" else "outra")
+    argv = eval_argv(
+        dataset_file, out, "--limit", "1", "--haystack", str(path), "--distractors", distractors
+    )
+
+    code = run_cli(argv, client, repo)
+
+    assert code == 1
+    assert message in capsys.readouterr().err
+    assert client.calls == []
+    assert not out.exists()
+
+
+def test_distractors_are_ingested_and_the_summary_records_them(
+    dataset_file, out, repo, tmp_path, capsys
+):
+    path = haystack_file(tmp_path, extra=1)
+    base = question_replies("q01")
+    # a distratora tem a data da `old` (entra depois dela): extrai `old`, `d0` e `new`; só a
+    # `d0` e a `new` têm candidatas na consolidação
+    replies = [
+        base[0],
+        {"memories": [{"title": "A fact.", "excerpts": ["fact 2"]}]},
+        {"links": []},
+        base[1],
+        {"links": [{"memory": "3", "related": ["1"]}]},
+        {"decisions": [{"memory": "3", "outcome": "supersede", "target": "1"}]},
+        *base[4:],
+    ]
+    client = FakeClient(replies)
+    argv = eval_argv(
+        dataset_file, out, "--limit", "1", "--haystack", str(path), "--distractors", "1"
+    )
+
+    code = run_cli(argv, client, repo)
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["distractors"] == 1
+    assert len(summary["haystack_sha256"]) == 64
+    assert "Distractors per question: 1 (haystack SHA-256: " in captured.out
