@@ -68,7 +68,7 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
 
 def extraction(*memories: tuple[str, list[str]]) -> FakeClient:
     return FakeClient(
-        [{"memories": [{"title": t, "description": "d", "excerpts": e} for t, e in memories]}]
+        [{"memories": [{"title": t, "description": t, "excerpts": e} for t, e in memories]}]
     )
 
 
@@ -351,7 +351,11 @@ def prepare(config, how: str):
     if how == "no_valid_memory":
         reply = {
             "memories": [
-                {"title": NEW[0], "description": "d", "excerpts": ["Ana resolveu ir para Santos"]}
+                {
+                    "title": NEW[0],
+                    "description": NEW[0],
+                    "excerpts": ["Ana resolveu ir para Santos"],
+                }
             ]
         }
         bad = FakeClient([reply] * 3)  # a extração tenta de novo duas vezes
@@ -405,7 +409,7 @@ def test_an_unexpected_exception_does_not_leak_its_message(config):
 class SlowExtraction(FakeClient):
     def __init__(self):
         super().__init__(
-            [{"memories": [{"title": NEW[0], "description": "d", "excerpts": NEW[1]}]}]
+            [{"memories": [{"title": NEW[0], "description": NEW[0], "excerpts": NEW[1]}]}]
         )
 
     def complete_json(self, *, system, messages, schema):

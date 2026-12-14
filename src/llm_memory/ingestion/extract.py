@@ -3,7 +3,7 @@
 O `prompt` é o da M2.1 com o `title` da M6.2 (D-E6-6); o JSON Schema é o da M2.1. A conferência é
 do código (`verify_memories`); uma `memory` recusada volta ao LLM na mesma conversa, no máximo
 `MAX_RETRIES` vezes (D-E2-5), e depois é descartada.
-Nenhuma mensagem aqui repete texto de `event`, `title` ou `excerpt`.
+Nenhuma mensagem aqui repete texto de `event`, `title`, `description` ou `excerpt`.
 """
 
 import json
@@ -20,6 +20,7 @@ Return every fact about people, places, things or decisions that is worth rememb
 
 For each memory:
 - "title": one simple sentence, always in English even when the text is in another language, with subject, verb and object that stands on its own: use names, never pronouns or "the speaker" (when the author writes in the first person and is not named, write "The user"). The title must state every value its excerpts give (number, amount, duration, time, frequency, price, name, place) and, when the text tells occurrences apart, which one it is (for example the date or name of a trip); no other dates. One fact per memory: an excerpt whose value is not in the title belongs to another memory. Examples: "Ana lives in Santos.", "The user has had the cat Luna for about 9 months."
+- "description": a terse synthesis of the excerpts. Use only words that appear in the excerpts or in the title: no paraphrase, no synonyms, no labels (such as "location", "purpose", "interest"), and nothing taken from the rest of the event. Write only the needed facts as segments separated by ";", without articles (a, an, the) or linking verbs (is, are, was, were, be). Start with when it happened if the excerpts say it (for example "17 jan 2020"); then subject, verb and complement ("Ana moved Rio de Janeiro"); then values and qualifiers from the excerpts (amount, duration, period, occurrence, place). Example: "17 jan 2020;Ana moved Rio de Janeiro". More detail than the title comes from more segments, never from words not in the excerpts.
 - "excerpts": the pieces of the event text that justify the title. Copy each piece EXACTLY as it appears in the text, character by character, in the language of the text: same spelling, typos, accents, punctuation, quotes, spaces and line breaks. Do not translate, fix, summarize or join pieces; each excerpt must be one contiguous span of the text. Prefer short spans (a clause or a sentence)."""  # noqa: E501
 
 SCHEMA = {
@@ -62,26 +63,32 @@ def _reason(refusal: Refusal) -> str:
         return "invalid title"
     if refusal.no_excerpts:
         return "no excerpts"
-    return "excerpts not literal"
+    if refusal.bad_excerpts:
+        return "excerpts not literal"
+    return "invalid description"
 
 
 def _retry_line(refusal: Refusal) -> str:
-    prefix = f"memory {refusal.position}: "
+    parts = []
+    if refusal.title_error is not None:
+        parts.append("invalid title")
     if refusal.no_excerpts:
-        return prefix + "no excerpts"
+        parts.append("no excerpts")
     if refusal.bad_excerpts:
         numbers = ", ".join(str(index) for index in refusal.bad_excerpts)
-        return prefix + f"excerpts {numbers} are not exact copies"
-    # *M2.3:* recusada só pelo `title` (nenhum `excerpt` a corrigir).
-    return prefix + "invalid title"
+        parts.append(f"excerpts {numbers} are not exact copies")
+    if refusal.description_error is not None:
+        parts.append(refusal.description_error)
+    return f"memory {refusal.position}: " + "; ".join(parts)
 
 
 def _retry_message(refusals: tuple[Refusal, ...]) -> str:
     lines = "\n".join(_retry_line(refusal) for refusal in refusals)
     return (
-        f"Some excerpts are not exact copies of the event text:\n{lines}\n"
-        "Return all memories again in the same order, copying those excerpts exactly from the "
-        "event text (or choosing other spans that are exact copies)."
+        f"Some memories did not pass the checks:\n{lines}\n"
+        "Return all memories again in the same order, copying each excerpt exactly from the "
+        "event text (or choosing other spans that are exact copies) and writing each description "
+        "only with words from its excerpts or its title."
     )
 
 

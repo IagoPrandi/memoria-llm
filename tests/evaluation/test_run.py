@@ -90,7 +90,7 @@ def make_dataset(*questions: Question, default=None) -> Dataset:
 def extraction_reply(*memories):
     return {
         "memories": [
-            {"title": title, "description": "d", "excerpts": excerpts}
+            {"title": title, "description": title, "excerpts": excerpts}
             for title, excerpts in memories
         ]
     }

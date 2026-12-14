@@ -37,9 +37,7 @@ def initialized_home(valid_home) -> Path:
 
 
 def reply(*memories):
-    return {
-        "memories": [{"title": t, "description": "d", "excerpts": list(e)} for t, e in memories]
-    }
+    return {"memories": [{"title": t, "description": t, "excerpts": list(e)} for t, e in memories]}
 
 
 def factory_of(client, consolidation=None):
@@ -373,7 +371,7 @@ def test_the_twenty_m21_events_become_consolidated_heads_and_check_is_clean(
         path = tmp_path / f"{event['name']}.txt"
         path.write_bytes(event["text"].encode("utf-8"))
         # o arquivo guarda respostas da M2.1, anteriores à `description` (D-E8-2)
-        memories = [{**memory, "description": "d"} for memory in event["memories"]]
+        memories = [{**memory, "description": memory["title"]} for memory in event["memories"]]
         client = FakeClient([{"memories": memories}])
 
         code = cli.main(["ingest", str(path)], client_factory=factory_of(client, UnrelatedClient()))

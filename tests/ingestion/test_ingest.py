@@ -13,7 +13,9 @@ SENTINEL = "sentinel-text-must-not-appear"
 
 def reply(*memories):
     return {
-        "memories": [{"title": t, "description": "d", "excerpts": list(e)} for t, e in memories]
+        "memories": [
+            {"title": t, "description": " ".join(e) or t, "excerpts": list(e)} for t, e in memories
+        ]
     }
 
 
@@ -52,7 +54,10 @@ def test_a_literal_reply_saves_the_event_and_its_memories(store):
     ).fetchone()
     assert row[:3] == (TEXT, "2026-01-02", "chat")
     assert row[3].endswith("Z")
-    assert [store.triggers_of(i)[0].description for i in result.memory_ids] == ["d", "d"]
+    assert [store.triggers_of(i)[0].description for i in result.memory_ids] == [
+        "decidiu se mudar para Santos",
+        "Bia continua em Recife",
+    ]
 
 
 def test_the_text_is_normalized_before_the_call_and_the_save(store):
@@ -103,6 +108,30 @@ def test_a_paraphrase_after_two_retries_saves_only_the_other_memory(store):
     assert result.discard_reasons == ("excerpts not literal",)
     assert [store.get_head(i).title for i in result.memory_ids] == [GOOD_2[0]]
     assert counts(store)[0] == 1
+
+
+def test_a_persistent_foreign_word_in_the_description_discards_the_memory_and_saves_the_rest(store):
+    foreign = {"title": GOOD_1[0], "description": "will move", "excerpts": GOOD_1[1]}
+    good_2 = {"title": GOOD_2[0], "description": " ".join(GOOD_2[1]), "excerpts": GOOD_2[1]}
+    client = FakeClient([{"memories": [foreign, good_2]}] * 3)
+
+    result = ingest(store, client, TEXT)
+
+    assert (result.calls, result.discarded) == (3, 1)
+    assert result.discard_reasons == ("invalid description",)
+    assert [store.get_head(i).title for i in result.memory_ids] == [GOOD_2[0]]
+    assert counts(store)[0] == 1
+
+
+def test_an_empty_description_never_reaches_the_storage(store):
+    empty = {"title": GOOD_1[0], "description": "", "excerpts": GOOD_1[1]}
+    client = FakeClient([{"memories": [empty]}] * 3)
+
+    with pytest.raises(NoValidMemoryError) as error:
+        ingest(store, client, TEXT)
+
+    assert counts(store) == (0, 0, 0, 0)
+    assert error.value.reasons == ("invalid description",)
 
 
 def test_all_memories_discarded_save_nothing(store):

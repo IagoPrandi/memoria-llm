@@ -15,8 +15,16 @@ pytestmark = pytest.mark.usefixtures("block_network")
 
 HOME_VAR = "LLM_MEMORY_HOME"
 KEY = "sk-ant-fake-key-must-not-appear"
-OLD = {"title": "The user swims 20 laps.", "description": "d", "excerpts": ["I swim 20 laps"]}
-NEW = {"title": "The user swims 40 laps.", "description": "d", "excerpts": ["I swim 40 laps"]}
+OLD = {
+    "title": "The user swims 20 laps.",
+    "description": "The user swims 20 laps.",
+    "excerpts": ["I swim 20 laps"],
+}
+NEW = {
+    "title": "The user swims 40 laps.",
+    "description": "The user swims 40 laps.",
+    "excerpts": ["I swim 40 laps"],
+}
 
 
 def record(question_id: str, kind: str = "knowledge-update") -> dict:
@@ -545,7 +553,7 @@ def test_distractors_are_ingested_and_the_summary_records_them(
     # `d0` e a `new` têm candidatas na consolidação
     replies = [
         base[0],
-        {"memories": [{"title": "A fact.", "description": "d", "excerpts": ["fact 2"]}]},
+        {"memories": [{"title": "A fact.", "description": "A fact.", "excerpts": ["fact 2"]}]},
         {"links": []},
         base[1],
         {"links": [{"memory": "3", "related": ["1"]}]},

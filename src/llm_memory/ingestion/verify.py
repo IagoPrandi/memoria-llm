@@ -4,9 +4,10 @@ Cada `excerpt` precisa ser substring exata do texto normalizado do `event` (D-E2
 corrigido nem comparado de forma aproximada (princípio 2). O resultado diz, por posição, quais
 `memory` e quais `excerpts` falharam, para a nova tentativa da M2.3 montar o pedido. Posições e
 índices começam em 1, como na mensagem (`memory 2: excerpts 1, 3 are not exact copies`). Nada aqui
-repete o texto de um `title` ou de um `excerpt`.
+repete o texto de um `title`, de um `excerpt` ou de uma `description`.
 """
 
+import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -16,8 +17,27 @@ from llm_memory.storage.errors import StorageError
 
 MAX_TITLE_CHARS = 300
 
+DESCRIPTION_EMPTY = "description is empty"
+DESCRIPTION_FOREIGN_WORDS = "description has words that are not in the excerpts or the title"
+
+_WORD = re.compile(r"[^\W_]+")  # letras (inclusive acentuadas) e dígitos
+_MONTHS = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]
+
 # `(title, description, excerpts)` como a saída estruturada do LLM, e como a gravação (§5.6) os
-# recebe. A conferência da `description` (D-E8-3) é da M8.3: aqui ela só acompanha a `memory`.
+# recebe.
 Draft = tuple[str, str, Sequence[str]]
 Memory = tuple[str, str, tuple[str, ...]]
 
@@ -30,6 +50,7 @@ class Refusal:
     title_error: str | None  # regra do `title` violada (sem o texto), ou `None`
     no_excerpts: bool  # lista de `excerpts` vazia
     bad_excerpts: tuple[int, ...]  # índices (a partir de 1) de `excerpt` vazio ou não literal
+    description_error: str | None  # regra da `description` violada (sem o texto), ou `None`
 
 
 @dataclass(frozen=True)
@@ -47,6 +68,28 @@ def _check_title(title: str) -> tuple[str, str | None]:
     if len(normalized) > MAX_TITLE_CHARS:
         return title, f"title has {len(normalized)} characters; the limit is {MAX_TITLE_CHARS}"
     return normalized, None
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(unicodedata.normalize("NFC", text).lower())
+
+
+def _check_description(description: str, title: str, excerpts: Sequence[str]) -> str | None:
+    """Regra violada pela `description` (D-E8-3, D-E8-10) ou `None`.
+
+    Não vazia; toda palavra está nos `excerpts` ou no `title`, salvo a abreviatura de mês (`jan`)
+    cujo mês aparece por extenso (`january`). Artigos e verbos de ligação não são conferidos.
+    """
+    words = _words(description)
+    if not words:
+        return DESCRIPTION_EMPTY
+    known = set(_words(title))
+    for excerpt in excerpts:
+        known.update(_words(excerpt))
+    months = {month[:3] for month in _MONTHS if month in known}
+    if any(word not in known and word not in months for word in words):
+        return DESCRIPTION_FOREIGN_WORDS
+    return None
 
 
 def verify_memories(text: str, drafts: Sequence[Draft]) -> Verification:
@@ -69,8 +112,9 @@ def verify_memories(text: str, drafts: Sequence[Draft]) -> Verification:
             if not excerpt or excerpt not in text
         )
         no_excerpts = not normalized
-        if title_error is not None or no_excerpts or bad:
-            refusals.append(Refusal(position, title_error, no_excerpts, bad))
+        description_error = _check_description(description, title, normalized)
+        if title_error is not None or no_excerpts or bad or description_error is not None:
+            refusals.append(Refusal(position, title_error, no_excerpts, bad, description_error))
             continue
         _, merged = accepted.setdefault(normalized_title, (description, []))
         for excerpt in normalized:

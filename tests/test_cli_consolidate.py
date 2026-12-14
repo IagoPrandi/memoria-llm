@@ -95,7 +95,7 @@ def text_file(tmp_path) -> Path:
 
 def extraction(*memories) -> FakeClient:
     return FakeClient(
-        [{"memories": [{"title": t, "description": "d", "excerpts": e} for t, e in memories]}]
+        [{"memories": [{"title": t, "description": t, "excerpts": e} for t, e in memories]}]
     )
 
 
