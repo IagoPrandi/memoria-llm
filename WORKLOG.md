@@ -4,6 +4,56 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E6: M6.3 (Leitura no modelo de *skill* e servidor MCP) — entregue e aprovada por critérios
+
+**Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `src/llm_memory/read/reader.py` e `read/__init__.py` (inteiros); `src/llm_memory/mcp_server.py` (linhas 1–150); `src/llm_memory/evaluation/agent.py` (inteiro); `src/llm_memory/storage/store.py` e `db.py` (`get_head`, `get_memory`, `get_event`, `triggers_of`, `heads_list`); `tests/read/test_reader.py` (inteiro), `tests/test_mcp_server.py`, `tests/evaluation/test_agent.py` (linhas 1–260) e `tests/test_cli_serve.py` (linhas 1–215).
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M6.3.1 | `list_heads` com `previous` (chave ausente quando não há); consulta única `Store.heads_with_previous` (`db.py`, `store.py`) |
+| M6.3.2 | `open_memory` com `previous_title` e `events` (`id`, `date`, `text`, `truncated`); `EVENT_FULL_LIMIT = 20000`, `EVENT_WINDOW = 1000`; corte por janelas unidas, marcadores `[…]` |
+| M6.3.3 | `INSTRUCTIONS` e `READ_TOOL_DESCRIPTIONS` literais; `agent.py` sem mudança (já importa as constantes) |
+| Testes | `test_reader.py`, `test_mcp_server.py`, `test_cli_serve.py` (`slow`), `test_agent.py`, `test_db.py` atualizados e ampliados |
+
+### Evidências (critérios da M6.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| `previous` só quando existe | `test_list_heads_leaves_out_the_previous_key_of_a_head_without_previous`; passou |
+| `event` no limite inteiro; um a mais cortado; `open_event` inteiro | `test_an_event_with_exactly_the_full_limit_comes_whole`; `test_an_event_one_character_over_the_limit_is_cut_around_the_excerpt`; passaram |
+| `isolated`/`merged` recusadas; banco não muda | testes de recusa do `test_reader.py`; `test_open_memory_leaves_the_database_file_unchanged`; `test_reading_never_changes_the_database_file`; passaram |
+| Cliente MCP recebe o texto novo | `test_a_client_receives_the_new_instructions_and_read_tool_descriptions`; passou |
+| Mutação do corte falha o teste | mutações 1 e 2 mortas |
+| Lint, formatação, suíte, cobertura | limpos; ver abaixo |
+
+- **Mutações:** 5/5 mortas (corte removido; `<=` para `<`; `ReadError` do `excerpt` ausente; janelas que se tocam; `previous` sempre presente); lista e saída em `C:/Users/iagoo/AppData/Local/Temp/claude/s/504437840491/scratchpad/an/m6_3/mutacoes_saida.txt`. A recusa de `merged`/`isolated` não foi alterada, então não foi mutada.
+- **Suíte:** lint e formatação limpos; testes: 969 passaram, 11 desmarcados (`slow`), 43,8 s; cobertura total 100%; `read/reader.py` 100%. `tests/test_cli_serve.py` e o teste de 5.000 `head`s (`slow`) passaram à parte.
+
+### Decisões de implementação e desvios
+
+- O corte está na §5.3 do PRD (`*M6.3:*`): `str.find`, janelas que se tocam viram uma, `[…]` no começo e no fim; `excerpt` ausente é `ReadError` com os `id`s da `memory` e do `event`.
+- `NotRequired` em `TypedDict` gerou esquema de saída válido no SDK `mcp`: sem troca por `null`.
+- Dois `ReadError` a mais, sem *fallback*, para o que a chave estrangeira já impede (`event` ou `previous` inexistente); testados por `monkeypatch`.
+- Acréscimo ao `Store`: `heads_with_previous` (uma consulta; `heads_list` segue para a avaliação).
+- O teste de `open_memory` da `depths` deixou de conferir que o `id` do sucessor não aparece em `repr` (a data `2020` colidia com o `id`); passou a conferir que o texto do sucessor não aparece.
+
+**Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente; esforço high: algoritmo de corte sem modelo no PRD).
+
+| Conferência do orquestrador | Resultado |
+|---|---|
+| Escopo | `git diff --stat`: leitura, `db.py`/`store.py` (só `heads_with_previous`, leitura), servidor MCP, testes, PRD da E6 e WORKLOG; extração, `consolidation` e avaliação intocadas |
+| Diff de `reader.py` | Corte conforme o refino `*M6.3:*` (janelas, junção, `[…]`, `ReadError` sem *fallback*); `previous_title` de `get_memory` (a `previous` está sempre nas `depths`, D5) |
+| Teste alterado | `str(world.home) not in repr` → `"Lisbon" not in repr` em `open_memory` das `depths`: a igualdade completa do dicionário, logo acima, já impede expor o sucessor |
+| Suíte rápida | `ruff check` e `ruff format --check` limpos; 969 passaram, 11 desmarcados, 43 s; cobertura 100% |
+| Mutações | 5 de 5 mortas (relatado pelo subagente; lista e saída em `<rascunho>/an/m6_3/`) |
+| Documentos | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --etapa E6 --milestone M6.3`: OK |
+
+---
+
 ## 14/12/2026 — E6: M6.2 (Extração com valores no `title`) — entregue e aprovada por critérios
 
 **Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.

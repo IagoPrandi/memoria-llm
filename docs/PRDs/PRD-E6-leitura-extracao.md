@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E6** (§13.1), objetivos O1, O3 e O5 (§2), RF-02, RF-22 a RF-25 (§7.1, §7.4), RNF-02, RNF-03, riscos R1 e R3, decisões D6, D10, D19, D22 |
 | Pré-requisitos | E0 a E5b concluídas (tags `e0-fundacao` … `e5b-avaliacao`; merge da E5b `6725eae`) |
 | Branch | `e6/leitura-extracao`, criada a partir de `feat/memoria-llm` em 14/12/2026, depois do merge da E5b (tag `e6-leitura-extracao` no commit de merge) |
-| Status | **M6.2 concluída e aprovada por critérios** (14/12/2026): `title` com o valor e a ocorrência no *prompt* de extração (D-E6-6). Próximo: M6.3. Antes: **PRD v1.0 e M6.1 aprovados** (14/12/2026). |
+| Status | **M6.3 concluída e aprovada por critérios** (14/12/2026): leitura no modelo de *skill* (`list_heads` com `previous`; `open_memory` com `previous_title` e os `event`s, cortados acima de 20 mil caracteres) e `INSTRUCTIONS` novas. Próximo: M6.4. Antes: **M6.2 concluída e aprovada por critérios** (14/12/2026). |
 
 ---
 
@@ -165,6 +165,20 @@ O JSON Schema, a verificação literal e as novas tentativas (D20) não mudam.
     `event` inteiro quando tem até `EVENT_FULL_LIMIT` caracteres (D-E6-3); acima disso, os trechos
     do `event` que contêm cada `excerpt` com até `EVENT_WINDOW` caracteres de cada lado, em ordem,
     unidos por `\n[…]\n`, e `truncated: true`.
+  - *M6.3:* corte: os `excerpts` do `trigger` daquele `event` são achados no texto por `str.find`
+    (primeira ocorrência; são literais, conferidos na ingestão); cada janela é
+    `[início − EVENT_WINDOW, fim + EVENT_WINDOW]`, limitada ao texto; janelas que se sobrepõem ou
+    se tocam viram uma só; os pedaços vão em ordem de posição, unidos por `\n[…]\n`; se o
+    primeiro não começa no 0, o texto começa com `[…]\n`; se o último não termina no fim, termina
+    com `\n[…]`. `excerpt` que não está no texto é inconsistência do banco: `ReadError` com os
+    `id`s da `memory` e do `event` (sem *fallback*). Um `event` não tem dois `trigger`s da mesma
+    `memory` (um por par `event`/`memory`).
+  - *M6.3:* a chave opcional (`previous` em `list_heads`, `previous_title` em `open_memory`) é
+    `NotRequired` em `TypedDict`; o SDK `mcp` gerou o esquema de saída sem problema, então não
+    houve troca por `null`. `previous_title` e o `event` de um `trigger` que não existe (o banco
+    garante por chave estrangeira) viram `ReadError` em vez de valor vazio.
+  - *M6.3:* `list_heads` lê `id`, `title` e `previous` numa consulta só (`Store.heads_with_previous`),
+    sem uma consulta por `head`.
 - `open_event(id)` não muda: serve ao `event` cortado (D-E6-10).
 - `memory` `isolated` ou `merged` continuam fora de alcance (D-E4-4); nada grava.
 
@@ -190,7 +204,9 @@ Descrições: `list_heads` “… plus `previous` when the head has older versio
 `previous` (id and title of the older version …), its excerpts, and the date and text of each event
 it came from (cut around the excerpts when the event is long)”; `open_event` “Open one event whole:
 … use it when open_memory returned it truncated”. O agente da avaliação usa as mesmas constantes e
-oferece `open_memory` e `open_event`.
+oferece `open_memory` e `open_event`. *M6.3:* o texto de `INSTRUCTIONS` é o acima, literal, e as
+descrições são as constantes `READ_TOOL_DESCRIPTIONS` do módulo (o teste do servidor as confere por
+inteiro), que seguem a redação dada na especificação da milestone.
 
 ### 5.5 Avaliação (`evaluation/`) — D-E6-7, D-E6-8, D-E6-9
 
@@ -280,23 +296,23 @@ dela (Portão do SKILL.md; `verificar_portao.py`).
 
 ### M6.3 — Leitura no modelo de *skill* e servidor MCP
 
-- [ ] **M6.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M6.3 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M6.3.1** — `list_heads` com `previous` (§5.3)
-- [ ] **M6.3.2** — `open_memory` com `previous_title` e `events` (data, texto, corte por `EVENT_FULL_LIMIT` e `EVENT_WINDOW`) (§5.3, D-E6-3)
-- [ ] **M6.3.3** — `INSTRUCTIONS` e descrições da §5.4; agente da avaliação com as mesmas constantes e as ferramentas `open_memory` e `open_event`
-- [ ] **M6.3.4** — Testes de leitura, servidor MCP, `serve` e agente atualizados (achado 7)
+- [x] **M6.3.1** — `list_heads` com `previous` (§5.3) *`test_list_heads_returns_every_head_by_id_pending_included`; `test_list_heads_leaves_out_the_previous_key_of_a_head_without_previous`; `test_heads_with_previous_returns_id_title_and_previous_by_id_in_one_query`*
+- [x] **M6.3.2** — `open_memory` com `previous_title` e `events` (data, texto, corte por `EVENT_FULL_LIMIT` e `EVENT_WINDOW`) (§5.3, D-E6-3) *`test_open_memory_of_a_consolidated_head`; `test_open_memory_events_come_in_event_id_order_with_the_date_of_occurred_at`; `test_an_event_one_character_over_the_limit_is_cut_around_the_excerpt`; `test_distant_excerpts_become_separate_pieces_in_position_order_with_markers`; `test_overlapping_and_touching_windows_become_one_piece`*
+- [x] **M6.3.3** — `INSTRUCTIONS` e descrições da §5.4; agente da avaliação com as mesmas constantes e as ferramentas `open_memory` e `open_event` *`test_a_client_receives_the_new_instructions_and_read_tool_descriptions`; `test_the_system_prompt_and_the_tools_come_from_the_reader_and_the_server`*
+- [x] **M6.3.4** — Testes de leitura, servidor MCP, `serve` e agente atualizados (achado 7) *`tests/read/test_reader.py`; `tests/test_mcp_server.py`; `tests/test_cli_serve.py` (`slow`); `tests/evaluation/test_agent.py`; `tests/storage/test_db.py`*
 
 **Critérios de aprovação**
 
-- [ ] `head` sem `previous` sai sem a chave; com `previous`, a chave traz o `id`.
-- [ ] `event` com `EVENT_FULL_LIMIT` caracteres sai inteiro; com um a mais, sai cortado em volta de cada `excerpt`, com `truncated: true`, e `open_event` o devolve inteiro.
-- [ ] `memory` `isolated` e `merged` continuam recusadas; o `memory.db` não muda durante a leitura.
-- [ ] Um cliente MCP (teste do servidor) recebe o texto novo de `INSTRUCTIONS` e das descrições.
-- [ ] Mutação do corte (remover o limite) faz falhar o teste do `event` longo.
-- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta.
+- [x] `head` sem `previous` sai sem a chave; com `previous`, a chave traz o `id`. *`test_list_heads_leaves_out_the_previous_key_of_a_head_without_previous`; `test_the_read_tools_return_previous_previous_title_and_a_cut_long_event`*
+- [x] `event` com `EVENT_FULL_LIMIT` caracteres sai inteiro; com um a mais, sai cortado em volta de cada `excerpt`, com `truncated: true`, e `open_event` o devolve inteiro. *`test_an_event_with_exactly_the_full_limit_comes_whole`; `test_an_event_one_character_over_the_limit_is_cut_around_the_excerpt`; `test_the_read_tools_return_previous_previous_title_and_a_cut_long_event`*
+- [x] `memory` `isolated` e `merged` continuam recusadas; o `memory.db` não muda durante a leitura. *`test_open_memory_refuses_a_merged_memory_with_the_reason`; `test_open_memory_refuses_an_isolated_memory_with_the_reason`; `test_open_memory_leaves_the_database_file_unchanged`; `test_reading_never_changes_the_database_file`*
+- [x] Um cliente MCP (teste do servidor) recebe o texto novo de `INSTRUCTIONS` e das descrições. *`test_a_client_receives_the_new_instructions_and_read_tool_descriptions`; `test_the_server_lists_the_four_tools_with_input_and_output_schemas`*
+- [x] Mutação do corte (remover o limite) faz falhar o teste do `event` longo. *mutações 1 e 2 (5/5 mortas): `test_an_event_with_exactly_the_full_limit_comes_whole`, `test_an_event_one_character_over_the_limit_is_cut_around_the_excerpt`*
+- [x] Lint, formatação e suíte rápida limpos; cobertura na meta. *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M6.4 — Juiz e distratores na avaliação
 
