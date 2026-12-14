@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **M3.4 concluída e aprovada por critérios** (13/12/2026): `consolidate` e `ingest` consolidam na CLI, `eval` usa a `consolidation` nova; próximo: M3.5. Antes: **M3.3 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M3.5 entregue, aguardando aprovação e assinatura da DoD** (13/12/2026): `eval` real nas 20 perguntas da E5a (US$ 0,3153; `succession` 17 `current`), 30 decisões conferidas sem erro; as 3 recusas da regra 4 resolvidas pelo `consolidate` (achado 25): `pending` 0 e `check` 0 nos 20 bancos. Antes: **M3.4 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -96,6 +96,20 @@ Scripts descartáveis em `<rascunho>/e3/` (`piloto_m3_1.py`, saídas `piloto1.js
 | 14 | **Custo das duas chamadas** | Perguntas da E5a: US$ 0,0100 por `event` (2 chamadas, ≈ 1.770 *tokens* de entrada por chamada), 2,3 vezes a chamada única da E5a (US$ 0,0043); sintéticos US$ 0,0038 por `event` | Estimativa da M3.5 ≈ US$ 0,33 (consolidação ≈ 0,20); gasto da E3 até aqui US$ 0,1465 de US$ 1 (D-E3-1) |
 | 15 | **`branch` e `late_event` reconhecidos** | Nos dois `event`s sintéticos com `depths`, `branch` a partir da `memory` das `depths` (Kyoto → “viagem ao Japão em abril”, nunca o `head` dos voos) e `late_event` para “morava no Rio de Janeiro”, nas duas rodadas | Regras 2 e D5 (`head` nunca é `previous` de `branch`) funcionam com o texto da §5.5 |
 | 16 | **3.ª rodada: só a correção do *prompt*** | A pedido do responsável, a definição de `supersede` da 1.ª rodada (“ou o refina com um estado mais específico”, D-E3-5) mais a cláusula que faltava no *prompt* da 1.ª rodada (a outra metade de D-E3-5: detalhe, parte, exemplo ou próximo passo de um `head` que continua verdadeiro é `new_root`) e “nunca um `CURRENT`” no `branch` (D5). 21 chamadas, US$ 0,0753: 9 `merge`, 7 `supersede` (**0 de detalhe**), 2 `branch`, 1 `late_event`, 26 `new_root`; 0 recusas das regras 1 a 3; o mesmo conflito da regra 4 (`71315a70`). Sintéticos: **6 de 6** (“página 220 de Dune” volta a superar “está lendo Dune”). E5a: 5 de 5 `merge`s; dos 6 `supersede`s certos ou refinamentos da E5a, 4 mantidos e 2 viraram `new_root` (`031748ae`, como na 2.ª rodada, e `830ce83f` “considera Fort Myers”). Candidatos: média 2,0, máximo 5; US$ 0,0104 por `event` | Os 9 erros da 1.ª rodada vinham da cláusula que faltava no *prompt*, não da regra de D-E3-5: o *prompt* desta rodada fica na §5.5 e **D-E3-10 é retirada**. A diferença de 1 `supersede` perdido entre a 2.ª e a 3.ª rodada é de uma rodada só, dentro da variação do modelo; a M3.5 mede nas 20 perguntas |
+
+### 2.4 Medições da M3.5 (13/12/2026)
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 17 | **`eval` real, 20 perguntas** | `uv run llm-memory eval … --max-cost-usd 0.60` com 20 `--question-id`: código 0, 289 s (4 min 49 s). `outcomes`: 10 `merge`, 20 `supersede`, 0 `branch`, 0 `late_event`, 272 `new_root` (302 decisões); 3 recusas, todas da regra 4 (“head já recebeu um merge ou um supersede neste lote”: `184da446` `head` 7, `71315a70` `head` 8, `89941a93` `head` 17) | Esperado: `branch` e `late_event` não aparecem em `event`s de 2 mensagens sem `depths` |
+| 18 | **Custo** | US$ 0,3153 (estimativa US$ 0,33): extração 0,0164, `consolidation` 0,1895 (US$ 0,0047 por chamada), resposta 0,1061, juiz 0,0032. Total da E3: 0,2218 + 0,3153 = **US$ 0,5371 de US$ 1** | Dentro de D-E3-1; sobram US$ 0,4629 |
+| 19 | **Rótulos do juiz** | Respondíveis (18), `succession`: 17 `current`, 0 `obsolete`, 0 `wrong`, 1 `abstained` (E5a: 16, 1, 0, 1); `flat`: 12, 1, 4, 1 (E5a: 11, 0, 7, 0). Abstenção (2), `succession`: 0, 0, 0, 2; `flat`: 0, 0, 1 `wrong`, 1 `abstained` (E5a: 0, 0, 0, 2). Diagnóstico da `surface`: valor antigo em 9 e atual em 18 de 20 (E5a: 12 e 17) | `succession` não piora e ganha 1 `current`; a diferença do `flat` (11 → 12 `current`, 7 → 4 `wrong`) é variação do modelo, pois a condição é a mesma |
+| 20 | **Decisões conferidas à mão** | 30 decisões diferentes de `new_root` (10 `merge`, 20 `supersede`; 3 repetem as de `031748ae` e `6aeb4375` nas perguntas de abstenção, que têm o mesmo histórico, 27 distintas): **27 certas, 0 erradas, 3 discutíveis** (n.º 5 `08e075c7` e n.º 30 `f9e8c073`: decisão certa, mas o `title` novo perdeu o valor que mudou; n.º 9 `4d6b87c8`: `merge` de “pretende assistir a Victoria” com “começar por Victoria e The Last Kingdom”). 7 `supersede`s de refinamento (D-E3-5), todos aceitos. Tabela em `<rascunho>/e3/m3_5/decisoes.md` | Taxa de erro 0 de 30 (0 de 27 distintas), contra 1 de 28 da E5a; as discutíveis vêm da extração, não da `consolidation` |
+| 21 | **Contra a E5a** | E5a: 28 `supersede`s (20 certos, 5 que seriam `merge`, 2 refinamentos, 1 errado). Agora: 20 `supersede`s e 10 `merge`s; os 5 `merge`s certos da E5a saíram `merge` (`07741c44`, `6aeb4375`, `830ce83f` e 2 das abstenções) e o errado (`031748ae` “City View Rooftop” → “trilha no Mount Tam”) virou `new_root` | O desenho de duas chamadas troca `supersede` de mesmo fato por `merge`, como previsto na §2.3 |
+| 22 | **`supersede`s certos da E5a que não voltaram (achado 16)** | 1 virou `new_root`: `9ea5eabc`, “The user took a recent family trip to Hawaii.” (`head` 1) e “The user went to Paris as a family last month.” (`head` 10); a `succession` continuou `current`, pois o leitor viu os dois. 2 refinamentos ficaram `pending` por recusa da regra 4: `184da446` (“está lendo … A Short History of Nearly Everything” → “está na página 220”, `head` 7) e `71315a70` (“trabalha na escultura abstrata” → “gastou 10–12 horas”, `head` 8); o 3.º `pending` é `89941a93` “The user has a new hybrid bike.” (`head` 17), cuja ligação certa (“quatro bicicletas”) saiu pelo `head` 12. Sintético da M3.1: perdas de 2 de 6; aqui 1 de 24 sem contar os `pending` | Critério da M3.1 (achado 16) medido: 1 `supersede` certo perdido por decisão do modelo e 2 refinamentos à espera de nova rodada; nenhum corrompe a `succession` |
+| 23 | **`succession` que não ficou `current`** | Só `031748ae` (`abstained`): a pergunta é “quantos engenheiros no início”; a `consolidation` ligou certo (`head` 9 “lidera cinco” com `previous_id` 6 “lidera 4”) e o `head` 7 ainda diz “4 engenheiros”. A resposta foi “os seus registros não dizem quantos você liderava no início; hoje são cinco” | Erro do leitor (E5a, mesma pergunta, também `abstained`), não da `consolidation` |
+| 24 | **`pending`, `check`, suíte e credencial** | `pending`: **3** `head`s com `consolidated = 0` (184da446, 71315a70, 89941a93: as 3 recusas; o `eval` consolida cada `event` uma só vez, sem repetir). `check`: código 0 e “no problems found” nos 20 bancos. Suíte inteira com `slow`: 3.13, 896 aprovados em 66 s; 3.12 (`venv312` fora do projeto), 896 aprovados em 100 s; cobertura 100% nas duas. Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, `m3_5/` e `git log --all -p`. `git status --short`: só `.claude/` | Reprova o critério “nenhum `pending`”. Correção possível, sem alterar o `check`: o `eval` chamar `consolidate_pending` mais uma vez depois do `event` (ou `llm-memory consolidate` nos 3 bancos, cerca de US$ 0,01); a regra 4 recusa, de propósito, 2 propostas sobre o mesmo `head` no mesmo lote |
+| 25 | **A próxima `consolidation` resolve as recusas** | A pedido do responsável (“sim, rode o consolidate nos 3 bancos”), `llm-memory consolidate` em `184da446`, `71315a70` e `89941a93`: código 0 nos três, `consolidated 1 memory: … new_root 1` em cada; as 3 `memory` viraram `new_root` com `linked_by = periodic` (o `head` disputado já carrega o `event` delas e deixou de ser candidato, RF-15); `pending` 0 e `check` “no problems found” nos 20 bancos. Custo não medido pela CLI; teto de 2 chamadas por banco × US$ 0,0047 ≈ US$ 0,03 | O caminho da D-E3-8 funciona com dados reais: recusa fica `pending` e a execução seguinte decide; o `eval` não repete a consolidação de um `event` (desenho da M3.4), por isso as recusas sobraram nele |
 
 ## 3. Escopo
 
@@ -416,21 +430,21 @@ Objetivo: a `consolidation` no fluxo principal (RF-07, RF-13, RF-27) e no `eval`
 Objetivo: a `consolidation` real nas 20 perguntas da E5a, comparada com o achado 22 do PRD da E5a, e o
 encerramento da etapa.
 
-- [ ] **M3.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [ ] **M3.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência *Entregue, mas não aprovável: o critério dos `pending` reprova (3); os demais atendidos (achados 17 a 24)*
 
 **Submilestones**
 
-- [ ] **M3.5.1** — `llm-memory eval` nas mesmas 20 perguntas, com a saída fora do repositório; gasto somado
-- [ ] **M3.5.2** — Conferência à mão de todas as decisões diferentes de `new_root`, comparada com os 28 `supersede`s da E5a (20 certos, 5 `merge`, 2 refinamentos, 1 errado)
-- [ ] **M3.5.3** — `check` em todos os bancos; suíte inteira (com `slow`) em 3.12 e 3.13; busca da credencial
+- [ ] **M3.5.1** — `llm-memory eval` nas mesmas 20 perguntas, com a saída fora do repositório; gasto somado *Código 0, 289 s, US$ 0,3153; saída em `<rascunho>/e3/m3_5/saida` (achados 17 a 19)*
+- [ ] **M3.5.2** — Conferência à mão de todas as decisões diferentes de `new_root`, comparada com os 28 `supersede`s da E5a (20 certos, 5 `merge`, 2 refinamentos, 1 errado) *30 decisões: 27 certas, 0 erradas, 3 discutíveis; `decisoes.md` (achados 20 a 23)*
+- [ ] **M3.5.3** — `check` em todos os bancos; suíte inteira (com `slow`) em 3.12 e 3.13; busca da credencial *`check` 0 nos 20; 896 aprovados em 3.13 e em 3.12; credencial 0 (achado 24)*
 
 **Critérios de aprovação**
 
-- [ ] Gasto total da E3 dentro de D-E3-1.
-- [ ] Nenhum `pending` restante nos 20 bancos; `check` com código 0 em todos.
-- [ ] Taxa de decisões erradas (conferidas à mão) registrada e não maior que a da E5a (1 de 28); `current` da `succession` registrado ao lado do da E5a (16).
-- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p`.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [ ] Gasto total da E3 dentro de D-E3-1. *US$ 0,5371 de US$ 1 (achado 18)*
+- [ ] Nenhum `pending` restante nos 20 bancos; `check` com código 0 em todos. *depois do `consolidate` nos 3 bancos com recusa (achado 25): `pending` 0 e `check` 0 nos 20*
+- [ ] Taxa de decisões erradas (conferidas à mão) registrada e não maior que a da E5a (1 de 28); `current` da `succession` registrado ao lado do da E5a (16). *0 de 30 erradas (E5a 1 de 28); `current` 17 contra 16 (achados 19 e 20)*
+- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p`. *0 em todos os alvos (achado 24)*
+- [ ] Checklist da §8 completo e assinado pelo responsável. *Aguarda o responsável*
 
 ### Resumo e sequência
 
@@ -445,14 +459,14 @@ encerramento da etapa.
 
 ## 8. Definition of Done da E3
 
-- [ ] Todos os critérios de M3.1–M3.5 marcados, com evidência.
-- [ ] Os cinco resultados da §10.2 do PRD mãe são aplicados numa transação cada, com linha em `decisions`; falha em `before_commit` coberta por resultado.
-- [ ] `ingest` e `consolidate` deixam a `memory` consolidada ou `pending` com o motivo na saída; nada some em silêncio.
-- [ ] Nenhuma chamada real à API na suíte; gasto real total dentro de D-E3-1.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
-- [ ] `evaluation/minimal_consolidation.py` apagado (D-E5a-2).
-- [ ] Documentação suficiente para iniciar a E4 sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [ ] Todos os critérios de M3.1–M3.5 marcados, com evidência. *M3.1 aprovada pelo responsável; M3.2–M3.4 por critérios; M3.5 com todos os critérios atendidos depois do `consolidate` nos 3 bancos (achado 25); critério da M3.1 pendente medido na M3.5*
+- [ ] Os cinco resultados da §10.2 do PRD mãe são aplicados numa transação cada, com linha em `decisions`; falha em `before_commit` coberta por resultado. *Na `eval` real saíram `merge` (10), `supersede` (20) e `new_root` (272), todos com linha em `decisions`; `branch` e `late_event` só nos sintéticos da M3.1 e nos testes (M3.2, M3.3)*
+- [ ] `ingest` e `consolidate` deixam a `memory` consolidada ou `pending` com o motivo na saída; nada some em silêncio. *Cumprido (M3.4); no ensaio, as 3 recusas ficaram `pending` com o motivo em `result.json` e o `consolidate` seguinte as decidiu (achado 25)*
+- [ ] Nenhuma chamada real à API na suíte; gasto real total dentro de D-E3-1. *896 aprovados em 3.13 e 3.12 sem credencial na suíte; ≈ US$ 0,57 de US$ 1 (US$ 0,5371 medidos + até ≈ US$ 0,03 do `consolidate`)*
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *0 ocorrências (achado 24)*
+- [ ] `evaluation/minimal_consolidation.py` apagado (D-E5a-2). *Apagado na M3.4*
+- [ ] Documentação suficiente para iniciar a E4 sem contexto adicional (PRDs e WORKLOG; sem README). *PRD da E3 (§2.4) e WORKLOG atualizados*
+- [ ] Merge e tag realizados; PRD mãe atualizado. ****Pendente de autorização do responsável****
 
 ## 9. Decisões
 

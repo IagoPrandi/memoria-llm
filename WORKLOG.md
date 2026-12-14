@@ -4,6 +4,61 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.5 — `consolidate` nos 3 bancos com recusa
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação da M3.5 e assinatura da DoD.
+
+**Documentos abertos antes da tarefa:** entrada “M3.5 — entregue” deste WORKLOG; achado 24 e critérios da M3.5 do PRD da E3; `<rascunho>/e3/m3_5/saida/summary.json`.
+
+O responsável: “sim, rode o consolidate nos 3 bancos”.
+
+Custo real: até ≈ US$ 0,03 (a CLI não mostra *tokens*; teto de 2 chamadas por banco); total da E3 ≈ US$ 0,57 de US$ 1 (D-E3-1).
+
+| Item | Registro |
+|---|---|
+| Conferência do orquestrador | 3 `head`s `pending` confirmados por consulta (`184da446` head 7, `71315a70` head 8, `89941a93` head 17); `summary.json` com os números do relatório do subagente |
+| Execução | `LLM_MEMORY_HOME=<saida>/<pergunta> uv run llm-memory consolidate` nos 3: código 0; `new_root 1` em cada; `linked_by = periodic` em `decisions`; saída em `<rascunho>/e3/m3_5/consolidate_3.txt` |
+| Resultado | `pending` 0 nos 20 bancos; `check` “no problems found” nos 3 (e nos outros 17, já conferidos); critério “nenhum `pending`” atendido (achado 25) |
+
+---
+
+## 13/12/2026 — E3: M3.5 (ensaio real e encerramento) — entregue
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** seção M3.5 e §8 do PRD da E3; achado 16 do PRD da E3 e achado 22 do PRD da E5a (resumos); saída da E5a (`summary.json` e `result.json`); `eval --help`.
+
+**Custo real:** US$ 0,3153 nesta execução (teto `--max-cost-usd 0.60`; código 0); total da E3 US$ 0,5371 de US$ 1 (D-E3-1).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele. Nenhum código, teste ou configuração alterado.
+
+| Submilestone | Entregue |
+|---|---|
+| M3.5.1 | `eval` nas 20 perguntas da E5a, 289 s; `outcomes` 10 `merge`, 20 `supersede`, 272 `new_root`, 3 recusas da regra 4; `succession` 17 `current`, 0 `obsolete`, 0 `wrong`, 1 `abstained`; `flat` 12, 1, 4, 1 |
+| M3.5.2 | `decisoes.md` (fora do repositório): 30 decisões, 27 certas, 0 erradas, 3 discutíveis; 1 `supersede` certo da E5a virou `new_root` (`9ea5eabc`, Havaí → Paris) |
+| M3.5.3 | `check` 0 nos 20; 896 aprovados em 3.13 (66 s) e 3.12 (100 s), cobertura 100%; credencial 0 |
+
+### Evidências por critério
+
+| Critério | Resultado |
+|---|---|
+| Gasto da E3 dentro de D-E3-1 | Atendido: US$ 0,5371 |
+| Nenhum `pending`; `check` 0 | **Reprova:** `check` 0 nos 20, mas 3 `head`s com `consolidated = 0` (`184da446` 7, `71315a70` 8, `89941a93` 17), as 3 recusas da regra 4 |
+| Taxa de erro e `current` | Atendido: 0 de 30 contra 1 de 28; `current` 17 contra 16 |
+| Credencial | Atendido: 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, `m3_5/` e `git log --all -p` |
+| Checklist da §8 | Aguarda o responsável |
+
+### Decisões e desvios
+- Ensaio que reprova não foi corrigido, por ordem da tarefa. Correção possível: o `eval` chamar `consolidate_pending` de novo depois de cada `event`, ou rodar `llm-memory consolidate` nos 3 bancos (cerca de US$ 0,01).
+- `031748ae` ficou `abstained` por erro do leitor (a `consolidation` ligou 4 → 5 certo), como na E5a.
+- O `flat` mudou (11 → 12 `current`) sem mudança de código nessa condição: variação do modelo.
+- Suíte em 3.12 com `UV_PROJECT_ENVIRONMENT` no rascunho; o `.venv` do projeto não foi trocado.
+
+### Pendente
+- Decidir o `pending` (3 `memory`), aprovação da M3.5, assinatura da DoD, merge e tag.
+
+---
+
 ## 13/12/2026 — E3: M3.4 aprovada por critérios
 
 **Branch:** `e3/consolidation`. Commits `feat(e3): M3.4` e `docs(e3)`; sem push (D23).
