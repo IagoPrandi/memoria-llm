@@ -93,3 +93,63 @@ def test_the_facade_writes_an_event_with_its_heads_in_one_transaction(layout):
         assert (event, memory_ids) == (1, [1])
         assert store.get_head(1).title == "Ana lives in Santos."
         assert store.triggers_of(1) == [Trigger(1, ("Ana mora",))]
+
+
+def _pending_head(store, event_id, title):
+    return store.create_head(title, triggers=[Trigger(event_id, ("e",))])
+
+
+def test_pending_queries_return_events_and_heads_by_ascending_id(layout):
+    with Store.open(layout) as store:
+        first, second, third = (
+            store.add_event(f"text {n}", None, None, "2026-12-13T00:00:00Z") for n in (1, 2, 3)
+        )
+        a = _pending_head(store, first, "a")
+        b = _pending_head(store, third, "b")
+        c = _pending_head(store, first, "c")
+        done = _pending_head(store, second, "done")
+        store.record_new_root(
+            done, linked_by="ingestion", model="m", decided_at="2026-12-13T10:00:00Z"
+        )
+
+        assert store.pending_events() == [first, third]
+        assert store.pending_heads_of(first) == [a, c]
+        assert store.pending_heads_of(third) == [b]
+        assert store.pending_heads_of(second) == []  # consolidada: não é lote
+
+
+def test_pending_queries_are_empty_without_pending_heads(layout):
+    with Store.open(layout) as store:
+        event = store.add_event("text", None, None, "2026-12-13T00:00:00Z")
+
+        assert store.pending_events() == []
+        assert store.pending_heads_of(event) == []
+
+
+def test_consolidated_heads_skips_pending_depths_and_the_excluded_events(layout):
+    meta = {"linked_by": "ingestion", "model": "m", "decided_at": "2026-12-13T10:00:00Z"}
+    with Store.open(layout) as store:
+        e1, e2, e3 = (
+            store.add_event(f"text {n}", None, None, "2026-12-13T00:00:00Z") for n in (1, 2, 3)
+        )
+        old = _pending_head(store, e1, "old")
+        store.record_new_root(old, **meta)
+        new = _pending_head(store, e2, "new")
+        store.record_supersede(new, old, **meta)  # `old` vai para as `depths`
+        other = _pending_head(store, e3, "other")
+        store.record_new_root(other, **meta)
+        _pending_head(store, e3, "pending")
+
+        assert store.consolidated_heads() == [(new, "new"), (other, "other")]
+        assert store.consolidated_heads(without_events=[e3]) == [(new, "new")]
+        assert store.consolidated_heads(without_events=[e2, e3]) == []
+        assert store.consolidated_heads(without_events=[e1]) == [(new, "new"), (other, "other")]
+
+
+def test_get_event_goes_through_the_facade(layout):
+    with Store.open(layout) as store:
+        event = store.add_event("text", "2026-12-01", "chat", "2026-12-13T00:00:00Z")
+
+        found = store.get_event(event)
+        assert found is not None and found.text == "text"
+        assert store.get_event(event + 1) is None

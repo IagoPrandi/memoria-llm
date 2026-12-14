@@ -313,12 +313,12 @@ def test_sqlite_integrity_reports_a_table_that_cannot_be_read(rich, home):
     assert_only(home, "sqlite_integrity", "cannot read the database", "heads")
 
 
-@pytest.mark.parametrize("version", [0, 2])
+@pytest.mark.parametrize("version", [0, 1, 3])
 def test_unknown_schema_version_is_reported(rich, home, version):
     with closing(sqlite3.connect(home / "memory.db")) as conn:
         conn.execute(f"PRAGMA user_version = {version}")
 
-    assert_only(home, "unknown_schema_version", f"user_version is {version}", "expected 1")
+    assert_only(home, "unknown_schema_version", f"user_version is {version}", "expected 2")
 
 
 def test_unknown_schema_version_skips_the_other_checks(rich, home):
@@ -328,7 +328,7 @@ def test_unknown_schema_version_skips_the_other_checks(rich, home):
         drop_triggers=("triggers_no_delete",),
     )
     with closing(sqlite3.connect(home / "memory.db")) as conn:
-        conn.execute("PRAGMA user_version = 2")
+        conn.execute("PRAGMA user_version = 3")
 
     assert_only(home, "unknown_schema_version")
 

@@ -11,6 +11,9 @@ recusa é `StorageError` e desfaz a transação sem gravar nada), a inserção d
 `memories`, a cópia dos `trigger`s (`merged`), a atualização do sucessor (`superseded`) e a remoção
 da linha de `leaving` em `heads`. Uma queda antes do `COMMIT` desfaz tudo; não há recuperação.
 `hook("before_commit")` roda dentro da transação, antes do `COMMIT` (em produção é `None`).
+
+*M3.2:* o corpo (`apply_exit`) roda numa transação já aberta, para `storage/outcomes.py` juntar a
+saída e a linha de `decisions` numa só transação; `exit_surface` abre a transação e o chama.
 """
 
 from llm_memory.storage.db import Database, Hook
@@ -31,38 +34,51 @@ def exit_surface(
 ) -> None:
     """Tira `leaving` da `surface` numa única transação (a fachada é `Store.exit_surface`)."""
     with db.transaction():
-        previous_id, memory_linked_by, title = _check_preconditions(
-            db, leaving, kind, successor, linked_by
-        )
-        if kind == "merged":
-            # O `linked_by` da `memory` `merged` é o informado; `previous_id` ela não tem.
-            memory_linked_by = linked_by
-        db.conn.execute(
-            "INSERT INTO memories (id, title, previous_id, isolated, merged_into, linked_by) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                leaving,
-                title,
-                previous_id,
-                1 if kind == "isolated" else 0,
-                successor if kind == "merged" else None,
-                memory_linked_by,
-            ),
-        )
-        if kind == "merged":
-            db.conn.execute(
-                "INSERT INTO triggers (event_id, memory_id, excerpts) "
-                "SELECT event_id, ?, excerpts FROM triggers WHERE memory_id = ?",
-                (successor, leaving),
-            )
-        elif kind == "superseded":
-            db.conn.execute(
-                "UPDATE heads SET previous_id = ?, linked_by = ?, consolidated = 1 WHERE id = ?",
-                (leaving, linked_by, successor),
-            )
-        db.conn.execute("DELETE FROM heads WHERE id = ?", (leaving,))
+        apply_exit(db, leaving, kind=kind, successor=successor, linked_by=linked_by)
         if hook is not None:
             hook("before_commit")
+
+
+def apply_exit(
+    db: Database,
+    leaving: int,
+    *,
+    kind: str,
+    successor: int | None = None,
+    linked_by: str | None = None,
+) -> None:
+    """Corpo de `exit_surface`: roda **dentro** de uma transação já aberta (quem chama a abre,
+    chama o `hook` e fecha)."""
+    previous_id, memory_linked_by, title = _check_preconditions(
+        db, leaving, kind, successor, linked_by
+    )
+    if kind == "merged":
+        # O `linked_by` da `memory` `merged` é o informado; `previous_id` ela não tem.
+        memory_linked_by = linked_by
+    db.conn.execute(
+        "INSERT INTO memories (id, title, previous_id, isolated, merged_into, linked_by) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            leaving,
+            title,
+            previous_id,
+            1 if kind == "isolated" else 0,
+            successor if kind == "merged" else None,
+            memory_linked_by,
+        ),
+    )
+    if kind == "merged":
+        db.conn.execute(
+            "INSERT INTO triggers (event_id, memory_id, excerpts) "
+            "SELECT event_id, ?, excerpts FROM triggers WHERE memory_id = ?",
+            (successor, leaving),
+        )
+    elif kind == "superseded":
+        db.conn.execute(
+            "UPDATE heads SET previous_id = ?, linked_by = ?, consolidated = 1 WHERE id = ?",
+            (leaving, linked_by, successor),
+        )
+    db.conn.execute("DELETE FROM heads WHERE id = ?", (leaving,))
 
 
 def _check_preconditions(

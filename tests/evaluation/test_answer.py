@@ -106,7 +106,7 @@ def test_an_unknown_condition_is_refused(succession_store):
 
 @pytest.mark.parametrize("memory_id", [3, 99])  # um `head` e um `id` que não existe
 def test_flat_refuses_an_id_that_is_not_a_superseded_memory(succession_store, memory_id):
-    with pytest.raises(ValueError, match=f"memory {memory_id} is not a superseded memory"):
+    with pytest.raises(ValueError, match=f"memory {memory_id} is not a memory outside the surface"):
         build_context(succession_store, FLAT, [memory_id])
 
 
@@ -141,3 +141,19 @@ def test_the_reader_asks_for_a_short_answer_in_the_json_schema(succession_store)
     assert SCHEMA["properties"] == {"answer": {"type": "string"}}
     assert SCHEMA["required"] == ["answer"]
     assert CONDITIONS == (SUCCESSION, FLAT)
+
+
+def test_flat_with_the_merged_and_isolated_memories_has_every_memory_once(store):
+    """1 superada pela 2; 3 é `isolated` (tardia da 1); 4 é `merged` na 2: nenhuma fica de fora."""
+    for n in range(1, 5):
+        store.add_event_with_heads(
+            f"fact x{n}", OCCURRED, "s", RECEIVED, [(f"Title {n}.", [f"x{n}"])]
+        )
+    kwargs = {"linked_by": "ingestion", "model": "m", "decided_at": RECEIVED}
+    store.record_new_root(1, **kwargs)
+    store.record_supersede(2, 1, **kwargs)
+    store.record_late_event(3, 1, **kwargs)
+    store.record_merge(4, 2, **kwargs)
+
+    assert ids_of(build_context(store, SUCCESSION, [])) == [2]
+    assert ids_of(build_context(store, FLAT, [1, 3, 4])) == [1, 2, 3, 4]

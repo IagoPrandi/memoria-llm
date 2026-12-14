@@ -8,6 +8,7 @@ from llm_memory.storage.check import Problem
 from llm_memory.storage.db import (
     SCHEMA_VERSION,
     Database,
+    Decision,
     Event,
     HeadRow,
     MemoryRow,
@@ -20,6 +21,7 @@ from llm_memory.storage.store import Store
 __all__ = [
     "SCHEMA_VERSION",
     "Database",
+    "Decision",
     "Event",
     "HeadRow",
     "Layout",

@@ -1,4 +1,4 @@
-"""SQLite do armazenamento (PRD E1, §5.0): conexão, esquema v1, operações e consultas.
+"""SQLite do armazenamento (PRD E1, §5.0; PRD E3, §5.3): conexão, esquema v2, operações e consultas.
 
 O SQLite é a verdade (princípio 1) e o único lugar onde a memória mora: os `head`s são linhas da
 tabela `heads` (D-E1-16). Toda conexão liga `foreign_keys`, usa `journal_mode=DELETE` e
@@ -19,7 +19,8 @@ from typing import Any, Self
 from llm_memory.storage.errors import StorageError
 from llm_memory.storage.layout import Layout
 
-SCHEMA_VERSION = 1
+# v2 (E3, D-E3-3): acrescenta `decisions`. Sem migração: um banco v1 é recusado e deve ser recriado.
+SCHEMA_VERSION = 2
 
 # Ponto de injeção de falha: chamado com o nome do ponto (`before_commit`); em produção é `None`.
 Hook = Callable[[str], None]
@@ -27,7 +28,7 @@ Hook = Callable[[str], None]
 # Quebras de linha de `str.splitlines()`; as duas últimas não são caracteres de controle (Zl, Zp).
 LINE_BREAKS = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
 
-# Esquema v1 como na §5.0, uma instrução por item (executadas na mesma transação).
+# Esquema v2 (§5.0 da E1 mais a §5.3 da E3), uma instrução por item (executadas na mesma transação).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,12 +66,25 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
 ) STRICT""",
     # `title` repetido não é colisão (D-E1-17): índice comum, consultado por `ids_for_title`.
     "CREATE INDEX heads_title ON heads(title)",
-    # Imutabilidade (§12.1, RF-20): events, memories e triggers nunca mudam; `heads` aceita
-    # UPDATE e DELETE.
+    # `decisions` (E3, D-E3-2): uma linha por `memory` nova, gravada na transação do efeito;
+    # `target_id` é nulo só em `new_root`.
+    """CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  memory_id INTEGER NOT NULL UNIQUE REFERENCES memory_ids(id),
+  outcome TEXT NOT NULL CHECK (outcome IN
+    ('merge', 'supersede', 'branch', 'late_event', 'new_root')),
+  target_id INTEGER REFERENCES memory_ids(id),
+  linked_by TEXT NOT NULL CHECK (linked_by IN ('ingestion', 'periodic')),
+  model TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  CHECK ((outcome = 'new_root') = (target_id IS NULL))
+) STRICT""",
+    # Imutabilidade (§12.1, RF-20): events, memories, triggers e decisions nunca mudam; `heads`
+    # aceita UPDATE e DELETE.
     *(
         f"""CREATE TRIGGER {table}_no_{verb.lower()} BEFORE {verb} ON {table}
 BEGIN SELECT RAISE(ABORT, '{table} is immutable: {verb} is not allowed'); END"""
-        for table in ("events", "memories", "triggers")
+        for table in ("events", "memories", "triggers", "decisions")
         for verb in ("UPDATE", "DELETE")
     ),
 )
@@ -101,6 +115,19 @@ class MemoryRow:
     isolated: bool
     merged_into: int | None
     linked_by: str | None
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Registro da aplicação de um resultado da `consolidation` a uma `memory` nova (§5.3)."""
+
+    id: int
+    memory_id: int
+    outcome: str
+    target_id: int | None
+    linked_by: str
+    model: str
+    decided_at: str
 
 
 @dataclass(frozen=True)
@@ -154,7 +181,7 @@ class Database:
     def open(cls, layout: Layout, *, write: bool) -> Self:
         """Abre o banco.
 
-        Para gravar: cria `home` e, num banco novo, o esquema v1 (sob demanda); termina
+        Para gravar: cria `home` e, num banco novo, o esquema v2 (sob demanda); termina
         com uma transação mínima de escrita (D-E1-14, achado 23 do PRD E1). Uma queda dentro da
         transação, antes do `COMMIT`, deixa um `memory.db-journal` com cabeçalho zerado, que o
         SQLite não trata como quente e só apaga na próxima transação de escrita; essa transação,
@@ -243,7 +270,7 @@ class Database:
             return
         raise StorageError(
             f"{self.path}: unsupported schema version {version}; this build supports only "
-            f"version {SCHEMA_VERSION} and never migrates silently"
+            f"version {SCHEMA_VERSION} and never migrates: recreate the database"
         )
 
     def _discard_stale_journal(self) -> None:
@@ -411,3 +438,71 @@ class Database:
         normalized = unicodedata.normalize("NFC", title)
         rows = self._rows("SELECT id FROM heads WHERE title = ? ORDER BY id", (normalized,))
         return [row[0] for row in rows]
+
+    def pending_events(self) -> list[int]:
+        """`id`s dos `event`s que têm `head` `pending` (`consolidated = 0`), em ordem crescente."""
+        rows = self._rows(
+            "SELECT DISTINCT t.event_id FROM triggers t JOIN heads h ON h.id = t.memory_id "
+            "WHERE h.consolidated = 0 ORDER BY t.event_id"
+        )
+        return [row[0] for row in rows]
+
+    def pending_heads_of(self, event_id: int) -> list[int]:
+        """`id`s dos `head`s `pending` com `trigger` do `event`, em ordem crescente (o lote)."""
+        rows = self._rows(
+            "SELECT h.id FROM heads h JOIN triggers t ON t.memory_id = h.id "
+            "WHERE h.consolidated = 0 AND t.event_id = ? ORDER BY h.id",
+            (event_id,),
+        )
+        return [row[0] for row in rows]
+
+    def consolidated_heads(self, *, without_events: Sequence[int] = ()) -> list[tuple[int, str]]:
+        """`(id, title)` dos `head`s consolidados, por `id`, sem os que têm `trigger` de algum dos
+        `event`s de `without_events` (as irmãs do lote não são candidatas; RF-15)."""
+        marks = ", ".join("?" for _ in without_events)
+        excluded = (
+            f"AND NOT EXISTS (SELECT 1 FROM triggers t WHERE t.memory_id = h.id "
+            f"AND t.event_id IN ({marks})) "
+            if without_events
+            else ""
+        )
+        rows = self._rows(
+            f"SELECT h.id, h.title FROM heads h WHERE h.consolidated = 1 {excluded}ORDER BY h.id",
+            tuple(without_events),
+        )
+        return [(id_, title) for id_, title in rows]
+
+    def get_decision(self, memory_id: int) -> Decision | None:
+        """A `decision` gravada para a `memory` nova `memory_id`, ou `None` se não há."""
+        rows = self._rows(
+            "SELECT id, memory_id, outcome, target_id, linked_by, model, decided_at "
+            "FROM decisions WHERE memory_id = ?",
+            (memory_id,),
+        )
+        return Decision(*rows[0]) if rows else None
+
+    def path_to_root(self, memory_id: int) -> list[int]:
+        """`id`s da `memory` (`head` ou não) até a raiz, seguindo `previous_id` (começa por ela).
+
+        `id` que não é `head` nem `memory` é `StorageError`, nunca lista vazia. Um laço na cadeia
+        (que o esquema não impede e o `check` não vê) também é `StorageError`, em vez de repetir
+        sem fim.
+        """
+        head = self.get_head(memory_id)
+        if head is not None:
+            previous_id = head.previous_id
+        else:
+            memory = self.get_memory(memory_id)
+            if memory is None:
+                raise StorageError(f"{self.path}: {memory_id} is neither a head nor a memory")
+            previous_id = memory.previous_id
+        path = [memory_id]
+        while previous_id is not None:
+            if previous_id in path:
+                raise StorageError(f"{self.path}: the chain of {memory_id} loops at {previous_id}")
+            path.append(previous_id)
+            memory = self.get_memory(previous_id)
+            if memory is None:
+                raise StorageError(f"{self.path}: previous {previous_id} is not in memories")
+            previous_id = memory.previous_id
+        return path

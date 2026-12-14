@@ -1,7 +1,7 @@
 """Execução e relatório da E5a (PRD E5a, §5.7, D-E5a-9): uma pergunta por vez, sem paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
-consolidação mínima depois de cada um), as respostas das duas condições e o julgamento, tudo
+consolidação da E3 depois de cada um), as respostas das duas condições e o julgamento, tudo
 gravado em `result.json` por último e de uma vez. Pergunta com `result.json` completo é pulada;
 sem ele, a pasta é apagada e a pergunta é refeita do zero. O teto de custo é conferido antes de cada
 pergunta, pelos *tokens* devolvidos pela API (`pricing.py`). Nenhuma mensagem traz conteúdo de
@@ -17,10 +17,11 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from llm_memory.consolidation.decide import OUTCOMES
+from llm_memory.consolidation.run import consolidate_event
 from llm_memory.evaluation.answer import CONDITIONS, answer_question, build_context
 from llm_memory.evaluation.dataset import Dataset, Question
 from llm_memory.evaluation.judge import LABELS, judge_question
-from llm_memory.evaluation.minimal_consolidation import consolidate_event
 from llm_memory.evaluation.pricing import cost_usd
 from llm_memory.ingestion.errors import IngestionError
 from llm_memory.ingestion.ingest import ingest
@@ -38,8 +39,9 @@ RESULT_KEYS = frozenset(
         "is_abstention",
         "event_ids",
         "memory_ids",
-        "supersedes",
-        "ignored",
+        "decisions",
+        "outcomes",
+        "refusals",
         "conditions",
         "diagnostic",
         "stages",
@@ -172,8 +174,8 @@ def _run_question(
     }
     event_ids: list[int] = []
     memory_ids: list[list[int]] = []
-    supersedes: list[list[int]] = []
-    ignored = 0
+    outcomes = dict.fromkeys(OUTCOMES, 0)
+    refusals: list[list] = []
     try:
         with Store.open(Layout(folder)) as store:
             for event in question.events:
@@ -190,22 +192,38 @@ def _run_question(
                     ingested.input_tokens,
                     ingested.output_tokens,
                 )
-                consolidated = consolidate_event(store, clients["consolidation"], ingested.event_id)
+                consolidated = consolidate_event(
+                    store,
+                    clients["consolidation"],
+                    ingested.event_id,
+                    linked_by="ingestion",
+                    model=models["consolidation"],
+                )
                 _count(
                     stages["consolidation"],
                     consolidated.calls,
                     consolidated.input_tokens,
                     consolidated.output_tokens,
                 )
+                if consolidated.llm_error is not None:
+                    raise LLMError(consolidated.llm_error)
                 event_ids.append(ingested.event_id)
                 memory_ids.append(list(ingested.memory_ids))
-                supersedes.extend([old, new] for old, new in consolidated.supersedes)
-                ignored += consolidated.ignored
+                for outcome, count in consolidated.outcomes.items():
+                    outcomes[outcome] += count
+                refusals.extend([r.memory_id, r.rule] for r in consolidated.refusals)
 
-            superseded = [old for old, _ in supersedes]
+            decisions = []
+            for memory_id in (m for ids in memory_ids for m in ids):
+                decision = store.get_decision(memory_id)  # sem linha: recusada, ainda `pending`
+                if decision is not None:
+                    decisions.append([memory_id, decision.outcome, decision.target_id])
+            heads = {head_id for head_id, _ in store.heads_list()}
+            # `flat`: toda `memory` extraída, uma vez: os `head`s e as que saíram da `surface`.
+            not_heads = [m for ids in memory_ids for m in ids if m not in heads]
             answers: dict[str, str] = {}
             for condition in CONDITIONS:
-                context = build_context(store, condition, superseded)
+                context = build_context(store, condition, not_heads)
                 answer = answer_question(clients["answer"], question, context)
                 _count(stages["answer"], 1, answer.input_tokens, answer.output_tokens)
                 answers[condition] = answer.text
@@ -223,8 +241,9 @@ def _run_question(
         "is_abstention": question.abstention,
         "event_ids": event_ids,
         "memory_ids": memory_ids,
-        "supersedes": supersedes,
-        "ignored": ignored,
+        "decisions": decisions,
+        "outcomes": outcomes,
+        "refusals": refusals,
         "conditions": {
             condition: {"answer": answers[condition], "label": verdict.labels[condition]}
             for condition in CONDITIONS
@@ -272,8 +291,10 @@ def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date
             "abstention": sum(result["is_abstention"] for result in results),
         },
         "labels": labels,
-        "supersedes": sum(len(result["supersedes"]) for result in results),
-        "ignored": sum(result["ignored"] for result in results),
+        "outcomes": {
+            outcome: sum(result["outcomes"][outcome] for result in results) for outcome in OUTCOMES
+        },
+        "refusals": sum(len(result["refusals"]) for result in results),
         "diagnostic": {
             key: sum(result["diagnostic"][key] for result in results)
             for key in ("surface_has_obsolete", "surface_has_current")
@@ -309,7 +330,9 @@ def format_summary(summary: dict) -> str:
     cost = summary["cost"]
     lines += [
         "",
-        f"Supersedes: {summary['supersedes']} (ignored decisions: {summary['ignored']})",
+        "Outcomes: "
+        + ", ".join(f"{outcome} {count}" for outcome, count in summary["outcomes"].items())
+        + f" (refusals: {summary['refusals']})",
         f"Surface diagnostic: obsolete value in {diagnostic['surface_has_obsolete']} "
         f"and current value in {diagnostic['surface_has_current']} "
         f"of {questions['total']} questions",
