@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **PRD v1.0 aprovado; implementação suspensa pelo responsável** (14/12/2026): D-E7-1 a D-E7-9 decididas; o responsável pediu que a E7 não seja implementada, então a M7.1 não começou e o portão segue fechado até nova ordem. Antes: **Rascunho** (14/12/2026). |
+| Status | **PRD v1.0 e M7.1 aprovados** (14/12/2026): implementação retomada por ordem do responsável; 5 perguntas de valor anterior confirmadas e lista do ensaio fixada em D-E7-5 (§2.3). Antes: PRD v1.0 aprovado e implementação suspensa (14/12/2026). |
 
 ---
 
@@ -55,6 +55,15 @@ Fonte: `longmemeval_oracle.json` (o mesmo da E5b e da E6), PRDs e WORKLOGs do pr
 | 4 | **Efeito medido da conferência** | PRD da E6, n.º 22: 20 respostas, `0ddfec37` `other_version` → `correct`, 19 `correct` → `correct`; respostas mais longas e com ressalvas; custo por resposta 0,0229 × 0,0119 (com distratores) e 0,0149 × 0,0069 (sem) | O ensaio da E7 mede em perguntas que não guiaram o desenho; a regressão é a métrica principal (D-E7-6) |
 | 5 | **Custo previsto por pergunta** | Pelos números da E6 (PRD da E6, n.º 15, 19 e 22): extração e `consolidation` de 6 `event`s ≈ US$ 0,0295; `succession` 0,0058; `agent` com conferência 0,0229 (a resposta antes da conferência sai da mesma execução, sem custo a mais); `flat_dated` 0,0065; juiz com 4 rótulos ≈ 0,0030. **≈ US$ 0,068 por pergunta**; 14 perguntas ≈ US$ 0,95 | Cabe em US$ 1,00 com teto `--max-cost-usd 0.95` (D-E7-1) |
 | 6 | **Juiz** | O esquema tem `label_a`, `label_b`, `label_c` e `asks_for`; a ordem das condições vem de `CONDITIONS` | Quarto rótulo para `agent_checked`, mesmas regras de rótulo; respostas iguais antes e depois são julgadas igualmente (uma chamada por pergunta) |
+
+### 2.3 Medições da M7.1 (14/12/2026)
+
+Fonte: `longmemeval_oracle.json` baixado de novo no rascunho (SHA-256 igual ao da E5a); script descartável `m71.py`, nada gasto.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 7 | **Valor anterior confirmado em 5 das 6 candidatas** | Nas falas do usuário (D-E5a-4): `c5e8278d` Johnson → Winters; `5d3d2817` *marketing specialist* numa *startup* → *senior marketing analyst*; `dccbc061` ateu convicto → explorando o budismo; `36580ce8` achou que era resfriado → bronquite (a resposta esperada é o valor que substituiu a crença anterior); `61f8c8f8` 5K em 45 min no ano anterior → 35 min (resposta: a diferença, 10 min; as duas sessões são do mesmo dia) | As 5 entram no ensaio (D-E7-5) |
+| 8 | **`6456829e` não é valor que mudou** | “5 tomato plants initially” e “3 plants” de pepino, em sessões diferentes; nenhum valor posterior substitui o inicial e a resposta (8) é uma soma | Fica de fora (D-E7-5) |
 
 ## 3. Escopo
 
@@ -155,18 +164,18 @@ A aprovação de cada milestone é dada pelo responsável depois de conferir os 
 
 Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a lista do ensaio. Nenhum código de produção; scripts descartáveis no rascunho, resultados no WORKLOG. A aprovação da M7.1 é a aprovação deste PRD.
 
-- [ ] **M7.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M7.1 aprovado** (14/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M7.1.1** — Para cada candidata do achado 2, a evidência do valor anterior e do atual está nas falas do usuário (D-E5a-4) e a resposta esperada é um valor que mudou
-- [ ] **M7.1.2** — Lista do ensaio fixada em D-E7-5 (9 de *knowledge update* e 5 de valor anterior)
-- [ ] **M7.1.3** — Ajustes registrados neste PRD (§2.3, decisões)
+- [x] **M7.1.1** — Para cada candidata do achado 2, a evidência do valor anterior e do atual está nas falas do usuário (D-E5a-4) e a resposta esperada é um valor que mudou *achados 7 e 8*
+- [x] **M7.1.2** — Lista do ensaio fixada em D-E7-5 (9 de *knowledge update* e 5 de valor anterior) *D-E7-5*
+- [x] **M7.1.3** — Ajustes registrados neste PRD (§2.3, decisões) *§2.3*
 
 **Critérios de aprovação**
 
-- [ ] 5 perguntas de valor anterior confirmadas, com o trecho de cada evidência citado no WORKLOG.
-- [ ] Nenhum gasto de API; nenhum dado do LongMemEval dentro do repositório.
+- [x] 5 perguntas de valor anterior confirmadas, com o trecho de cada evidência citado no WORKLOG. *`m71.py` no rascunho*
+- [x] Nenhum gasto de API; nenhum dado do LongMemEval dentro do repositório. *`git status`*
 
 ### M7.2 — *Harness* com conferência
 
@@ -273,7 +282,7 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 | D-E7-2 | Onde o *harness* fica e como é exposto? | M7.2 | **Proposta**: módulo de produto `harness.py`, usado pela CLI (`ask`) e pelo `eval`; o servidor MCP continua com as ferramentas de leitura, sem conferência; ferramenta MCP `ask` só depois do ensaio, se a conferência se pagar **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-3 | Qual a conferência? | M7.2 | **Proposta**: um turno sempre, com o texto do PRD da E6, n.º 22, sem mudança: “Before I accept it, check your answer against the question. Does every part of it answer exactly what was asked, as stated by the memories or events you opened, without inferring anything? Check in particular any period, date, place, person or occurrence the question names: the memories must state it, not just be compatible with it. If something is not stated, use the tools to look further (for example, follow `previous` or open an event), or say you don't know. Then give only your final answer.”; até 4 turnos a mais. Também para “não sei”: pular exigiria julgar a resposta **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-4 | O que acontece no limite de turnos? | M7.2 | **Proposta**: sem resposta, com a fase (`read` ou `check`); a CLI sai com código 7. Devolver a resposta inicial seria um *fallback* que esconde a falha da conferência **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
-| D-E7-5 (D-E6-8) | Quais perguntas? | M7.1, M7.5 | **Proposta**: as 9 primeiras de *knowledge update* inéditas na ordem do arquivo (`d7c942c3`, `69fee5aa`, `7401057b`, `cf22b7bf`, `a2f3aa27`, `c7dc5443`, `06db6396`, `3ba21379`, `dad224aa`) e 5 de valor anterior confirmadas na M7.1 entre as 6 do achado 2; 4 distratores do `_s` por pergunta, como na E6 **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
+| D-E7-5 (D-E6-8) | Quais perguntas? | M7.1, M7.5 | **Proposta**: as 9 primeiras de *knowledge update* inéditas na ordem do arquivo (`d7c942c3`, `69fee5aa`, `7401057b`, `cf22b7bf`, `a2f3aa27`, `c7dc5443`, `06db6396`, `3ba21379`, `dad224aa`) e 5 de valor anterior confirmadas na M7.1 entre as 6 do achado 2; 4 distratores do `_s` por pergunta, como na E6 **Decidido em 14/12/2026** (lista fixada na M7.1: as 9 acima e `c5e8278d`, `5d3d2817`, `dccbc061`, `36580ce8`, `61f8c8f8`; `6456829e` fora, achado 8) (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-6 (D22) | Qual a meta do O1 na E7? | M7.5 | **Proposta**, fixada antes do ensaio: nas 14 perguntas, (a) nenhuma pergunta `correct` em `agent` deixa de ser `correct` em `agent_checked`; (b) `agent_checked` com pelo menos tantos `correct` quanto a `flat_dated`. Custo por resposta registrado, sem meta **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-7 | Usar o Jev para decidir quando conferir? | — | **Proposta**: fora da E7. Exige chave e fornecedor novos e calibração com dados rotulados; candidato a etapa posterior, se o custo da conferência pesar **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-8 | Qual modelo responde no *harness*? | M7.4 | **Proposta**: `LLM_MEMORY_ANSWER_MODEL`, padrão `claude-sonnet-5-5` (o mesmo do `eval`, D-E5a-6); `--answer-model` do `eval` continua **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |

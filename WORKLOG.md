@@ -4,6 +4,32 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E7: M7.1 (reconhecimento) entregue e aprovada; implementação retomada
+
+**Branch:** `e7/harness-conferencia`. Commit `docs(e7): PRD da harness-conferencia e M7.1 (reconhecimento) aprovada`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** Status, §1, §2, §3, §5 a §9 do PRD da E7; cabeçalho e situação das etapas do PRD mãe; topo do WORKLOG.
+
+O responsável: “implemente e7” e “e7 foi aprovado”.
+
+| Item | Registro |
+|---|---|
+| Dados | `longmemeval_oracle.json` baixado de novo no rascunho (o anterior foi apagado): 15.388.478 bytes, SHA-256 `821a2034…38620c`, igual ao da E5a |
+| M7.1.1 | 5 confirmadas, trechos abaixo; `6456829e` fora (contagem inicial sem valor que a substitua; resposta é soma) |
+| M7.1.2 | D-E7-5: 9 de *knowledge update* (posições 5, 54–60 e 63 entre as 78, na ordem do arquivo) e as 5 abaixo |
+| Custo | Nenhum; nenhum dado do LongMemEval no repositório |
+
+Evidências (falas do usuário):
+- `c5e8278d` (esperado: Johnson): “my old name was Johnson, but now it's Winters”.
+- `5d3d2817` (esperado: *marketing specialist at a small startup*): “my previous role as a marketing specialist at a small startup” e “my new role as a senior marketing analyst”.
+- `dccbc061` (esperado: *a staunch atheist*): “my previous stance on spirituality - I used to be a staunch atheist”.
+- `36580ce8` (esperado: *bronchitis*): “a bad case of bronchitis that I initially thought was just a cold”.
+- `61f8c8f8` (esperado: 10 minutos): “I've done a 5K run last year, but it took me 45 minutes” e “recently finished a 5K in 35 minutes”.
+
+Próximo: M7.2 (*harness* com conferência), delegada a subagente.
+
+---
+
 ## 14/12/2026 — E7: PRD v1.0 aprovado; implementação suspensa
 
 **Branch:** `e7/harness-conferencia`.
