@@ -4,6 +4,27 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.3 aprovada por critérios
+
+**Branch:** `e3/consolidation`. Commits `feat(e3): M3.3` e `docs(e3)`; sem push (D23).
+
+**Documentos abertos antes da tarefa:** relatório do subagente e da correção; entrada “M3.3 — entregue” deste WORKLOG (linha das mutações); `consolidation/decide.py`; `<rascunho>/e3/mutacoes_m3_3.txt`.
+
+**Implementação:** subagente Sonnet, esforço high (retomada depois de queda no meio de um lote). Uma rodada de correção: a tabela de mutações salva era anterior ao último ajuste de teste (64/65); rodada final gravada às 21:20, 65/65.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M3.3 é intermediária |
+| Tudo atendido | 3 submilestones e 6 critérios com teste nomeado (entrada de entrega) |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos; 893 aprovados, 9 `slow` fora, 41,3 s; cobertura 100% (`candidates.py`, `context.py`, `decide.py`, `run.py` 100%); mutações 65 de 65 mortas (relatado pelo subagente; tabela final conferida em `<rascunho>/e3/mutacoes_m3_3.txt`) |
+| Nada a decidir | Refinos `*M3.3:*` sem mudar regra: `LLMError` capturado em `consolidate_event` (o motivo e o `event` ficam no resultado); gravação do lote só depois das duas chamadas; `isolated`/`merged` da regra 2 recusados pelo armazenamento (regra 5). Prompt de sistema da chamada 2 igual ao da 3.ª rodada da M3.1 (lido em `decide.py`) |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M3.3` OK |
+| Escopo | `consolidation/`, consultas em `storage/`, `tests/consolidation/`, `tests/storage/test_store.py`, PRD da E3 e WORKLOG; `cli.py`, `evaluation/`, `ingestion/`, `llm.py` intocados |
+
+Para depois (sem decisão agora): a chamada 1 leva todos os `head`s consolidados, e os `excerpts` de um nó crescem com os `merge`s — tamanho do contexto, D17 (E4) e R3.
+
+---
+
 ## 13/12/2026 — E3: M3.3 (Passos 1–3, regras e `consolidate_pending`) — entregue
 
 **Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.

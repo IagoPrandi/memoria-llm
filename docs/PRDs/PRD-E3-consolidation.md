@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **M3.3 entregue, aguardando aprovação** (13/12/2026): pacote `consolidation/` com os passos 1 a 3, as cinco regras, `consolidate_event` e `consolidate_pending`, testado só com o `FakeClient`. Antes: **M3.2 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M3.3 concluída e aprovada por critérios** (13/12/2026): pacote `consolidation` com os passos 1–3, as regras da §5.5 e `consolidate_pending`; próximo: M3.4. Antes: **M3.2 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -365,30 +365,30 @@ Objetivo: o armazenamento sabe aplicar os cinco resultados e registrar cada um, 
 
 Objetivo: do lote de `memory` novas aos resultados aplicados, com o `FakeClient`.
 
-- [ ] **M3.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M3.3 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M3.3.1** — Passo 1 (`candidates.py`): lote, candidatos sem `siblings`, chamadas evitadas (C vazio; nenhuma Nᵢ com candidato), `enum` por chamada, marca de mesmo `title`
+- [x] **M3.3.1** — Passo 1 (`candidates.py`): lote, candidatos sem `siblings`, chamadas evitadas (C vazio; nenhuma Nᵢ com candidato), `enum` por chamada, marca de mesmo `title`
   *Evidência:* `tests/consolidation/test_candidates.py` (16 testes) e `test_consolidate_run.py::test_without_candidates_…`, `…::test_with_no_related_memory_only_call_1_happens`; consultas novas em `tests/storage/test_store.py` (4).
-- [ ] **M3.3.2** — Passos 2 e 3 (`context.py`, `decide.py`): caminhos com `excerpts`, *schema* com `enum`, as cinco regras da §5.5
+- [x] **M3.3.2** — Passos 2 e 3 (`context.py`, `decide.py`): caminhos com `excerpts`, *schema* com `enum`, as cinco regras da §5.5
   *Evidência:* `test_context.py` (5 testes) e `test_decide.py` (26 casos: *schema*, *prompt* literal, regras 1 a 5, decisão ausente ou repetida).
-- [ ] **M3.3.3** — `consolidate_event` e `consolidate_pending` (§5.6): ordem dos `event`s, parada na primeira recusa ou `LLMError`, contagens, *tokens*
+- [x] **M3.3.3** — `consolidate_event` e `consolidate_pending` (§5.6): ordem dos `event`s, parada na primeira recusa ou `LLMError`, contagens, *tokens*
   *Evidência:* `test_consolidate_run.py` (28 casos): `test_pending_goes_through_the_events_in_ascending_order`, `test_pending_stops_at_the_first_event_with_a_refusal`, `test_pending_stops_at_the_first_llm_error_and_reports_it`; *tokens* 200/20 em duas chamadas.
 
 **Critérios de aprovação**
 
-- [ ] Cada um dos cinco resultados sai de um roteiro do `FakeClient` e fica gravado (teste por resultado).
+- [x] Cada um dos cinco resultados sai de um roteiro do `FakeClient` e fica gravado (teste por resultado).
   *Evidência:* `test_merge_is_recorded`, `test_supersede_is_recorded`, `test_branch_is_recorded`, `test_late_event_is_recorded`, `test_new_root_chosen_in_call_2_is_recorded` e `test_all_five_outcomes_in_one_batch` (`decisions` e efeito conferidos).
-- [ ] Cada regra da §5.5 tem teste de recusa: a `memory` fica `pending`, sem linha em `decisions`, e a recusa traz `id` e regra, sem texto.
+- [x] Cada regra da §5.5 tem teste de recusa: a `memory` fica `pending`, sem linha em `decisions`, e a recusa traz `id` e regra, sem texto.
   *Evidência:* `test_rule_1_…` (3), `test_rule_2_…` (4 casos), `test_rule_3_…` (5), `test_rule_4_…` (6), `test_rule_5_…` e as quatro conferências da chamada 1 (`test_each_call_1_check_refuses_only_that_memory`); `assert_stays_pending` confere `pending`, sem `decision` e que nenhum `title`, `excerpt` ou texto de `event` aparece na regra.
-- [ ] Nenhuma `sibling` aparece como candidata (RF-15), inclusive depois de um `merge` que copiou `trigger`s.
+- [x] Nenhuma `sibling` aparece como candidata (RF-15), inclusive depois de um `merge` que copiou `trigger`s.
   *Evidência:* `test_a_sibling_already_consolidated_is_not_a_candidate`, `test_a_head_that_received_a_merge_of_the_batch_stops_being_a_candidate`, `test_resume_after_a_merge_no_longer_offers_the_merged_head`.
-- [ ] Retomada: `consolidate_pending` depois de uma queda no meio de um lote aplica só o que faltou.
+- [x] Retomada: `consolidate_pending` depois de uma queda no meio de um lote aplica só o que faltou.
   *Evidência:* `test_resume_after_a_crash_applies_only_what_is_missing` (2.ª `record_new_root` levanta; a nova chamada decide só a `memory` restante, 1 chamada, 2 linhas em `decisions`).
-- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas).
+- [x] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas).
   *Evidência:* 65 de 65 mortas (`<rascunho>/e3/mutar_m3_3.py`, saída em `mutacoes_m3_3.txt`); um mutante equivalente descartado.
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%; nenhum teste chama a API.
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%; nenhum teste chama a API.
   *Evidência:* lint e formatação limpos; 893 aprovados, 9 `slow` fora; cobertura 100% (`consolidation/*`, `storage/db.py`, `storage/store.py`); só `FakeClient`, rede bloqueada (`conftest.py` da pasta).
 
 ### M3.4 — `consolidate`, `ingest` e `eval` na CLI
