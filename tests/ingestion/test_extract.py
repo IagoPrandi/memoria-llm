@@ -51,10 +51,13 @@ def test_the_first_call_sends_the_prompt_the_schema_and_the_event():
     assert call["messages"] == [{"role": "user", "content": f"<event>\n{TEXT}\n</event>"}]
 
 
-def test_the_system_prompt_is_the_final_text_from_m2_1():
+def test_the_system_prompt_has_the_title_rule_of_m6_2():
     assert SYSTEM_PROMPT.startswith("You extract long-term memories from the text of an event")
     assert SYSTEM_PROMPT.endswith("Prefer short spans (a clause or a sentence).")
-    assert 'Example: "Ana lives in Santos."' in SYSTEM_PROMPT
+    assert "The title must state every value its excerpts give" in SYSTEM_PROMPT
+    assert "One fact per memory" in SYSTEM_PROMPT
+    assert '"The user has had the cat Luna for about 9 months."' in SYSTEM_PROMPT
+    assert "no dates unless they are the fact itself" not in SYSTEM_PROMPT
 
 
 def test_a_paraphrase_is_fixed_by_the_first_retry():
