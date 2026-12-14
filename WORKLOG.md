@@ -4,6 +4,38 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: D-E8-15 decidida; M8.9 e M8.10 incluídas
+
+**Branch:** `e8/sintese-list-heads`. Sem commit.
+
+O responsável: “ao invés de bloquear, marque que o trigger com um tag que indique se houve parafrase ou não”.
+
+| Item | Registro |
+|---|---|
+| D-E8-15 | Paráfrase persistente grava a `memory` com `paraphrase = 1` no `trigger`; a nova tentativa continua; `description` vazia continua recusada |
+| D-E8-14 | Substituída por D-E8-15 (sem diagnóstico pago) |
+| M8.9 | Esquema v4, extração, leitura e `eval` com a marca; delegada a subagente (`effort` high: esquema e integridade de dados persistidos) |
+| M8.10 | Novo ensaio; orçamento a decidir pelo responsável |
+
+---
+
+## 14/12/2026 — E8: M8.8 interrompida no ensaio
+
+**Branch:** `e8/sintese-list-heads`. Sem commit. **Custo real autorizado:** D-E8-13: US$ 1,40; `--max-cost-usd 1.20`; uma execução.
+
+| Item | Registro |
+|---|---|
+| Hashes | oracle `821a2034…38620c` e `_s` `d6f21ea9…c3a442`, iguais |
+| `eval` | Código 1, 216 s; saída em `m88/` no rascunho; sem `summary.json` |
+| Completas | `0a995998` (US$ 0,1352; 4 condições `wrong`, como na M8.6) e `6d550036` (US$ 0,1633; `agent_plain`, `agent` e `agent_checked` `correct`) |
+| Interrupção | `gpt4_59c863d7`: “no valid memory was extracted; nothing was saved; 2 discarded: invalid description” |
+| Gasto | ≈ US$ 0,31 (0,2985 nas completas + extração parcial) |
+| Não feito | Conferência, `ask`, `check`, suíte 3.12/3.13, credencial: ensaio não chegou ao fim; nada reexecutado |
+
+Pendente: D-E8-14 (diagnóstico, correção e novo ensaio, ≈ US$ 1,45).
+
+---
+
 ## 14/12/2026 — E8: M8.7 aprovada por critérios
 
 **Branch:** `e8/sintese-list-heads`. Commits `4a25abb` (código) e `docs(e8): M8.6 entregue, M8.7 aprovada por critérios`, sem push.

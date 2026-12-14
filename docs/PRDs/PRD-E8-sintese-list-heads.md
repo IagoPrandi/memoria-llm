@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.7 concluída e aprovada por critérios** (14/12/2026): no teste descartável, 0 piora (`agent_plain` 5, `agent` 6, `agent_checked` 7 de 8), US$ 0,4094; M8.8 (novo ensaio) em andamento. Antes: M8.6 entregue; M8.7 e M8.8 propostas (14/12/2026). |
+| Status | **M8.9 em implementação** (14/12/2026): D-E8-15 decidida pelo responsável (paráfrase marca o `trigger` em vez de bloquear). Antes: M8.8 interrompida por `description` recusada (14/12/2026). |
 
 ---
 
@@ -85,6 +85,7 @@ Fonte: um `llm-memory eval` real (8 perguntas de D-E8-9, 10 distratores, `--max-
 | 21 | **As 3 pioras da conferência são excesso de cautela** | `6d550036`: “Data Mining … solo work, nothing says you led it” (esperado 2); `gpt4_59c863d7`: tira o Tiger I por ser “diorama” (esperado 5); `3a704032`: “last month” vira “2 ou 3” (esperado 3). O texto `CHECK` pede “without inferring anything” e que a memória “state it, not just be compatible” | A conferência troca a leitura comum das palavras do usuário por dúvida. Ajuste no texto da conferência (D-E8-12) |
 | 22 | **Com os textos novos, o `agent` não piora e abre a memória certa** | Teste descartável (M8.7.3), 8 bancos da M8.6, juiz único sobre as 4 respostas: `agent_plain` 5, `agent` 6, `agent_checked` 7, `flat_dated` 5 `correct`. `gpt4_d84a3211`: o `agent` abriu `memory` 26, 58 e 64 e a conferência seguiu `previous` até a 33 (US$ 120): respondeu US$ 185, `correct` (na M8.6 o `agent` errou). `6d550036`: o `agent` acertou na M8.6 e agora errou (1 projeto; esperado 2), a conferência corrigiu. Limite de turnos atingido: 0 de 8 | A regra de D-E8-11 corrige a piora do achado 20 sem custo de turnos; o rótulo do `agent` em `6d550036` varia entre execuções (uma amostra por condição) |
 | 23 | **A conferência deixa de piorar e passa a corrigir** | `agent` → `agent_checked`: 0 pioras e 1 melhora (`6d550036`, de 1 para 2 projetos); as outras 7 mantêm o rótulo. `agent_checked` passa de 4 (M8.6) para 7 `correct`; só `0a995998` segue `wrong` nas 4 condições. Custo médio por resposta: leitura US$ 0,0251, com conferência US$ 0,0477 (M8.6: 0,0163 e 0,0457) | O `CHECK` novo (D-E8-12) elimina o excesso de cautela do achado 21 nesta amostra; 8 perguntas não excluem piora em outras (ressalva de D-E8-13) |
+| 24 | **Ensaio da M8.8 interrompido por `description` recusada** | `eval` código 1, 216 s: `0a995998` (US$ 0,1352) e `6d550036` (0,1633) completas; em `gpt4_59c863d7`, um `event` teve as 2 `memory`s descartadas por `invalid description` depois das novas tentativas e a ingestão parou (“no valid memory was extracted; nothing was saved”). Extração com 16–17 chamadas para ≈ 13 `event`s por pergunta. Gasto ≈ US$ 0,31 | A regra de D-E8-3/D-E8-10 pode apagar um `event` inteiro; as palavras recusadas não são registradas (achado 15). Diagnóstico antes de rodar de novo (D-E8-14) |
 
 ## 3. Escopo
 
@@ -313,6 +314,32 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da M8.7, dentro de D-E8-13. Critérios e Definition of Done da M8.6 passam para cá; meta de D-E8-8 com a parte (b) estendida a `agent` → `agent_checked` (sem piora).
 
+### M8.9 — Paráfrase marcada no `trigger` em vez de bloqueada (D-E8-15)
+
+*Pedido do responsável (14/12/2026): “ao invés de bloquear, marque que o trigger com um tag que indique se houve parafrase ou não”.*
+
+- [ ] **M8.9 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M8.9.1** — `triggers.paraphrase` (INTEGER NOT NULL, 0 ou 1); `SCHEMA_VERSION = 4`; `Trigger` com `paraphrase`; `merged` copia; `check` e imutabilidade cobrem a coluna
+- [ ] **M8.9.2** — Extração: paráfrase pede nova tentativa como hoje; persistente, grava com `paraphrase = 1`; `description` vazia continua recusada
+- [ ] **M8.9.3** — Leitura: `list_heads` com o prefixo `[paraphrase] ` nas `description`s marcadas; `open_memory` com `paraphrase`; frase nas `INSTRUCTIONS`
+- [ ] **M8.9.4** — `eval`: `trigger`s marcados e `memory`s descartadas por pergunta e no `summary.json`
+
+**Critérios de aprovação**
+
+- [ ] Paráfrase persistente grava a `memory` com `paraphrase = 1`, nunca a descarta (mutação).
+- [ ] O banco recusa `paraphrase` fora de 0 e 1 e ausente; banco v3 recusado com a mensagem de recriar (mutação).
+- [ ] `merged` leva `paraphrase` ao destino (mutação).
+- [ ] `ruff`, formatação e suíte inteira limpos; cobertura na meta do projeto.
+
+### M8.10 — Ensaio real e encerramento (proposta)
+
+- [ ] **M8.10 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta (a), (b) e (c)), com o código da M8.9; orçamento a decidir (proposta: US$ 1,40 com `--max-cost-usd 1.20`). Definition of Done passa para cá.
+
 ### Resumo e sequência
 
 | Milestone | Depende de | Esforço estimado |
@@ -324,7 +351,9 @@ Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da 
 | M8.5 Avaliação | M8.4; D-E8-7, D-E8-8 | 0,5 d |
 | M8.6 Ensaio e encerramento | M8.3, M8.5; D-E8-1, D-E8-6, D-E8-8 | 0,5 d |
 | M8.7 Ajuste (proposta) | M8.6; D-E8-11 a D-E8-13 | 0,25 d |
-| M8.8 Novo ensaio (proposta) | M8.7; D-E8-13 | 0,25 d |
+| M8.8 Novo ensaio (interrompido) | M8.7; D-E8-13 | 0,25 d |
+| M8.9 Paráfrase marcada | M8.8; D-E8-15 | 0,5 d |
+| M8.10 Ensaio e encerramento | M8.9 | 0,25 d |
 | **Total** | | **≈ 2,25 dias úteis** (macroetapa nova, sem estimativa no PRD mãe) |
 
 ## 8. Definition of Done da E8
@@ -356,6 +385,8 @@ Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da 
 | D-E8-11 | Como evitar que o `agent` responda só pelos `triggers`? | M8.7 | **Decidido em 14/12/2026 com a variante do responsável:** ao não achar a informação na `memory` aberta, mesmo conferindo o `event`, retroagir pelo `previous` repetindo a busca até a semente ou até um nó que registre explicitamente que a informação não existe. Texto: “Triggers only point to a memory: never answer from them, or conclude that something is missing, without opening the memory. For counts, totals, amounts or lists, open every candidate memory. When an opened memory, including the full text of its events (open_event when an event comes back truncated), does not state the information asked, go back: open its `previous` and repeat the same search there (the memory, then its events), version after version, until you find the information, reach the first version (one without `previous`), or reach a memory or event that explicitly states that the information does not exist. Only then say you don't know.” **Proposta**: acrescentar às `INSTRUCTIONS`: “Triggers only point to a memory: never answer from them or conclude that something is missing without opening the memory. For counts, totals, amounts or lists, open every candidate memory, and when an opened memory does not state the detail asked (an amount, a date), follow `previous`: older versions may hold it.” (achado 20) |
 | D-E8-12 | Como evitar que a conferência piore respostas? | M8.7 | **Decidido em 14/12/2026** (responsável confirmou a proposta; conferência mantida, D-E8-6 continua obrigatória); implementado em `4a25abb`. **Proposta**: trocar no `CHECK` “without inferring anything … must state it, not just be compatible with it” por: “Keep the ordinary meaning of the user's own words (a solo project is one the user leads; a kit used in a diorama is a kit; “last month” said recently is within the last month). Change the answer only if an opened memory or event contradicts it or the fact asked is not there at all; do not turn a definite count into a range or a doubt.” (achado 21) |
 | D-E8-13 (D19) | Qual o orçamento do ajuste? | M8.7, M8.8 | **Decidido em 14/12/2026** (responsável confirmou a proposta): US$ 0,60 na M8.7.3 e US$ 1,40 na M8.8 (`--max-cost-usd 1.20`). **Proposta**: US$ 0,60 no teste descartável da M8.7 (8 perguntas × `agent`/`agent_checked` ≈ US$ 0,06 + juiz) e US$ 1,40 no novo ensaio com `--max-cost-usd 1.20` (o teto é conferido entre perguntas e uma pergunta custou até US$ 0,16, achado 18): **US$ 2,00** a mais. Ressalva: 8 perguntas não garantem ausência de piora em outras; o ajuste é medido nas mesmas perguntas que o motivaram |
+| D-E8-14 | Como seguir depois da interrupção da M8.8 (achado 24)? | M8.8 | Proposta **substituída pelo responsável em 14/12/2026** por D-E8-15 (marcar em vez de bloquear). Proposta: (1) diagnóstico de até US$ 0,05: extrair de novo só as sessões de `gpt4_59c863d7` com o *prompt* atual, registrando as palavras recusadas, para ver se é paráfrase de fato ou artefato da regra (por exemplo `s` de “user's”, números escritos de outro jeito); (2) se for artefato, corrigir a regra num submilestone com teste, sem afrouxar o bloqueio de paráfrase; (3) novo ensaio completo das 8 perguntas, US$ 1,40 com `--max-cost-usd 1.20`. Total ≈ US$ 1,45 a mais (o saldo de D-E8-13, ≈ US$ 1,09, não cobre as 8) |
+| D-E8-15 | Paráfrase bloqueia ou marca o `trigger`? | M8.9 | **Decidido pelo responsável em 14/12/2026:** marca. A conferência de palavras de D-E8-3 continua e continua pedindo nova tentativa (D20, até 2); se a paráfrase persiste, a `memory` é gravada e o `trigger` leva `paraphrase = 1` em vez de ser descartado. `description` vazia continua recusada. Altera D-E8-3 e D-E8-10. Implementação proposta pelo orquestrador: coluna `triggers.paraphrase` (0/1, NOT NULL), esquema v4 sem migração; `list_heads` mostra a `description` marcada com o prefixo `[paraphrase] `; `open_memory` leva `paraphrase` em cada `trigger`; uma frase nas `INSTRUCTIONS`; o `eval` conta `trigger`s marcados e `memory`s descartadas (achado 15) |
 
 ## 10. Riscos
 
