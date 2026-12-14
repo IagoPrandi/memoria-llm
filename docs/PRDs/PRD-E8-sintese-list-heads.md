@@ -340,7 +340,7 @@ Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da 
 
 - [ ] **M8.10 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
-Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta (a), (b) e (c)), com o código da M8.9; orçamento a decidir (proposta: US$ 1,40 com `--max-cost-usd 1.20`). Definition of Done passa para cá.
+Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta (a), (b) e (c)), com o código da M8.9; orçamento de D-E8-16 (US$ 1,40, `--max-cost-usd 1.20`). Definition of Done passa para cá.
 
 ### Resumo e sequência
 
@@ -389,6 +389,7 @@ Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta 
 | D-E8-13 (D19) | Qual o orçamento do ajuste? | M8.7, M8.8 | **Decidido em 14/12/2026** (responsável confirmou a proposta): US$ 0,60 na M8.7.3 e US$ 1,40 na M8.8 (`--max-cost-usd 1.20`). **Proposta**: US$ 0,60 no teste descartável da M8.7 (8 perguntas × `agent`/`agent_checked` ≈ US$ 0,06 + juiz) e US$ 1,40 no novo ensaio com `--max-cost-usd 1.20` (o teto é conferido entre perguntas e uma pergunta custou até US$ 0,16, achado 18): **US$ 2,00** a mais. Ressalva: 8 perguntas não garantem ausência de piora em outras; o ajuste é medido nas mesmas perguntas que o motivaram |
 | D-E8-14 | Como seguir depois da interrupção da M8.8 (achado 24)? | M8.8 | Proposta **substituída pelo responsável em 14/12/2026** por D-E8-15 (marcar em vez de bloquear). Proposta: (1) diagnóstico de até US$ 0,05: extrair de novo só as sessões de `gpt4_59c863d7` com o *prompt* atual, registrando as palavras recusadas, para ver se é paráfrase de fato ou artefato da regra (por exemplo `s` de “user's”, números escritos de outro jeito); (2) se for artefato, corrigir a regra num submilestone com teste, sem afrouxar o bloqueio de paráfrase; (3) novo ensaio completo das 8 perguntas, US$ 1,40 com `--max-cost-usd 1.20`. Total ≈ US$ 1,45 a mais (o saldo de D-E8-13, ≈ US$ 1,09, não cobre as 8) |
 | D-E8-15 | Paráfrase bloqueia ou marca o `trigger`? | M8.9 | **Decidido pelo responsável em 14/12/2026:** marca. A conferência de palavras de D-E8-3 continua e continua pedindo nova tentativa (D20, até 2); se a paráfrase persiste, a `memory` é gravada e o `trigger` leva `paraphrase = 1` em vez de ser descartado. `description` vazia continua recusada. Altera D-E8-3 e D-E8-10. Implementação proposta pelo orquestrador: coluna `triggers.paraphrase` (0/1, NOT NULL), esquema v4 sem migração; `list_heads` mostra a `description` marcada com o prefixo `[paraphrase] `; `open_memory` leva `paraphrase` em cada `trigger`; uma frase nas `INSTRUCTIONS`; o `eval` conta `trigger`s marcados e `memory`s descartadas (achado 15) |
+| D-E8-16 (D19) | Orçamento da M8.10? | M8.10 | **Decidido em 14/12/2026** (responsável confirmou a proposta): US$ 1,40, `--max-cost-usd 1.20`, uma execução |
 
 ## 10. Riscos
 

@@ -4,6 +4,19 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: D-E8-16 decidida; M8.10 autorizada
+
+**Branch:** `e8/sintese-list-heads`.
+
+O responsável: “aprovado, rode o ensaio da M8.10”.
+
+| Item | Registro |
+|---|---|
+| **Custo real autorizado** | D-E8-16: US$ 1,40; `--max-cost-usd 1.20`; uma execução, mais um `ask` real |
+| M8.10 | Delegada a subagente até a entrega |
+
+---
+
 ## 14/12/2026 — E8: M8.9 (Paráfrase marcada no trigger) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; sem correção). Commits `ede46ab` (código) e `docs(e8): M8.9 aprovada por critérios`, sem push. Conferência: M8.9 intermediário; `effort` high (esquema e dados persistidos); M8.9.1–M8.9.4 e 4 critérios com teste; suíte inteira reexecutada: 1.128 passaram, 79,7 s, cobertura 100%; mutações 5/5 (relatado pelo subagente); nada a decidir (refinos: API `(title, description, excerpts, paraphrase)`; contagem no `eval` só das `memory`s recém-gravadas); verificadores sem `FALHA`.
