@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E6** (§13.1), objetivos O1, O3 e O5 (§2), RF-02, RF-22 a RF-25 (§7.1, §7.4), RNF-02, RNF-03, riscos R1 e R3, decisões D6, D10, D19, D22 |
 | Pré-requisitos | E0 a E5b concluídas (tags `e0-fundacao` … `e5b-avaliacao`; merge da E5b `6725eae`) |
 | Branch | `e6/leitura-extracao`, criada a partir de `feat/memoria-llm` em 14/12/2026, depois do merge da E5b (tag `e6-leitura-extracao` no commit de merge) |
-| Status | **PRD v1.0 e M6.1 aprovados** (14/12/2026): D-E6-1 a D-E6-10 decididas (propostas confirmadas pelo responsável). Próximo: M6.2. Antes: **Rascunho** (14/12/2026). |
+| Status | **M6.2 concluída e aprovada por critérios** (14/12/2026): `title` com o valor e a ocorrência no *prompt* de extração (D-E6-6). Próximo: M6.3. Antes: **PRD v1.0 e M6.1 aprovados** (14/12/2026). |
 
 ---
 
@@ -265,18 +265,18 @@ dela (Portão do SKILL.md; `verificar_portao.py`).
 
 ### M6.2 — Extração com valores no `title`
 
-- [ ] **M6.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M6.2 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M6.2.1** — `SYSTEM_PROMPT` com o texto da §5.2; o resto de `extract.py` sem mudança
-- [ ] **M6.2.2** — Testes de `tests/ingestion/test_extract.py` atualizados
+- [x] **M6.2.1** — `SYSTEM_PROMPT` com o texto da §5.2; o resto de `extract.py` sem mudança *`test_the_system_prompt_has_the_title_rule_of_m6_2`*
+- [x] **M6.2.2** — Testes de `tests/ingestion/test_extract.py` atualizados *`tests/ingestion/test_extract.py`*
 
 **Critérios de aprovação**
 
-- [ ] O *prompt* enviado contém o texto da §5.2 e não contém mais “no dates unless they are the fact itself”.
-- [ ] Verificação literal e novas tentativas (D20) com os mesmos testes da E2 passando.
-- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta do `pyproject.toml`.
+- [x] O *prompt* enviado contém o texto da §5.2 e não contém mais “no dates unless they are the fact itself”. *`test_the_system_prompt_has_the_title_rule_of_m6_2`*
+- [x] Verificação literal e novas tentativas (D20) com os mesmos testes da E2 passando. *`tests/ingestion/test_extract.py`*
+- [x] Lint, formatação e suíte rápida limpos; cobertura na meta do `pyproject.toml`. *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M6.3 — Leitura no modelo de *skill* e servidor MCP
 

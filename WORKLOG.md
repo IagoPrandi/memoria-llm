@@ -4,6 +4,47 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E6: M6.2 (Extração com valores no `title`) — entregue e aprovada por critérios
+
+**Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `src/llm_memory/ingestion/extract.py` (linhas 1–30: docstring e `SYSTEM_PROMPT`) e `tests/ingestion/test_extract.py` (linhas 1–60).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M6.2.1 | Linha do `title` do `SYSTEM_PROMPT` trocada pelo texto da §5.2 (D-E6-6); comentário do módulo diz que o *prompt* é o da M2.1 com o `title` da M6.2. Resto de `extract.py` intacto |
+| Testes | `test_the_system_prompt_is_the_final_text_from_m2_1` renomeado para `test_the_system_prompt_has_the_title_rule_of_m6_2`: confere a frase nova, “One fact per memory”, o segundo exemplo e a ausência de “no dates unless they are the fact itself” |
+
+### Evidências (critérios da M6.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| *Prompt* com o texto da §5.2 e sem a frase antiga | `test_the_system_prompt_has_the_title_rule_of_m6_2`: passou |
+| Verificação literal e novas tentativas (D20) | demais testes de `tests/ingestion/test_extract.py`, inalterados: passaram |
+| Lint, formatação, suíte e cobertura | ver Suíte abaixo |
+
+- **Mutações:** nenhuma (texto de *prompt*, SKILL.md §7).
+- **Suíte:** lint e formatação limpos; testes: 954 passaram, 11 desmarcados, 43,42 s; cobertura total 100%; `ingestion/extract.py` 100%.
+
+### Decisões de implementação e desvios
+
+- Nenhuma chamada à API; testes só com o `FakeClient`.
+- O teste também confere o segundo exemplo da §5.2 (`The user has had the cat Luna for about 9 months.`).
+
+**Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente).
+
+| Conferência do orquestrador | Resultado |
+|---|---|
+| Escopo | `git diff --stat`: só `extract.py`, `test_extract.py`, PRD da E6 e WORKLOG |
+| Texto da §5.2 | Diff de `extract.py` conferido: linha do `title` igual ao texto decidido (D-E6-6); resto do *prompt* intacto |
+| Suíte rápida | `ruff check` e `ruff format --check` limpos; 954 passaram, 11 desmarcados, 51 s; cobertura 100% |
+| Documentos | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --etapa E6 --milestone M6.2`: OK |
+| Mutações | Nenhuma: texto de *prompt*, sem regra de integridade (SKILL.md §7) |
+
+---
+
 ## 14/12/2026 — E6: PRD v1.0 e M6.1 aprovados
 
 **Branch:** `e6/leitura-extracao` ainda não criada (a E5b não teve merge). Sem commit: o PRD da E6 entra no git junto da branch, depois da E5b.
