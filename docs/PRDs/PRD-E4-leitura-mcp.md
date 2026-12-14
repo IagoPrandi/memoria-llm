@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E4** (§13.1), requisitos RF-22 a RF-26 (§7.4), RF-27 (só `serve`, §7.5), RNF-01 a RNF-03, RNF-05, RNF-07, RNF-08, risco R3, decisões D6, D7, D15, D17, D19, D21, D25 |
 | Pré-requisitos | E0, E1, E2, E5a e E3 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`) |
 | Branch | `e4/leitura-mcp`, criada a partir de `feat/memoria-llm` (tag `e4-leitura-mcp` no commit de merge) |
-| Status | **M4.2 concluída e aprovada por critérios** (13/12/2026): leitura em `read/reader.py` e `readable_siblings`; próximo: M4.3. Antes: **PRD v1.0 e M4.1 aprovados** (13/12/2026). |
+| Status | **M4.3 concluída e aprovada por critérios** (13/12/2026): servidor MCP em `mcp_server.py` com as quatro ferramentas; próximo: M4.4. Antes: **M4.2 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -217,6 +217,7 @@ Regras:
   não é erro: o `event` já está gravado e o resultado traz `refusals`, `llm_error` e `pending`
   (D-E3-8). Qualquer outra exceção não é capturada.
 - Nenhuma ferramenta escreve em `stdout` ou `stderr` (achado 13).
+- *M4.3:* a fábrica de clientes roda a cada `ingest_event`, dentro da trava, na ordem extração e `consolidation` (como `run_ingest`); o banco ausente é testado antes de abrir (`layout.db_path.is_file()`), e a mensagem é `no memory database yet: call ingest_event to record an event first`.
 - *M4.1:* cada ferramenta declara o tipo do resultado (`TypedDict` ou modelo `pydantic`), para o SDK gerar o esquema de saída e o `structuredContent`; com `-> dict`, o cliente recebe só texto JSON indentado, 19,5% maior (achado 15).
 
 ### 5.6 CLI (`cli.py`) — RF-27, D-E4-5
@@ -332,20 +333,20 @@ Objetivo: as três funções de leitura sobre o `Store` (§5.3, §5.4).
 
 Objetivo: as quatro ferramentas num `MCPServer`, com `ingest_event` completo (§5.5).
 
-- [ ] **M4.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M4.3 aprovado** (13/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M4.3.1** — Dependência `mcp>=2.3,<3` no `pyproject.toml` e no `uv.lock` (D-E4-1)
-- [ ] **M4.3.2** — `build_server` com `list_heads`, `open_memory`, `open_event` e `instructions` (§5.5)
-- [ ] **M4.3.3** — `ingest_event` com extração, `consolidation` e trava; mapeamento de erros para `ToolError`
+- [x] **M4.3.1** — Dependência `mcp>=2.3,<3` no `pyproject.toml` e no `uv.lock` (D-E4-1) — *`uv lock --check`*
+- [x] **M4.3.2** — `build_server` com `list_heads`, `open_memory`, `open_event` e `instructions` (§5.5) — *`test_the_server_lists_the_four_tools_with_input_and_output_schemas`, `test_the_three_read_tools_return_structured_results`*
+- [x] **M4.3.3** — `ingest_event` com extração, `consolidation` e trava; mapeamento de erros para `ToolError` — *`test_ingest_event_saves_extracts_and_consolidates_with_the_two_models`, `test_each_expected_error_reaches_the_client_as_a_tool_error_with_its_message`*
 
 **Critérios de aprovação**
 
-- [ ] Testes em memória (`Client` do SDK, `FakeClient`, rede bloqueada) para as quatro ferramentas, para cada erro da §5.5 com a mensagem original e para a recusa da `consolidation` como resultado (não erro).
-- [ ] Duas chamadas simultâneas a `ingest_event` não geram decisão duplicada nem `StorageError`; leitura não altera o arquivo do banco.
-- [ ] Mutação registrada para cada regra de integridade nova (trava, `mode=ro`, erro sem mensagem), todas mortas.
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes em memória (`Client` do SDK, `FakeClient`, rede bloqueada) para as quatro ferramentas, para cada erro da §5.5 com a mensagem original e para a recusa da `consolidation` como resultado (não erro). — *`test_the_three_read_tools_return_structured_results`, `test_ingest_event_saves_extracts_and_consolidates_with_the_two_models`, `test_each_expected_error_reaches_the_client_as_a_tool_error_with_its_message`, `test_a_storage_error_reaches_the_client_with_its_message`, `test_a_consolidation_refusal_is_a_result_with_the_memory_left_pending`, `test_a_consolidation_llm_error_is_a_result_with_the_memory_left_pending`, `test_reading_without_a_database_says_to_ingest_first_and_creates_nothing`*
+- [x] Duas chamadas simultâneas a `ingest_event` não geram decisão duplicada nem `StorageError`; leitura não altera o arquivo do banco. — *`test_two_simultaneous_ingest_events_never_duplicate_a_decision_nor_fail`, `test_reading_never_changes_the_database_file`*
+- [x] Mutação registrada para cada regra de integridade nova (trava, `mode=ro`, erro sem mensagem), todas mortas. — *`mutar.py mutacoes_m4_3.json`: 7/7 mortas*
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. — *`uv run --no-sync ruff check`, `ruff format --check`, `pytest -q -m "not slow"`: 917 passaram, cobertura 100%*
 
 ### M4.4 — `serve` na CLI
 

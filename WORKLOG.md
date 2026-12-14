@@ -4,6 +4,55 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E4: M4.3 (Servidor MCP) — entregue e aprovada por critérios
+
+**Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `docs/PRDs/PRD-E4-leitura-mcp.md` (§5.2, §5.5, §5.7 a §5.9 e a M4.3), `read/reader.py`, `cli.py` (`run_ingest`, `run_consolidate`), `consolidation/run.py`, `ingestion/ingest.py`, `storage/db.py`, `storage/store.py`, `llm.py`, `config.py`, testes de partida da CLI.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M4.3.1 | `mcp>=2.3,<3` em `pyproject.toml`; `uv.lock` atualizado (mcp 2.3.0) |
+| M4.3.2 | `mcp_server.py`: `build_server(config, client_factory)`; `list_heads`, `open_memory` e `open_event` com resultados tipados (`TypedDict` de `read/reader.py`), `Store` em `mode=ro` aberto e fechado por chamada; banco ausente: `ToolError` que manda registrar um `event` primeiro |
+| M4.3.3 | `ingest_event`: `prepare_event` → `ingest` → `consolidate_pending(linked_by="ingestion")` sob `threading.Lock`; resultado `IngestView` tipado; erros esperados viram `ToolError` com a mensagem original |
+| Testes | `tests/test_mcp_server.py` (19 testes) |
+
+### Evidências (critérios da M4.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Quatro ferramentas, erros e recusa como resultado | `test_the_server_lists_the_four_tools_*`, `test_the_three_read_tools_*`, `test_ingest_event_*`, `test_each_expected_error_*` (6 casos), `test_a_storage_error_*`, `test_a_consolidation_refusal_*`, `test_a_consolidation_llm_error_*`: passam |
+| Concorrência e leitura sem escrita | `test_two_simultaneous_ingest_events_never_duplicate_a_decision_nor_fail` (cerca de 0,7 s; sem a trava falha), `test_reading_never_changes_the_database_file`: passam |
+| Mutações | 7/7 mortas |
+| Qualidade | lint e formatação limpos; 917 passaram, 10 desmarcados, 46 s; cobertura 100% |
+
+- **Mutações:** 7/7 mortas (`<rascunho>/e4/mutacoes_m4_3.json`, saída em `<rascunho>/e4/mutacoes_m4_3.txt`): trava, `mode=ro`, erro esperado como exceção comum, erro sem a mensagem original, recusa da `consolidation` como erro, leitura criando o banco ausente, `pending`.
+- **Suíte:** lint e formatação limpos; 917 passaram, 10 desmarcados, 46 s; cobertura total 100%; `mcp_server.py` 100%.
+
+### Decisões de implementação e desvios
+
+- A fábrica de clientes roda a cada `ingest_event`, dentro da trava, na ordem extração e `consolidation`; o `_count_pending` da CLI foi repetido em `mcp_server.py` (uma linha) para não importar a CLI e não mexer nela.
+- `tests/conftest.py` não mudou: no Windows o laço do `asyncio` liga dois `socket`s em `127.0.0.1`, e a fixture `block_network` recusa até isso. `test_mcp_server.py` tem uma fixture local que libera só o *loopback*; a rede de fora segue bloqueada e `test_the_network_is_blocked` continua valendo.
+- `ConfigError` está no mapeamento (§5.5), mas nada no caminho do servidor o levanta hoje: o teste o provoca com uma fábrica que o lança.
+
+### Conferência do orquestrador (aprovação por critérios)
+
+| Condição | Conferido |
+|---|---|
+| Elegível | M4.3 é intermediária |
+| Escopo | `git diff --stat`: `pyproject.toml` (só `mcp>=2.3,<3`, D-E4-1), `uv.lock`, `mcp_server.py`, `tests/test_mcp_server.py`, PRD e WORKLOG; `tests/conftest.py` difere só no fim de linha (CRLF no disco) e fica fora do commit |
+| Suíte | `ruff check` e `ruff format --check` limpos; 917 aprovados, 10 desmarcados, 46,4 s; cobertura 100% |
+| Mutações | 7/7 mortas, relatado pelo subagente (`<rascunho>/e4/mutacoes_m4_3.txt`) |
+| Integração | Diff de `mcp_server.py` lido contra a §5.5: conexão por chamada, `mode=ro` sem criar banco, trava no `ingest_event`, erros esperados como `ToolError`, recusa da `consolidation` como resultado, nada em `stdout` |
+| Nada a decidir | Refinos sem mudar regra: fixture local que libera só o *loopback* nos testes do servidor (o laço do `asyncio` no Windows precisa dele); `ConfigError` mantido no mapeamento da §5.5; nenhum custo real |
+| Documentos | `verificar_prd.py` sem FALHA; `verificar_portao.py --milestone M4.3`: OK |
+
+Esforço do subagente: high (concorrência: trava e conexão por *thread*).
+
+---
+
 ## 13/12/2026 — E4: M4.2 (Leitura e siblings) — entregue e aprovada por critérios
 
 **Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.
