@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from llm_memory import cli
-from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, FLAT_DATED, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, AGENT_PLAIN, FLAT_DATED
 from llm_memory.evaluation.judge import assignment
 from llm_memory.llm import FakeClient, LLMError, scripted_turn
 
@@ -73,7 +73,7 @@ def clean_environment(monkeypatch):
 
 def question_replies(question_id: str) -> list[dict]:
     labels = {
-        SUCCESSION: "correct",
+        AGENT_PLAIN: "correct",
         AGENT: "correct",
         AGENT_CHECKED: "correct",
         FLAT_DATED: "other_version",
@@ -84,7 +84,8 @@ def question_replies(question_id: str) -> list[dict]:
         {"memories": [NEW]},
         {"links": [{"memory": "2", "related": ["1"]}]},  # consolidation, chamada 1
         {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},  # chamada 2
-        {"answer": "40 laps."},  # succession
+        scripted_turn("40 laps."),  # harness sem `triggers`, leitura (`agent_plain`)
+        scripted_turn("40 laps."),  # harness sem `triggers`, conferência (`agent_plain`)
         scripted_turn("40 laps."),  # harness, leitura (`agent`)
         scripted_turn("40 laps."),  # harness, conferência (`agent_checked`)
         {"answer": "20 laps."},  # flat_dated
@@ -129,7 +130,7 @@ def test_eval_runs_without_llm_memory_home_and_prints_the_table(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert len(client.calls) == 18  # 9 por pergunta: leitura e conferência do `agent`, 1 turno cada
+    assert len(client.calls) == 20  # 10 por pergunta: 2 chamadas do *harness* de 2 turnos cada
     assert "Labels, current questions" in captured.out
     assert "Questions: 2 (2 current value, 0 previous value, 0 abstention)" in captured.out
     assert "Objective O1: met" in captured.out
@@ -427,7 +428,7 @@ def test_no_message_and_no_output_file_contains_the_value_of_the_key(
     out = tmp_path / "saida"
     argv = eval_argv(dataset_file, out, "--limit", "2")
     broken = replies_for("q01", "q02")
-    broken[9] = LLMError("Anthropic API returned HTTP status 500")
+    broken[10] = LLMError("Anthropic API returned HTTP status 500")
 
     codes = [
         run_cli(eval_argv(dataset_file, repo / "dentro"), FakeClient([]), repo),  # recusado

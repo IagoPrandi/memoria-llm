@@ -183,5 +183,5 @@ def test_eval_help_names_the_four_conditions(capsys):
         cli.main(["eval", "--help"])
 
     out = " ".join(capsys.readouterr().out.split())
-    for condition in ("succession", "agent", "agent_checked", "flat_dated"):
+    for condition in ("agent_plain", "agent", "agent_checked", "flat_dated"):
         assert condition in out

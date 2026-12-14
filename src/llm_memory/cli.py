@@ -62,7 +62,8 @@ COMMANDS = {
     "check": "check the integrity of the memory without changing anything",
     "ask": "answer a question from the memory; the answer is checked before it is printed",
     "eval": (
-        "measure the conditions succession, agent, agent_checked (the checked answer) and "
+        "measure the conditions agent_plain (checked answer, list_heads without triggers), "
+        "agent, agent_checked (the checked answer, with the synthesis of the triggers) and "
         "flat_dated on LongMemEval questions"
     ),
     "serve": "start the MCP server (stdio)",

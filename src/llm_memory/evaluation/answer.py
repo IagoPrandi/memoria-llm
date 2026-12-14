@@ -1,10 +1,10 @@
-"""Leitor da E5a/E5b (PRD E5b, §5.6, D-E5a-5, D-E5b-3): responde com as `memory` de cada condição.
+"""Leitor da E5a/E5b (PRD E5b, §5.6, D-E5a-5, D-E5b-3): responde com as `memory` de `flat_dated`.
 
-`succession` recebe só os `head`s; `flat_dated` recebe toda `memory` extraída, uma vez (os `head`s
-e as que saíram da `surface`), cada uma precedida da data do `event` que a criou e em ordem de
-data. Na `succession` a lista é por `id` crescente, sem datas; cada `memory` traz `title` e
+`flat_dated` recebe toda `memory` extraída, uma vez (os `head`s e as que saíram da `surface`),
+cada uma precedida da data do `event` que a criou e em ordem de data; cada `memory` traz `title` e
 `excerpts`. A mensagem só tem a data da pergunta, as `memory` e a pergunta: o leitor nunca recebe
-a evidência nem a resposta esperada. (A condição `agent` está em `agent.py`.)
+a evidência nem a resposta esperada. (As condições `agent_plain`, `agent` e `agent_checked` vêm do
+*harness*, em `harness.py`.)
 """
 
 from collections.abc import Collection
@@ -14,11 +14,11 @@ from llm_memory.evaluation.dataset import Question
 from llm_memory.llm import LLMClient
 from llm_memory.storage.store import Store
 
-SUCCESSION = "succession"
+AGENT_PLAIN = "agent_plain"
 AGENT = "agent"
 AGENT_CHECKED = "agent_checked"
 FLAT_DATED = "flat_dated"
-CONDITIONS = (SUCCESSION, AGENT, AGENT_CHECKED, FLAT_DATED)
+CONDITIONS = (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
 SYSTEM = (
     "Answer the user's question using only the memories below, which are what you remember about "
     "the user. Be brief: one short sentence with the answer. If the memories do not contain the "
@@ -41,13 +41,10 @@ class Answer:
 
 
 def build_context(store: Store, condition: str, memory_ids: Collection[int]) -> str:
-    """Contexto de `succession` (só os `head`s) ou de `flat_dated` (os `head`s e as `memories`
-    `memory_ids`, as que saíram da `surface`, em ordem de data e `id`). `ValueError` se a condição
-    não é uma dessas, se um `id` não é uma `memory` fora da `surface` ou se o `event` que criou
-    uma `memory` não tem `occurred_at`."""
-    if condition == SUCCESSION:
-        titles = dict(store.heads_list())
-        return _block(store, titles, sorted(titles), None)
+    """Contexto de `flat_dated` (os `head`s e as `memories` `memory_ids`, as que saíram da
+    `surface`, em ordem de data e `id`). `ValueError` se a condição não é `flat_dated`, se um `id`
+    não é uma `memory` fora da `surface` ou se o `event` que criou uma `memory` não tem
+    `occurred_at`."""
     if condition != FLAT_DATED:
         raise ValueError(f"unknown condition {condition!r}")
     titles = dict(store.heads_list())
@@ -69,13 +66,11 @@ def _creation_date(store: Store, memory_id: int) -> str:
     return occurred_at[:10]
 
 
-def _block(
-    store: Store, titles: dict[int, str], ids: list[int], dates: dict[int, str] | None
-) -> str:
+def _block(store: Store, titles: dict[int, str], ids: list[int], dates: dict[int, str]) -> str:
     lines = []
     for memory_id in ids:
         excerpts = [e for trigger in store.triggers_of(memory_id) for e in trigger.excerpts]
-        label = f"[{memory_id}]" if dates is None else f"[{memory_id}] ({dates[memory_id]})"
+        label = f"[{memory_id}] ({dates[memory_id]})"
         lines.append(f"{label} {titles[memory_id]}\n    excerpts: {' | '.join(excerpts)}")
     return "\n".join(lines)
 

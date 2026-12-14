@@ -1,4 +1,4 @@
-"""Leitor (PRD E5b, §5.6, M5b.3.2): contextos de `succession` e `flat_dated`; `FakeClient`."""
+"""Leitor (PRD E5b, §5.6, M5b.3.2): contexto de `flat_dated`; `FakeClient`."""
 
 import re
 
@@ -7,10 +7,10 @@ import pytest
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
+    AGENT_PLAIN,
     CONDITIONS,
     FLAT_DATED,
     SCHEMA,
-    SUCCESSION,
     SYSTEM,
     SYSTEM_FLAT_DATED,
     answer_question,
@@ -66,12 +66,9 @@ def make_question() -> Question:
     )
 
 
-def test_both_contexts_share_the_heads_and_only_flat_dated_adds_the_superseded(succession_store):
-    succession = ids_of(build_context(succession_store, SUCCESSION, [1]))
+def test_flat_dated_has_the_heads_and_the_superseded_each_memory_once(succession_store):
     flat_dated = ids_of(build_context(succession_store, FLAT_DATED, [1]))
 
-    assert succession == [2, 3, 4]  # só os `head`s, por `id`
-    assert set(flat_dated) - set(succession) == {1}
     assert sorted(flat_dated) == [1, 2, 3, 4]  # cada `memory` uma vez
 
 
@@ -88,20 +85,12 @@ def test_flat_dated_has_the_date_of_each_event_in_date_then_id_order(succession_
     assert "T07:15" not in flat_dated  # só a data, sem a hora
 
 
-def test_succession_has_no_dates_and_ignores_the_superseded_ids_it_is_given(succession_store):
-    succession = build_context(succession_store, SUCCESSION, [1])
-
-    assert succession == build_context(succession_store, SUCCESSION, [])
-    assert "[3] The user swims 40 laps.\n    excerpts: I swim 40 laps | forty now" in succession
-    assert "2023" not in succession
-
-
 def test_flat_dated_without_superseded_memories_is_the_heads(succession_store):
     assert ids_of(build_context(succession_store, FLAT_DATED, [])) == [2, 4, 3]
 
 
-# as condições do `agent` não têm contexto de texto
-@pytest.mark.parametrize("condition", ["dated", AGENT, AGENT_CHECKED])
+# as condições do *harness* não têm contexto de texto
+@pytest.mark.parametrize("condition", ["dated", "succession", AGENT_PLAIN, AGENT, AGENT_CHECKED])
 def test_an_unknown_condition_is_refused(succession_store, condition):
     with pytest.raises(ValueError, match=f"unknown condition '{condition}'"):
         build_context(succession_store, condition, [])
@@ -124,7 +113,7 @@ def test_the_reader_gets_the_date_the_memories_and_the_question_and_never_the_ev
     succession_store,
 ):
     client = FakeClient([{"answer": "40 laps."}])
-    context = build_context(succession_store, SUCCESSION, [1])
+    context = build_context(succession_store, FLAT_DATED, [1])
 
     answer = answer_question(client, make_question(), context)
 
@@ -150,7 +139,7 @@ def test_the_reader_asks_for_a_short_answer_in_the_json_schema(succession_store)
     assert client.calls[0]["schema"] == SCHEMA
     assert SCHEMA["properties"] == {"answer": {"type": "string"}}
     assert SCHEMA["required"] == ["answer"]
-    assert CONDITIONS == (SUCCESSION, AGENT, AGENT_CHECKED, FLAT_DATED)
+    assert CONDITIONS == (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
 
 
 def test_the_flat_dated_system_prompt_adds_that_recent_memories_prevail(succession_store):
@@ -179,7 +168,6 @@ def test_flat_dated_with_the_merged_and_isolated_memories_has_every_memory_once(
     store.record_late_event(3, 1, **kwargs)
     store.record_merge(4, 2, **kwargs)
 
-    assert ids_of(build_context(store, SUCCESSION, [])) == [2]
     flat_dated = build_context(store, FLAT_DATED, [1, 3, 4])
     assert ids_of(flat_dated) == [1, 4, 2, 3]  # por data: 01 (a 1), 03 (a 4), 05 (a 2), 09 (a 3)
     # A data é a do `event` que criou a `memory`, não a de um `event` que se ligou depois.

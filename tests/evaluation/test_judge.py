@@ -4,7 +4,7 @@ from itertools import permutations
 
 import pytest
 
-from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, CONDITIONS, FLAT_DATED, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, AGENT_PLAIN, CONDITIONS, FLAT_DATED
 from llm_memory.evaluation.dataset import EvidenceTurn, Question
 from llm_memory.evaluation.judge import (
     ASKS_FOR,
@@ -18,7 +18,7 @@ from llm_memory.evaluation.run import DEFAULT_JUDGE_MODEL
 from llm_memory.llm import FakeClient
 
 ANSWERS = {
-    SUCCESSION: "ANS-SUC",
+    AGENT_PLAIN: "ANS-PLAIN",
     AGENT: "ANS-AGENT",
     AGENT_CHECKED: "ANS-CHECKED",
     FLAT_DATED: "ANS-FLAT",
