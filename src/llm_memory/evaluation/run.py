@@ -50,7 +50,6 @@ from llm_memory.storage import Layout, StorageError, Store
 # registra o uso da fase de leitura apenas para mostrar quanto da chamada foi a leitura: somar os
 # dois custos por resposta conta a leitura duas vezes.
 STAGES = ("extraction", "consolidation", "answer", "judge")
-DEFAULT_ANSWER_MODEL = "claude-sonnet-5-5"  # D-E5a-6
 DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5"  # D-E6-7 (na E5a/E5b era o Haiku, D-E5a-6)
 RESULT_NAME = "result.json"
 SUMMARY_NAME = "summary.json"

@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from llm_memory import config
-from llm_memory.config import ConfigError, load, load_models, within_repository
+from llm_memory.config import (
+    ConfigError,
+    load,
+    load_answer_model,
+    load_models,
+    within_repository,
+)
 
 HOME_VAR = "LLM_MEMORY_HOME"
 REAL_REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -561,3 +567,20 @@ def test_within_repository_is_false_outside_the_root(tmp_path):
 @windows_only
 def test_within_repository_ignores_case(tmp_path):
     assert within_repository(tmp_path / "REPO" / "Saida", tmp_path / "Repo")
+
+
+def test_answer_model_defaults_to_sonnet_and_comes_from_its_variable():
+    assert load_answer_model({}) == "claude-sonnet-5-5"
+    assert load_answer_model({"LLM_MEMORY_ANSWER_MODEL": "claude-z-3"}) == "claude-z-3"
+
+
+def test_answer_model_reads_the_process_environment_by_default(monkeypatch):
+    monkeypatch.setenv("LLM_MEMORY_ANSWER_MODEL", "modelo-env")
+
+    assert load_answer_model() == "modelo-env"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "dois nomes"])
+def test_answer_model_empty_or_with_whitespace_is_a_config_error(value):
+    with pytest.raises(ConfigError, match="LLM_MEMORY_ANSWER_MODEL"):
+        load_answer_model({"LLM_MEMORY_ANSWER_MODEL": value})
