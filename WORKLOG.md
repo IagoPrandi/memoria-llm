@@ -4,6 +4,57 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.2 (Esquema v3 e `trigger` com `description`) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M8.2 é intermediário |
+| Subagente | `effort` high: integridade de dados persistidos (esquema, `merged`, `check`) |
+| Tudo atendido | M8.2.1 a M8.2.3 e os 4 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1.064 passaram, 11 desmarcados, 76,7 s; cobertura 100%; mutações 5/5 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E8 aberta. Refinos: API e esquema de saída da extração com `description` (ordem com a M8.3, `*M8.2:*`); `title`s iguais no mesmo `event` ficam com a `description` da primeira; `description` vazia do LLM sobe `StorageError` até a M8.3 incluí-la na recusa com nova tentativa (vai no *briefing* da M8.3) |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.2`: sem `FALHA` |
+| Publicação | Commits `988e6d9` (código) e o de documentação `docs(e8): M8.2 aprovada por critérios` |
+
+**Branch:** `e8/sintese-list-heads`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** M8.2, §5.3 e D-E8-2 do PRD da E8; `db.py`, `surface.py`, `check.py`, `extract.py`, `verify.py` e `ingest.py`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M8.2.1 | `triggers.description TEXT NOT NULL CHECK (length(description) > 0)`; `SCHEMA_VERSION = 3`; `Trigger(event_id, excerpts, description)`; `_insert_head` grava e `triggers_of` lê; `add_event_with_heads` recebe `(title, description, excerpts)` e recusa `description` vazia antes da transação; `Draft`/`Memory` da extração com `description`; esquema de saída da extração exige o campo (`string`) |
+| M8.2.2 | `merged` copia `description` com `excerpts`; `check` (`broken_merge`) compara a `description` no destino; a imutabilidade já é por tabela (gatilhos SQL), cobre a coluna sem mudar o DDL |
+| M8.2.3 | `tests/storage/` atualizados (52 `Trigger(`, `INSERT` diretos, versões 2 e 4); fixtures de ingestão, consolidação, leitura, avaliação, CLI e MCP devolvem `description` |
+
+### Evidências (critérios da M8.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| `description` vazia ou ausente recusada | `test_triggers_refuses_an_absent_or_empty_description` (ausente: `NOT NULL`; vazia: `CHECK`): passou; mutações 1 e 2 mortas |
+| Banco v2 recusado | `test_an_older_database_is_refused_with_a_message_that_says_to_recreate_it[2]` (leitura e escrita; "supports only version 3", "recreate the database"): passou |
+| `merged` leva a `description` | `test_merged_points_leaving_to_the_successor_and_copies_the_triggers` (descrições distintas por `trigger`): passou; mutação 3 morta |
+| Recusa antes da transação | `test_add_event_with_heads_refuses_before_the_transaction_and_writes_nothing` (caso de `description` vazia): passou; mutação 4 morta |
+| `check` e imutabilidade | `test_broken_merge_reports_a_trigger_with_a_different_description_at_the_destination`, `test_the_description_of_a_stored_trigger_cannot_be_changed`: passaram; mutação 5 morta |
+
+- **Mutações:** 5/5 mortas (teto 6), lista em `scratchpad/m82/mutacoes_m8_2.json`: CHECK de vazia, NOT NULL, cópia do `merged`, recusa antes da transação, comparação no `check`. Sem mutação da imutabilidade (já existia, por tabela).
+- **Suíte:** lint e formatação limpos; testes: 1064 passaram, 11 desmarcados, 52,8 s; cobertura total 100%; `storage` 100%.
+
+### Decisões de implementação e desvios
+
+- `Draft` e `Memory` passam a `(title, description, excerpts)`; `verify_memories` só leva a `description` adiante (a conferência é da M8.3). Em `title`s iguais unidos, fica a `description` da primeira.
+- `description` vazia vinda do LLM não é recusada em `verify.py` (M8.3): hoje chega a `add_event_with_heads` e sobe `StorageError`, não `IngestionError`. A M8.3 deve recusá-la na conferência, para entrar na nova tentativa.
+- `tests/ingestion/data/events_m21.json` (versionado, respostas da M2.1) não foi alterado: `test_cli_ingest.py` acrescenta `description` às respostas ao montá-las.
+- `read/` não expõe a `description` (fora do escopo da M8.2); o refino `*M8.2:*` está na §5.3 do PRD.
+
+### Pendente
+
+
+---
+
 ## 14/12/2026 — E8: M8.1 aprovada; D-E8-10 decidida
 
 **Branch:** `e8/sintese-list-heads`. Commit `docs(e8): PRD da sintese-list-heads e M8.1 (reconhecimento) aprovada`, sem push (não pedido).

@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.1 aprovada** (14/12/2026); D-E8-10 decidida: formato telegráfico só no *prompt*, conferência contra paráfrase mantida. Antes: M8.1 entregue com a regra de D-E8-3 falhando em 30% (14/12/2026). |
+| Status | **M8.2 concluída e aprovada por critérios** (14/12/2026): esquema v3 com `triggers.description`. Antes: M8.1 aprovada e D-E8-10 decidida (14/12/2026). |
 
 ---
 
@@ -121,6 +121,7 @@ src/llm_memory/
 
 - `SCHEMA_VERSION = 3`; banco v2 recusado com a mensagem atual (“never migrates: recreate the database”).
 - `Trigger(event_id, excerpts, description)`; `merged` copia `description` junto com `excerpts`.
+- *M8.2:* a coluna é NOT NULL, então a API de gravação recebe a `description`: `add_event_with_heads` recebe `memories` como `(title, description, excerpts)` e recusa `description` vazia antes da transação (mensagem com a posição, sem o texto). Para o fluxo continuar funcionando, o `Draft` da extração ganha `description` e o esquema JSON de saída da extração a exige (campo obrigatório, `string`, com a descrição "terse synthesis of the excerpts"). O texto do *prompt* sobre a `description` (D-E8-3) e a conferência contra paráfrase em `verify.py` ficam para a M8.3.
 
 ### 5.4 Leitura (`read/`, `mcp_server.py`) — RF-22, RF-23, RF-25, D-E8-4, D-E8-5
 
@@ -183,20 +184,20 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 ### M8.2 — Esquema v3 e `trigger` com `description`
 
-- [ ] **M8.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.2 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M8.2.1** — `triggers.description` (NOT NULL, não vazia); `SCHEMA_VERSION = 3`; `Trigger` com `description`
-- [ ] **M8.2.2** — `merged` copia a `description`; `check` e imutabilidade cobrem a coluna
-- [ ] **M8.2.3** — Testes de armazenamento atualizados
+- [x] **M8.2.1** — `triggers.description` (NOT NULL, não vazia); `SCHEMA_VERSION = 3`; `Trigger` com `description` *`test_new_database_has_user_version_3`, `test_triggers_refuses_an_absent_or_empty_description`, `test_add_event_with_heads_refuses_before_the_transaction_and_writes_nothing`, `test_a_literal_reply_saves_the_event_and_its_memories`, `test_the_output_schema_requires_a_string_description`; refino da API em §5.3 (`*M8.2:*`)*
+- [x] **M8.2.2** — `merged` copia a `description`; `check` e imutabilidade cobrem a coluna *`test_merged_points_leaving_to_the_successor_and_copies_the_triggers`, `test_broken_merge_reports_a_trigger_with_a_different_description_at_the_destination`, `test_the_description_of_a_stored_trigger_cannot_be_changed`*
+- [x] **M8.2.3** — Testes de armazenamento atualizados *`tests/storage/` e as fixtures de ingestão (`FakeClient` com `description`)*
 
 **Critérios de aprovação**
 
-- [ ] `description` vazia ou ausente é recusada pelo banco (mutação).
-- [ ] Banco v2 é recusado com a mensagem de recriar.
-- [ ] `merged` leva a `description` ao destino (mutação).
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] `description` vazia ou ausente é recusada pelo banco (mutação). *`test_triggers_refuses_an_absent_or_empty_description`*
+- [x] Banco v2 é recusado com a mensagem de recriar. *`test_an_older_database_is_refused_with_a_message_that_says_to_recreate_it[2]`*
+- [x] `merged` leva a `description` ao destino (mutação). *`test_merged_points_leaving_to_the_successor_and_copies_the_triggers`*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. *suíte rápida: 1064 passaram; cobertura total 100%*
 
 ### M8.3 — Extração com `description` conferida
 
