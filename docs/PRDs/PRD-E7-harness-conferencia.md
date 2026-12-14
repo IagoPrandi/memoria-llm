@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **M7.5 entregue, aguardando aprovação e assinatura da DoD** (14/12/2026): meta de D-E7-6 atingida nas 14 perguntas (0 regressões entre `agent` e `agent_checked`; `agent_checked` 14 `correct` contra 14 da `flat_dated`). Antes: M7.4 concluída e aprovada por critérios (14/12/2026). |
+| Status | **E7 concluída** (14/12/2026): M7.5 aprovada e Definition of Done assinada pelo responsável; merge em `feat/memoria-llm` e tag `e7-harness-conferencia`. Antes: M7.5 entregue com a meta de D-E7-6 atingida (14/12/2026). |
 
 ---
 
@@ -251,24 +251,24 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ### M7.5 — Ensaio real e encerramento
 
-- [ ] **M7.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência — ***Pendente de autorização do responsável***
+- [x] **M7.5 aprovado** (14/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência — *aprovado pelo responsável em 14/12/2026*
 
 **Submilestones**
 
-- [ ] **M7.5.1** — `llm-memory eval` nas 14 perguntas de D-E7-5, com 4 distratores, dentro de D-E7-1 — *`llm-memory eval --distractors 4 --max-cost-usd 0.95` (código 0; 14 `result.json`)*
-- [ ] **M7.5.2** — Rótulos não `correct` e todas as mudanças entre `agent` e `agent_checked` conferidos à mão — *conferência à mão (achados 12 e 13)*
-- [ ] **M7.5.3** — O1 contra a meta de D-E7-6; O5 (custo e *tokens* por resposta) — *`summary.json` do `eval` (achados 10 e 11)*
-- [ ] **M7.5.4** — `llm-memory ask` real numa pergunta do ensaio; suíte inteira com os `slow` em 3.12 e 3.13; `check` nos bancos; busca da credencial — *`llm-memory ask`; `pytest -m "slow or not slow"`; `llm-memory check`; busca literal da chave (achados 14 a 16)*
-- [ ] **M7.5.5** — PRD mãe: O3, RF-27 e requisito do *harness*; resultado e lições da E7; Definition of Done — *PRD mãe v1.48 (O3, RF-27, RF-29, resultado e lições em §13.4)*; assinatura da DoD ***Pendente de autorização do responsável***
+- [x] **M7.5.1** — `llm-memory eval` nas 14 perguntas de D-E7-5, com 4 distratores, dentro de D-E7-1 — *`llm-memory eval --distractors 4 --max-cost-usd 0.95` (código 0; 14 `result.json`)*
+- [x] **M7.5.2** — Rótulos não `correct` e todas as mudanças entre `agent` e `agent_checked` conferidos à mão — *conferência à mão (achados 12 e 13)*
+- [x] **M7.5.3** — O1 contra a meta de D-E7-6; O5 (custo e *tokens* por resposta) — *`summary.json` do `eval` (achados 10 e 11)*
+- [x] **M7.5.4** — `llm-memory ask` real numa pergunta do ensaio; suíte inteira com os `slow` em 3.12 e 3.13; `check` nos bancos; busca da credencial — *`llm-memory ask`; `pytest -m "slow or not slow"`; `llm-memory check`; busca literal da chave (achados 14 a 16)*
+- [x] **M7.5.5** — PRD mãe: O3, RF-27 e requisito do *harness*; resultado e lições da E7; Definition of Done — *PRD mãe v1.48 (O3, RF-27, RF-29, resultado e lições em §13.4)*; DoD assinada pelo responsável (14/12/2026)
 
 **Critérios de aprovação**
 
-- [ ] 14 de 14 `result.json` completos, ou as que faltam explicadas. — *`llm-memory eval` (14 pastas com `result.json`)*
-- [ ] Gasto dentro de D-E7-1. — *total do `eval` US$ 0,8104; com o `ask`, US$ 0,826*
-- [ ] Meta de D-E7-6 atingida, ou desvio explicado com as causas conferidas à mão. — *`Objective O1: met` no `eval`*
-- [ ] `llm-memory check` sem problemas em todos os bancos do ensaio. — *`llm-memory check` (14 bancos)*
-- [ ] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`. — *busca literal da chave: 0 ocorrências*
-- [ ] Checklist da §8 completo e assinado pelo responsável. — ***Pendente de autorização do responsável***
+- [x] 14 de 14 `result.json` completos, ou as que faltam explicadas. — *`llm-memory eval` (14 pastas com `result.json`)*
+- [x] Gasto dentro de D-E7-1. — *total do `eval` US$ 0,8104; com o `ask`, US$ 0,826*
+- [x] Meta de D-E7-6 atingida, ou desvio explicado com as causas conferidas à mão. — *`Objective O1: met` no `eval`*
+- [x] `llm-memory check` sem problemas em todos os bancos do ensaio. — *`llm-memory check` (14 bancos)*
+- [x] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`. — *busca literal da chave: 0 ocorrências*
+- [x] Checklist da §8 completo e assinado pelo responsável. — *assinado pelo responsável em 14/12/2026*
 
 ### Resumo e sequência
 
@@ -283,14 +283,14 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ## 8. Definition of Done da E7
 
-- [ ] Todos os critérios de M7.1–M7.5 marcados, com evidência. — ***Pendente de autorização do responsável***
-- [ ] Toda resposta do *harness* passa pela conferência; limite sempre visível, sem *fallback*.
-- [ ] O1 medido nas 14 perguntas com distratores, antes e depois da conferência; meta de D-E7-6 atingida ou desvio explicado. — *`llm-memory eval` (achado 10)*
-- [ ] O5 medido com a conferência. — *`llm-memory eval` (achado 11)*
-- [ ] Extração, `consolidation`, armazenamento e servidor MCP sem mudança de comportamento. — *`git diff --stat feat/memoria-llm...HEAD` nesses módulos: vazio*
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. — *busca literal da chave (achado 16)*
-- [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado. — ***Pendente de autorização do responsável***
+- [x] Todos os critérios de M7.1–M7.5 marcados, com evidência. — *assinado pelo responsável em 14/12/2026*
+- [x] Toda resposta do *harness* passa pela conferência; limite sempre visível, sem *fallback*. — *`test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_check`; `test_ask_at_the_turn_limit_exits_7_with_the_phase_and_no_answer`*
+- [x] O1 medido nas 14 perguntas com distratores, antes e depois da conferência; meta de D-E7-6 atingida ou desvio explicado. — *`llm-memory eval` (achado 10)*
+- [x] O5 medido com a conferência. — *`llm-memory eval` (achado 11)*
+- [x] Extração, `consolidation`, armazenamento e servidor MCP sem mudança de comportamento. — *`git diff --stat feat/memoria-llm...HEAD` nesses módulos: vazio*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. — *busca literal da chave (achado 16)*
+- [x] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README). — *PRD da E7, PRD mãe v1.49 e `docs/worklog/WORKLOG-E7-harness-conferencia.md`*
+- [x] Merge e tag realizados; PRD mãe atualizado. — *merge e tag de 14/12/2026; PRD mãe v1.49*
 
 ## 9. Decisões
 
