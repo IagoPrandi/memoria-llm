@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5b** (§13.1), objetivos O1 e O5 (§2), RF-22 a RF-24 (leitura pelo agente, §7.4), RNF-02, RNF-03, riscos R1, R2, R3 e R7, decisões D17, D18, D19, D22, D25 |
 | Pré-requisitos | E0, E1, E2, E5a, E3 e E4 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`, `e4-leitura-mcp`) |
 | Branch | `e5b/avaliacao`, criada a partir de `feat/memoria-llm` (tag `e5b-avaliacao` no commit de merge) |
-| Status | **M5b.2 concluída e aprovada por critérios** (14/12/2026): `complete_with_tools` e agente da avaliação. Próximo: M5b.3. Antes: **PRD v1.0 e M5b.1 aprovados** (14/12/2026). |
+| Status | **M5b.3 concluída e aprovada por critérios** (14/12/2026): conjunto pelas 78 perguntas, `flat_dated`, juiz novo, relatório com a meta do O1. Próximo: M5b.4 (ensaio real e encerramento). Antes: **M5b.2 concluída e aprovada por critérios** (14/12/2026). |
 
 ---
 
@@ -178,7 +178,9 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
 - O carregamento lê as 78 perguntas *knowledge update*; sem `--question-id`, o `eval` usa a
   seleção da D-E5a-3 (18 + 2), como hoje; com `--question-id`, qualquer uma das 78.
 - Sem lista de `id`s no código: as listas do piloto e do ensaio ficam em D-E5b-2 e vão na linha
-  de comando; o SHA-256 vai para o relatório, como antes.
+  de comando; o SHA-256 vai para o relatório, como antes. *M5b.3:* a seleção padrão fica em
+  `Dataset.default_ids` (respondíveis e depois `_abs`, a ordem da E5a); com `--question-id`, a
+  ordem de execução é a do arquivo.
 
 ### 5.4 Cliente com ferramentas (`llm.py`)
 
@@ -223,7 +225,8 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   também que a resposta que hesita mas nomeia um valor como resposta é rotulada por esse valor
   (achado 17).
 - Abstenção: na pergunta `_abs`, `abstained` é o acerto, como na E5a.
-- Sem diagnóstico da `surface` (achado 9).
+- Sem diagnóstico da `surface` (achado 9). *M5b.3:* a data da `flat_dated` é a do `event` do primeiro
+  `trigger` da `memory` (menor `event_id`, o que a criou); `event` sem `occurred_at` é `ValueError`.
 
 ### 5.7 Execução e relatório (`run.py`)
 
@@ -236,7 +239,9 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   atual, respondíveis de valor anterior e abstenção; `turn_limit`; *tokens* de entrada médios por
   resposta e por condição; custos por estágio, por `event` (extração), por chamada de
   `consolidation`, por pergunta e por resposta de cada condição (O5); a meta do O1 (D-E5b-5)
-  avaliada como `met` ou `not met`, com os números ao lado.
+  avaliada como `met` ou `not met`, com os números ao lado. *M5b.3:* o grupo da pergunta é o
+  `asks_for` do juiz (e `abstention` na `_abs`); as chamadas do `agent` são os turnos; o estágio
+  `answer` é a soma das três condições.
 
 ### 5.8 Dependências
 
@@ -320,23 +325,23 @@ a aprovação deste PRD: o código de produção da etapa começa depois dela (P
 
 ### M5b.3 — Conjunto reservado, `flat_dated`, juiz novo, relatório e CLI
 
-- [ ] **M5b.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M5b.3 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M5b.3.1** — `--question-id` alcança as 78 perguntas; sem ele, a seleção da D-E5a-3 (§5.2, §5.3)
-- [ ] **M5b.3.2** — `flat_dated` no lugar da `flat` (§5.6)
-- [ ] **M5b.3.3** — Juiz novo com três respostas, classes de D-E5b-4 e `asks_for`, sem diagnóstico (§5.6)
-- [ ] **M5b.3.4** — `run.py`: três condições, `result.json` e `summary.json` novos, tabela por tipo de pergunta, *tokens* por condição, custos do O5 e meta do O1 avaliada (§5.7)
+- [x] **M5b.3.1** — `--question-id` alcança as 78 perguntas; sem ele, a seleção da D-E5a-3 (§5.2, §5.3) *`test_the_default_selection_is_the_first_18_without_abstention_and_the_first_2_abstentions`*, *`test_without_question_ids_the_default_selection_runs_and_with_them_any_question_does`*
+- [x] **M5b.3.2** — `flat_dated` no lugar da `flat` (§5.6) *`test_flat_dated_has_the_date_of_each_event_in_date_then_id_order`*, *`test_flat_dated_refuses_an_event_without_occurred_at`*
+- [x] **M5b.3.3** — Juiz novo com três respostas, classes de D-E5b-4 e `asks_for`, sem diagnóstico (§5.6) *`tests/evaluation/test_judge.py`*
+- [x] **M5b.3.4** — `run.py`: três condições, `result.json` e `summary.json` novos, tabela por tipo de pergunta, *tokens* por condição, custos do O5 e meta do O1 avaliada (§5.7) *`tests/evaluation/test_run.py`*
 
 **Critérios de aprovação**
 
-- [ ] Com um arquivo de teste no formato do *oracle*, `--question-id` seleciona uma pergunta fora da seleção da D-E5a-3; sem ele, a seleção antiga não muda.
-- [ ] `flat_dated` traz cada `memory` uma vez, com a data do seu `event`, em ordem de data.
-- [ ] A ordem `A`/`B`/`C` do juiz depende só do `question_id`; o rótulo volta para a condição certa.
-- [ ] O resumo separa valor atual, valor anterior e abstenção, e avalia a meta de D-E5b-5 com os números do teste.
-- [ ] Retomada e teto de custo continuam valendo com as três condições; `result.json` antigo é refeito.
-- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] Com um arquivo de teste no formato do *oracle*, `--question-id` seleciona uma pergunta fora da seleção da D-E5a-3; sem ele, a seleção antiga não muda. *`test_question_id_reaches_a_question_outside_the_default_selection`*, *`test_without_question_ids_the_default_selection_runs_and_with_them_any_question_does`*
+- [x] `flat_dated` traz cada `memory` uma vez, com a data do seu `event`, em ordem de data. *`test_flat_dated_has_the_date_of_each_event_in_date_then_id_order`*, *`test_flat_dated_with_the_merged_and_isolated_memories_has_every_memory_once`*
+- [x] A ordem `A`/`B`/`C` do juiz depende só do `question_id`; o rótulo volta para a condição certa. *`test_the_draw_depends_only_on_the_question_id_and_uses_every_order`*, *`test_each_label_goes_back_to_the_condition_that_was_drawn_for_it`*
+- [x] O resumo separa valor atual, valor anterior e abstenção, e avalia a meta de D-E5b-5 com os números do teste. *`test_the_summary_separates_current_previous_and_abstention_by_the_judge`*, *`test_the_objective_is_met_with_one_other_version_and_at_least_as_many_correct`*, *`test_the_objective_is_not_met_with_two_other_versions_on_current_value_questions`*
+- [x] Retomada e teto de custo continuam valendo com as três condições; `result.json` antigo é refeito. *`test_a_result_json_of_the_old_format_is_redone`*, *`test_the_ceiling_is_checked_before_each_question_and_keeps_the_finished_ones`*, *`test_only_the_missing_questions_are_run_when_resuming`*
+- [x] Lint, formatação e suíte rápida limpos; cobertura na meta do projeto. *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M5b.4 — Ensaio real e encerramento
 

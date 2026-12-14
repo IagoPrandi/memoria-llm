@@ -4,6 +4,60 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E5b: M5b.3 (Conjunto reservado, `flat_dated`, juiz novo, relatório e CLI) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M5b.3 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.2, §5.3, §5.6, §5.7) |
+| Tudo atendido | M5b.3.1 a M5b.3.4 e os 6 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: lint e formatação limpos; 954 passaram, 11 desmarcados, 57 s; cobertura 100%; mutações 5/5 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E5b aberta; refinos `*M5b.3:*` em §5.3, §5.6 e §5.7 sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M5b.3`: sem `FALHA` |
+| Publicação | Commit `4942df4` (código) e o de documentação a seguir; sem remoto (D23) |
+
+Próximo: M5b.4 (ensaio real nas 26 perguntas, teto US$ 0,70), delegada a subagente novo.
+
+**Branch:** `e5b/avaliacao`. Commits de código e de documentação, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** PRD da E5b (§5.2, §5.3, §5.6, §5.7, M5b.3, D-E5b-3, D-E5b-5); `evaluation/run.py`, `answer.py`, `judge.py`, `dataset.py`, `agent.py`; `cli.py` (`eval`); protótipo `piloto.py` (rascunho, só os *prompts*).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M5b.3.1 | `load_knowledge_update` devolve todas as *knowledge update*; `Dataset.default_ids` guarda a seleção da D-E5a-3; `_select` usa o padrão sem `--question-id` e qualquer pergunta com ele |
+| M5b.3.2 | `flat_dated` (`[id] (AAAA-MM-DD) title`, ordem de data e `id`, data do `event` criador) no lugar da `flat`; `SYSTEM_FLAT_DATED`; `answer_question` recebe o `system` |
+| M5b.3.3 | Juiz com `A`/`B`/`C` sorteados por `question_id`, rótulos `correct`/`other_version`/`wrong`/`abstained`, `asks_for`, sem diagnóstico e com a frase do achado 17 |
+| M5b.3.4 | `run.py`: `succession`, `agent`, `flat_dated`, juiz; `result.json` e `summary.json` novos (grupos `current`/`previous`/`abstention`, `turn_limit`, *tokens*, chamadas, custos do O5, `objective`); tabela; ajuda do `eval` |
+| Testes | `test_dataset.py` (38), `test_answer.py` (13), `test_judge.py` (12), `test_run.py` (54), `test_cli_eval.py` (29) |
+
+### Evidências (critérios da M5b.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| `--question-id` fora da seleção; sem ele, seleção antiga | `test_question_id_reaches_a_question_outside_the_default_selection`, `test_without_question_ids_the_default_selection_runs_and_with_them_any_question_does` (passam) |
+| `flat_dated`: uma vez, com data, em ordem | `test_flat_dated_has_the_date_of_each_event_in_date_then_id_order`, `test_flat_dated_with_the_merged_and_isolated_memories_has_every_memory_once` (passam) |
+| Ordem do juiz só do `question_id`; rótulo volta | `test_the_draw_depends_only_on_the_question_id_and_uses_every_order`, `test_each_label_goes_back_to_the_condition_that_was_drawn_for_it` (6 ordens) |
+| Resumo separa grupos e avalia a meta | `test_the_summary_separates_current_previous_and_abstention_by_the_judge`, três testes `test_the_objective_is_...` (`met` e `not met`) |
+| Retomada, teto e `result.json` antigo | `test_a_result_json_of_the_old_format_is_redone`, `test_the_ceiling_is_checked_before_each_question_and_keeps_the_finished_ones`, `test_only_the_missing_questions_are_run_when_resuming` |
+| Lint, formatação e suíte | ver abaixo |
+
+- **Mutações:** 5/5 mortas (`RESULT_KEYS` sem `asks_for`; teto só na primeira pergunta; resposta esperada na mensagem do leitor; sorteio sem semente; rótulo `C` trocado); lista em `C:/Users/iagoo/AppData/Local/Temp/claude/s/240782960694/scratchpad/e5b/mutacoes_m5b_3.out`.
+- **Suíte:** lint e formatação limpos; testes: 954 passaram, 11 desmarcados, 53 s; cobertura total 100%; módulos de `evaluation/` 100%.
+
+### Decisões de implementação e desvios
+- `default_ids` lista as respondíveis e depois as `_abs` (a ordem da E5a); com `--question-id` a ordem é a do arquivo.
+- `build_context(..., AGENT)` é `ValueError` (o agente não tem contexto de texto); o `run` chama `answer_with_agent` com o cliente `answer`.
+- Meta (a) e (b) do O1 contam só as respondíveis; `other_version` em valor anterior não pesa em (a).
+
+### Pendente
+- Nenhuma da M5b.3.
+
+---
+
 ## 14/12/2026 — E5b: M5b.2 (Chamada com ferramentas e agente) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente).
