@@ -4,6 +4,50 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.4 (`consolidate`, `ingest` e `eval` na CLI) — entregue
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** §5.7 e a seção M3.4 do PRD da E3 (e as decisões D-E3-6 a D-E3-9); `cli.py`; `consolidation/run.py` (`EventResult`, `PendingResult`, `Refusal`); `evaluation/run.py` e `answer.py`; `tests/test_cli_ingest.py`, `tests/evaluation/test_run.py`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M3.4.1 | `cli.py`: `run_consolidate` (`.env` e modelo da `consolidation`, `client_factory(modelo)`, `consolidate_pending(linked_by="periodic")`), `_report_consolidation` (`stdout` `consolidated N memories: …`; `stderr`: `memory <id>: <regra>`, `consolidation stopped at event <id>: <mensagem>`, `N memories left pending`), `_count_pending`, `EXIT_CONSOLIDATION_INCOMPLETE = 6`; ajuda sem “not implemented”; *docstring* do módulo só deixa `serve` como esqueleto |
+| M3.4.2 | `run_ingest`: grava e imprime a linha do `event`; depois `consolidate_pending(linked_by="ingestion")` com um segundo cliente (`client_factory(config.consolidation_model)`, criado antes de abrir o `Store`); código 6 se sobrou `pending` (1 se a `consolidation` parou por `LLMError` igual a `llm.NO_CREDENTIALS`), com `event` e `head`s preservados; `ingestion.ingest()` não mudou |
+| M3.4.3 | `evaluation/run.py` usa `consolidation.run.consolidate_event(…, linked_by="ingestion", model=<consolidation>)`; `llm_error` vira `LLMError` (→ `EvalError` com o `id` da pergunta); `result.json`: `decisions`, `outcomes`, `refusals` no lugar de `supersedes`/`ignored`; `flat` = `head`s + todas as `memories` extraídas; `summary.json` e tabela com `Outcomes: … (refusals: r)`; `answer.py` com `_block` próprio; `minimal_consolidation.py` e `test_minimal_consolidation.py` apagados |
+| Testes | `tests/test_cli_consolidate.py` (novo, 18: 12 de `consolidate`, 6 de `ingest`); `test_cli_ingest.py` (`factory_of` com dois clientes; 20 eventos da M2.1 agora consolidados), `test_cli.py` (`serve` é o único esqueleto), `test_cli_eval.py`, `tests/evaluation/test_run.py` (7 chamadas por pergunta; +4 testes), `test_answer.py` (+1: `merged` e `isolated` no `flat`) |
+
+### Evidências (critérios da M3.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Três códigos do `consolidate` | 0: `test_consolidate_decides_the_pending_memories_and_exits_0`; 6: `…exits_6_on_a_refusal_…`, `…exits_6_on_an_llm_error_…`, `…stops_at_the_first_failing_event_…` (3 `pending`, 1 chamada); 1: `…unreadable_dotenv_…`, `…invalid_model_variable_…`, `…without_credentials_exits_1_…` (e `test_subcommand_with_missing_config_returns_1_…[consolidate]`) |
+| `ingest` com `consolidation` que falha | `test_ingest_exits_6_keeping_the_event_and_heads_when_the_consolidation_is_refused` e `…_llm_fails` (código 6, `event` e `head`s gravados, 1 `pending`); `test_the_next_consolidate_decides_what_the_ingest_left_pending_as_periodic`; sem credencial: `test_ingest_without_credentials_in_the_consolidation_exits_1_keeping_the_event` |
+| `linked_by` e modelo | `ingest`: `decisions` com `ingestion` e o modelo da `consolidation`; `consolidate`: `periodic`; 2.º cliente criado com o modelo da `consolidation` (`models == ["claude-haiku-5-5", "modelo-c"]`) |
+| Saídas sem texto de `memory` | `assert_no_text` em todos os casos de recusa e de `LLMError` |
+| `grep minimal_consolidation` | sem resultado em `src` e `tests` (inclusive `.pyc`) |
+| `eval` | `result.json` com `decisions` (`[memory_id, outcome, target_id]`), `outcomes`, `refusals`; `flat` com `merged` (`test_flat_gets_every_extracted_memory_once_…`) e `isolated` (`test_flat_with_the_merged_and_isolated_memories_…`); `LLMError` da `consolidation` levantado (`test_an_llm_error_of_the_consolidation_is_an_eval_error_…`) |
+
+- **Mutações:** 40 de 40 mortas (`<rascunho>/e3/mutar_m3_4.py`; saída em `mutacoes_m3_4.txt`): código 6 ausente ou sempre ligado (`ingest` e `consolidate`), mapeamento de `NO_CREDENTIALS` para 1 removido ou estendido a todo `LLMError`, contagem de `pending` por `event`, `linked_by` e modelo em cada comando, 2.º cliente com o modelo da extração ou o mesmo cliente, `.env` não lido, comando não despachado, linhas de `stderr`, `llm_error` do `eval` ignorado, `flat` sem ou só com as superadas, `outcomes`/`refusals`/`decisions` do `result.json` e do resumo, chamadas contadas, `answer.py`. Código restaurado (SHA-256 conferido, `.pyc` limpo a cada mutação).
+- **Suíte:** lint e formatação limpos; 887 passaram, 9 desmarcados; cobertura total 100%.
+
+### Decisões de implementação e desvios
+- `N memories left pending` conta `memory`, não `event`; singular com uma só (`1 memory`; o mesmo em `consolidated 1 memory`). Refino na §5.7 (`*M3.4:*`).
+- Credencial ausente só aparece na primeira chamada do LLM; se a `consolidation` para por um `LLMError` igual a `llm.NO_CREDENTIALS`, o código é 1 (§5.7), com as mesmas linhas de `stderr`; outro `LLMError` ou recusa: 6. `ANTHROPIC_API_KEY` não é conferida (a credencial pode vir de `ant auth login`).
+- `consolidate` abre o `Store` como o `ingest`: pasta sem banco ganha um banco vazio e sai 0 (`test_subcommand_does_not_create_the_data_folder` deixou de valer para `consolidate`).
+- A mensagem de `serve` continua `not implemented (E3–E4)` (não alterada; seria “E4” agora).
+- Cada pergunta do `eval` agora faz 7 chamadas (a consolidação do 2.º `event` tem duas: relacionados e decisões); o 1.º `event` não tem candidato e não chama o LLM.
+- `result.json` antigo (com `supersedes`/`ignored`) deixa de ser “completo” (`RESULT_KEYS`): a pergunta é refeita.
+- `build_context(…, memory_ids)`: parâmetro renomeado e a mensagem de erro passou a “is not a memory outside the surface”.
+- Não alterados: `pyproject.toml`, `uv.lock`, `.gitignore`, `storage/`, `consolidation/`, `ingestion/`, `llm.py`, PRD mãe. Apagados com `rm` (sem `git rm`).
+
+### Pendente
+- Aprovação da M3.4.
+
+---
+
 ## 13/12/2026 — E3: M3.3 aprovada por critérios
 
 **Branch:** `e3/consolidation`. Commits `feat(e3): M3.3` e `docs(e3)`; sem push (D23).

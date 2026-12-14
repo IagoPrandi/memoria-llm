@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from llm_memory import cli
-from llm_memory.llm import FakeClient, LLMError
+from llm_memory.llm import FakeClient, LLMError, LLMReply
 from llm_memory.storage import Layout, Store
 
 pytestmark = pytest.mark.usefixtures("block_network")
@@ -40,8 +40,13 @@ def reply(*memories):
     return {"memories": [{"title": t, "excerpts": list(e)} for t, e in memories]}
 
 
-def factory_of(client):
-    return lambda model: client
+def factory_of(client, consolidation=None):
+    """O `ingest` cria dois clientes, nesta ordem: o da extração e o da `consolidation`.
+
+    Sem roteiro para a `consolidation`, qualquer chamada dela falha (o 1.º `event` não tem par).
+    """
+    clients = iter([client, consolidation or FakeClient([])])
+    return lambda model: next(clients)
 
 
 @pytest.fixture
@@ -67,7 +72,10 @@ def test_ingest_saves_and_prints_the_event_and_memory_ids(valid_home, text_file,
 
     captured = capsys.readouterr()
     assert code == 0
-    assert captured.out == "ingested event 1: memories 1, 2\n"
+    assert captured.out == (
+        "ingested event 1: memories 1, 2\n"
+        "consolidated 2 memories: merge 0, supersede 0, branch 0, late_event 0, new_root 2\n"
+    )
     assert captured.err == ""
     assert counts(valid_home) == (1, 2, 0, 2)
 
@@ -88,7 +96,8 @@ def test_ingest_passes_source_and_occurred_at_and_the_configured_model(
     )
 
     assert code == 0
-    assert models == ["modelo-x"]
+    # extração com o modelo dela; o 2.º cliente, o da `consolidation` (padrão da configuração)
+    assert models == ["modelo-x", "claude-sonnet-5-5"]
     with Store.open(Layout(valid_home)) as store:
         row = store.db.conn.execute("SELECT occurred_at, source FROM events").fetchone()
     assert tuple(row) == ("2026-01-02", "chat")
@@ -101,7 +110,7 @@ def test_ingest_reads_standard_input_as_bytes(valid_home, monkeypatch, capsys):
     code = cli.main(["ingest", "-"], client_factory=factory_of(client))
 
     assert code == 0
-    assert capsys.readouterr().out == "ingested event 1: memories 1\n"
+    assert capsys.readouterr().out.startswith("ingested event 1: memories 1\n")
     assert TEXT in client.calls[0]["messages"][0]["content"]
 
 
@@ -210,12 +219,18 @@ def test_ingest_warns_on_stderr_about_repeated_titles_and_discards(valid_home, t
     capsys.readouterr()
     script = [reply(GOOD_2, GOOD_1, BAD)] * 3
     second = FakeClient(script)
+    unrelated = FakeClient(
+        [{"links": [{"memory": "3", "related": []}, {"memory": "4", "related": []}]}]
+    )
 
-    code = cli.main(["ingest", str(text_file)], client_factory=factory_of(second))
+    code = cli.main(["ingest", str(text_file)], client_factory=factory_of(second, unrelated))
 
     captured = capsys.readouterr()
     assert code == 0
-    assert captured.out == "ingested event 2: memories 3, 4\n"
+    assert captured.out == (
+        "ingested event 2: memories 3, 4\n"
+        "consolidated 2 memories: merge 0, supersede 0, branch 0, late_event 0, new_root 2\n"
+    )
     assert captured.err.splitlines() == [
         "memory 3 has the same title as head(s) 2",
         "memory 4 has the same title as head(s) 1",
@@ -305,7 +320,7 @@ def test_ingest_loads_the_key_from_the_dotenv_before_building_the_client(
     code = cli.main(["ingest", str(text_file)], client_factory=factory, repo_root=fake_root)
 
     assert code == 0
-    assert seen == [KEY]
+    assert seen == [KEY, KEY]  # os dois clientes, antes de qualquer gravação
 
 
 def test_check_does_not_read_the_dotenv(initialized_home, fake_root, capsys):
@@ -339,7 +354,15 @@ def test_an_unreadable_dotenv_is_a_config_error_without_its_content(
 DATA = Path(__file__).parent / "ingestion" / "data" / "events_m21.json"
 
 
-def test_the_twenty_m21_events_become_pending_heads_and_check_is_clean(
+class UnrelatedClient:
+    """Cliente da `consolidation` que não relaciona nada (chamada 1 vazia): tudo vira `new_root`."""
+
+    def complete_json(self, *, system, messages, schema):
+        ids = schema["properties"]["links"]["items"]["properties"]["memory"]["enum"]
+        return LLMReply({"links": [{"memory": i, "related": []} for i in ids]}, 0, 0)
+
+
+def test_the_twenty_m21_events_become_consolidated_heads_and_check_is_clean(
     valid_home, tmp_path, capsys
 ):
     events = json.loads(DATA.read_text(encoding="utf-8"))
@@ -349,7 +372,7 @@ def test_the_twenty_m21_events_become_pending_heads_and_check_is_clean(
         path.write_bytes(event["text"].encode("utf-8"))
         client = FakeClient([{"memories": event["memories"]}])
 
-        code = cli.main(["ingest", str(path)], client_factory=factory_of(client))
+        code = cli.main(["ingest", str(path)], client_factory=factory_of(client, UnrelatedClient()))
 
         out = capsys.readouterr().out
         assert code == 0, event["name"]
@@ -359,7 +382,8 @@ def test_the_twenty_m21_events_become_pending_heads_and_check_is_clean(
         heads = store.heads_list()
         assert len(heads) >= 20
         for head_id, _ in heads:
-            assert store.get_head(head_id).consolidated is False
+            assert store.get_head(head_id).consolidated is True
+            assert store.get_decision(head_id).linked_by == "ingestion"
             triggers = store.triggers_of(head_id)
             assert triggers
             texts = {e[0]: e[1] for e in store.db.conn.execute("SELECT id, text FROM events")}

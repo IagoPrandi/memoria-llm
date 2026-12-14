@@ -17,7 +17,7 @@ from llm_memory.storage import Layout, Store, Trigger
 HOME_VAR = "LLM_MEMORY_HOME"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ("ingest", "consolidate", "check", "serve")
-SKELETONS = ("consolidate", "serve")  # `check` é real desde a E1 e `ingest` desde a E2
+SKELETONS = ("serve",)  # `check` é real desde a E1, `ingest` desde a E2 e `consolidate` desde a E3
 
 
 @pytest.fixture
@@ -187,8 +187,9 @@ def test_invalid_config_message_is_the_config_error_message(monkeypatch, capsys)
     assert capsys.readouterr().err == f"{expected.value}\n"
 
 
-@pytest.mark.parametrize("command", COMMANDS)
+@pytest.mark.parametrize("command", [c for c in COMMANDS if c != "consolidate"])
 def test_subcommand_does_not_create_the_data_folder(command, valid_home):
+    # `consolidate` abre o `Store` como o `ingest` (cria o banco vazio): `test_cli_consolidate.py`.
     cli.main(command_argv(command))
 
     assert not valid_home.exists()
@@ -275,10 +276,10 @@ def _run_redirected(args, home):
 
 
 def test_output_is_utf8_when_redirected(tmp_path):
-    result = _run_redirected(["consolidate"], str(tmp_path / "dados"))
+    result = _run_redirected(["serve"], str(tmp_path / "dados"))
 
     assert result.returncode == 2
-    assert result.stderr.decode("utf-8").splitlines() == ["consolidate: not implemented (E3–E4)"]
+    assert result.stderr.decode("utf-8").splitlines() == ["serve: not implemented (E3–E4)"]
 
 
 def test_error_message_with_non_ascii_path_is_utf8_when_redirected():

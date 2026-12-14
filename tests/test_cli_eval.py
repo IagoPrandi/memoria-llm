@@ -66,7 +66,8 @@ def question_replies(question_id: str) -> list[dict]:
     return [
         {"memories": [OLD]},
         {"memories": [NEW]},
-        {"decisions": [{"memory": "2", "supersedes": "1"}]},
+        {"links": [{"memory": "2", "related": ["1"]}]},  # consolidation, chamada 1
+        {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},  # chamada 2
         {"answer": "40 laps."},
         {"answer": "20 laps."},
         {
@@ -109,9 +110,12 @@ def test_eval_runs_without_llm_memory_home_and_prints_the_table(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert len(client.calls) == 12
+    assert len(client.calls) == 14  # 7 por pergunta
     assert "Labels, answerable questions" in captured.out
     assert "Questions: 2 (2 answerable, 0 abstention)" in captured.out
+    assert "Outcomes: merge 0, supersede 2, branch 0, late_event 0, new_root 2 (refusals: 0)" in (
+        captured.out
+    )
     assert "question q01: done" in captured.err
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["questions"]["total"] == 2
@@ -415,9 +419,8 @@ def test_eval_appears_in_the_help_with_its_options(capsys):
         assert fragment in out
 
 
-def test_the_skeleton_commands_still_say_not_implemented(monkeypatch, tmp_path, capsys):
+def test_the_serve_skeleton_still_says_not_implemented(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv(HOME_VAR, str(tmp_path / "dados"))
 
-    assert cli.main(["consolidate"]) == 2
     assert cli.main(["serve"]) == 2
-    assert capsys.readouterr().err.count("not implemented (E3–E4)") == 2
+    assert capsys.readouterr().err.count("not implemented (E3–E4)") == 1

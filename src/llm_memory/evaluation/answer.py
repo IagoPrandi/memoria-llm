@@ -1,6 +1,7 @@
 """Leitor da E5a (PRD E5a, §5.5, D-E5a-5): responde à pergunta com as `memory` de cada condição.
 
-`succession` recebe só os `head`s; `flat` recebe os `head`s e as `memories` superadas. As duas
+`succession` recebe só os `head`s; `flat` recebe os `head`s e as `memories` (superadas, `merged`
+e `isolated`): toda `memory` extraída, uma vez. As duas
 listas são por `id` crescente (ordem de ingestão), sem datas, e cada `memory` traz `title` e
 `excerpts`. O *prompt* de sistema é o mesmo nas duas condições, e a mensagem só tem a data da
 pergunta, as `memory` e a pergunta: o leitor nunca recebe a evidência nem a resposta esperada.
@@ -10,7 +11,6 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from llm_memory.evaluation.dataset import Question
-from llm_memory.evaluation.minimal_consolidation import _block
 from llm_memory.llm import LLMClient
 from llm_memory.storage.store import Store
 
@@ -37,20 +37,28 @@ class Answer:
     output_tokens: int
 
 
-def build_context(store: Store, condition: str, superseded_ids: Collection[int]) -> str:
+def build_context(store: Store, condition: str, memory_ids: Collection[int]) -> str:
     """Contexto da `condition`: `succession` só com os `head`s; `flat` com os `head`s e as
-    `memories` `superseded_ids` (as que a consolidação superou). `ValueError` se a condição é
-    desconhecida ou se um `id` superado não é uma `memory` fora da `surface`."""
+    `memories` `memory_ids` (as que saíram da `surface`). `ValueError` se a condição é
+    desconhecida ou se um `id` não é uma `memory` fora da `surface`."""
     if condition not in CONDITIONS:
         raise ValueError(f"unknown condition {condition!r}")
     titles = dict(store.heads_list())
     if condition == FLAT:
-        for memory_id in superseded_ids:
+        for memory_id in memory_ids:
             memory = store.get_memory(memory_id)
             if memory is None or memory_id in titles:
-                raise ValueError(f"memory {memory_id} is not a superseded memory")
+                raise ValueError(f"memory {memory_id} is not a memory outside the surface")
             titles[memory_id] = memory.title
     return _block(store, titles, sorted(titles))
+
+
+def _block(store: Store, titles: dict[int, str], ids: list[int]) -> str:
+    lines = []
+    for memory_id in ids:
+        excerpts = [e for trigger in store.triggers_of(memory_id) for e in trigger.excerpts]
+        lines.append(f"[{memory_id}] {titles[memory_id]}\n    excerpts: {' | '.join(excerpts)}")
+    return "\n".join(lines)
 
 
 def answer_question(client: LLMClient, question: Question, context: str) -> Answer:

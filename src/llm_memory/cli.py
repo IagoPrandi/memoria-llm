@@ -1,7 +1,7 @@
 """Interface de linha de comando `llm-memory` (PRD E0, §5.4; PRD E1, §5.10).
 
-`check` é real desde a E1 e `ingest` desde a E2 (§5.8); `eval` é da E5a (PRD E5a, §5.8) e não usa
-`LLM_MEMORY_HOME`; `consolidate` e `serve` seguem esqueleto até as E3 e E4.
+`check` é real desde a E1, `ingest` desde a E2 (§5.8) e `consolidate` desde a E3 (PRD E3, §5.7);
+`eval` é da E5a (PRD E5a, §5.8) e não usa `LLM_MEMORY_HOME`; só `serve` segue esqueleto, até a E4.
 """
 
 import argparse
@@ -20,6 +20,7 @@ from llm_memory.config import (
     load_models,
     within_repository,
 )
+from llm_memory.consolidation.run import PendingResult, consolidate_pending
 from llm_memory.evaluation.dataset import DatasetError, load_knowledge_update
 from llm_memory.evaluation.pricing import PricingError
 from llm_memory.evaluation.run import (
@@ -32,7 +33,7 @@ from llm_memory.evaluation.run import (
 )
 from llm_memory.ingestion.errors import IngestionError, NoValidMemoryError
 from llm_memory.ingestion.ingest import IngestResult, ingest, prepare_event
-from llm_memory.llm import AnthropicClient, LLMClient, LLMError
+from llm_memory.llm import NO_CREDENTIALS, AnthropicClient, LLMClient, LLMError
 from llm_memory.storage import Layout, StorageError, Store
 from llm_memory.storage.check import check as check_storage
 
@@ -41,12 +42,13 @@ EXIT_NOT_IMPLEMENTED = 2
 EXIT_PROBLEMS = 3
 EXIT_NO_VALID_MEMORY = 4
 EXIT_COST_CEILING = 5  # `eval`: o teto de custo foi atingido
+EXIT_CONSOLIDATION_INCOMPLETE = 6  # `consolidate`, `ingest`: sobrou `memory` `pending` (D-E3-8)
 # Pasta de dados ou `memory.db` ausente: não há o que verificar (e nada é criado).
 EXIT_NOTHING_TO_CHECK = 1
 
 COMMANDS = {
     "ingest": "ingest a conversation into the memory",
-    "consolidate": "consolidate the memory periodically (not implemented)",
+    "consolidate": "consolidate the pending memories",
     "check": "check the integrity of the memory without changing anything",
     "eval": "measure succession against a flat memory on LongMemEval questions (E5a)",
     "serve": "start the MCP server (not implemented)",
@@ -140,6 +142,8 @@ def main(
         return run_check(config)
     if args.command == "ingest":
         return run_ingest(config, args, client_factory, repo_root)
+    if args.command == "consolidate":
+        return run_consolidate(config, client_factory, repo_root)
     print(f"{args.command}: not implemented (E3–E4)", file=sys.stderr)
     return EXIT_NOT_IMPLEMENTED
 
@@ -177,10 +181,13 @@ def run_ingest(
     client_factory: ClientFactory,
     repo_root: Path | None,
 ) -> int:
-    """`llm-memory ingest` (§5.8): 0 gravado; 1 entrada, configuração ou LLM; 4 nada válido.
+    """`llm-memory ingest` (§5.8): 0 gravado e consolidado; 1 entrada, configuração ou LLM; 4 nada
+    válido; 6 gravado, mas sobrou `memory` `pending` (o `event` e os `head`s ficam; D-E3-6, D-E3-8).
 
-    Nenhuma mensagem traz o texto do `event`, de um `excerpt` ou de um `title`.
+    A consolidação roda aqui, na CLI, com um segundo cliente do modelo da `consolidation`; o
+    `ingest()` só extrai e grava. Nenhuma mensagem traz texto de `event`, `excerpt` ou `title`.
     """
+    left = 0
     try:
         # *M2.4:* toda a validação da entrada vem antes do cliente e do `Store` (nada é criado).
         prepared = prepare_event(
@@ -189,6 +196,7 @@ def run_ingest(
         # A chave do `.env` só é lida aqui (D-E2-3): `check` e os demais comandos não a tocam.
         load_api_key_from_dotenv(repo_root or find_repo_root(Path(__file__)), os.environ)
         client = client_factory(config.extraction_model)
+        consolidation_client = client_factory(config.consolidation_model)
         with Store.open(Layout(config.home)) as store:
             result = ingest(
                 store,
@@ -197,14 +205,75 @@ def run_ingest(
                 source=prepared.source,
                 occurred_at=prepared.occurred_at,
             )
+            # O `event` já está gravado: a linha dele sai antes, e nada abaixo o desfaz.
+            _report(result)
+            consolidated = consolidate_pending(
+                store,
+                consolidation_client,
+                linked_by="ingestion",
+                model=config.consolidation_model,
+            )
+            left = _count_pending(store)
     except NoValidMemoryError as error:
         print(error, file=sys.stderr)
         return EXIT_NO_VALID_MEMORY
     except (ConfigError, IngestionError, LLMError, StorageError) as error:
         print(error, file=sys.stderr)
         return EXIT_CONFIG_ERROR
-    _report(result)
-    return 0
+    _report_consolidation(consolidated, left)
+    return _consolidation_exit_code(consolidated, left)
+
+
+def run_consolidate(config: Config, client_factory: ClientFactory, repo_root: Path | None) -> int:
+    """`llm-memory consolidate` (PRD E3, §5.7): 0 sem `pending` restante; 1 configuração,
+    credencial ou LLM; 6 sobrou `memory` `pending` (recusa ou erro do LLM; D-E3-7, D-E3-8).
+
+    Nenhuma mensagem traz texto de `event`, `excerpt` ou `title`: só `id`s e regras.
+    """
+    try:
+        load_api_key_from_dotenv(repo_root or find_repo_root(Path(__file__)), os.environ)
+        client = client_factory(config.consolidation_model)
+        with Store.open(Layout(config.home)) as store:
+            consolidated = consolidate_pending(
+                store, client, linked_by="periodic", model=config.consolidation_model
+            )
+            left = _count_pending(store)
+    except (ConfigError, LLMError, StorageError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    _report_consolidation(consolidated, left)
+    return _consolidation_exit_code(consolidated, left)
+
+
+def _count_pending(store: Store) -> int:
+    return sum(len(store.pending_heads_of(event_id)) for event_id in store.pending_events())
+
+
+def _consolidation_exit_code(result: PendingResult, left: int) -> int:
+    """0 sem `pending`; 1 se parou por falta de credencial (configuração, §5.7); senão 6."""
+    stopped = result.stopped_event
+    if stopped is not None and stopped.llm_error == NO_CREDENTIALS:
+        return EXIT_CONFIG_ERROR
+    return EXIT_CONSOLIDATION_INCOMPLETE if left else 0
+
+
+def _report_consolidation(result: PendingResult, left: int) -> None:
+    outcomes = result.outcomes
+    total = sum(outcomes.values())
+    noun = "memory" if total == 1 else "memories"
+    counts = ", ".join(f"{outcome} {count}" for outcome, count in outcomes.items())
+    print(f"consolidated {total} {noun}: {counts}")
+    for refusal in result.refusals:
+        print(f"memory {refusal.memory_id}: {refusal.rule}", file=sys.stderr)
+    stopped = result.stopped_event
+    if stopped is not None and stopped.llm_error is not None:
+        print(
+            f"consolidation stopped at event {stopped.event_id}: {stopped.llm_error}",
+            file=sys.stderr,
+        )
+    if left:
+        noun = "memory" if left == 1 else "memories"
+        print(f"{left} {noun} left pending", file=sys.stderr)
 
 
 def _report(result: IngestResult) -> None:
@@ -225,8 +294,8 @@ def run_eval_command(
 ) -> int:
     """`llm-memory eval` (PRD E5a, §5.8): 0 concluído; 1 configuração, entrada ou LLM; 5 teto.
 
-    Extração e consolidação usam os modelos da configuração, com o `effort` do cliente (`low`,
-    D-E5a-6). Nenhuma mensagem traz conteúdo de `event`, `title`, resposta ou a chave.
+    Extração e consolidação (a da E3, D-E3-9) usam os modelos da configuração, com o `effort` do
+    cliente (`low`, D-E5a-6). Nenhuma mensagem traz conteúdo de `event`, `title`, resposta ou chave.
     """
     try:
         root = repo_root or find_repo_root(Path(__file__))

@@ -33,6 +33,12 @@ SHA = "ab" * 32
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 OLD = ("The user swims 20 laps.", ["I swim 20 laps"])
 NEW = ("The user swims 40 laps.", ["I swim 40 laps"])
+LINK_2_TO_1 = {"links": [{"memory": "2", "related": ["1"]}]}  # chamada 1 da `consolidation`
+SUPERSEDE_2_OVER_1 = {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]}
+CALLS = (
+    7  # 2 de extração, 2 de consolidação (só o 2.º event tem candidato), 2 de leitura, 1 de juiz
+)
+NO_OUTCOMES = dict.fromkeys(("merge", "supersede", "branch", "late_event", "new_root"), 0)
 FAKE_USAGE = (100, 10)  # *tokens* de cada resposta do `FakeClient`
 
 
@@ -74,11 +80,11 @@ def judge_reply(
 
 
 def scripts(*question_ids, judge=None) -> dict[str, list]:
-    """Respostas das 6 chamadas por pergunta com duas sessões, agrupadas por estágio."""
+    """Respostas das 7 chamadas por pergunta com duas sessões, agrupadas por estágio."""
     script: dict[str, list] = {stage: [] for stage in STAGES}
     for question_id in question_ids:
         script["extraction"] += [extraction_reply(OLD), extraction_reply(NEW)]
-        script["consolidation"].append({"decisions": [{"memory": "2", "supersedes": "1"}]})
+        script["consolidation"] += [LINK_2_TO_1, SUPERSEDE_2_OVER_1]
         script["answer"] += [{"answer": "ANSWER-SUC"}, {"answer": "ANSWER-FLAT"}]
         script["judge"].append((judge or {}).get(question_id) or judge_reply(question_id))
     return script
@@ -111,19 +117,19 @@ def out(tmp_path):
     return tmp_path / "saida"
 
 
-# --- as seis chamadas por pergunta ---------------------------------------------------------
+# --- as sete chamadas por pergunta ---------------------------------------------------------
 
 
-def test_a_question_with_two_sessions_makes_exactly_6_calls_to_the_llm(out):
+def test_a_question_with_two_sessions_makes_exactly_7_calls_to_the_llm(out):
     clients = clients_for(scripts("q1"))
 
     run(make_dataset(make_question()), out, clients)
 
-    assert total_calls(clients) == 6
-    assert [len(clients[stage].calls) for stage in STAGES] == [2, 1, 2, 1]
+    assert total_calls(clients) == CALLS
+    assert [len(clients[stage].calls) for stage in STAGES] == [2, 2, 2, 1]
 
 
-def test_the_6_calls_come_in_order_when_one_client_serves_every_stage(out):
+def test_the_7_calls_come_in_order_when_one_client_serves_every_stage(out):
     script = scripts("q1")
     shared = FakeClient(
         script["extraction"] + script["consolidation"] + script["answer"] + script["judge"]
@@ -132,11 +138,12 @@ def test_the_6_calls_come_in_order_when_one_client_serves_every_stage(out):
 
     run(make_dataset(make_question()), out, clients)
 
-    assert len(shared.calls) == 6
+    assert len(shared.calls) == CALLS
     kinds = [list(call["schema"]["properties"]) for call in shared.calls]
     assert kinds == [
         ["memories"],
         ["memories"],
+        ["links"],
         ["decisions"],
         ["answer"],
         ["answer"],
@@ -185,6 +192,23 @@ def test_succession_gets_only_the_heads_and_flat_also_the_superseded_memory(out)
     assert clients["answer"].calls[0]["system"] == clients["answer"].calls[1]["system"]
 
 
+def test_flat_gets_every_extracted_memory_once_including_the_merged_one(out):
+    script = scripts("q1")
+    script["consolidation"] = [
+        LINK_2_TO_1,
+        {"decisions": [{"memory": "2", "outcome": "merge", "target": "1"}]},
+    ]
+    clients = clients_for(script)
+
+    run(make_dataset(make_question()), out, clients)
+
+    succession, flat = (call["messages"][0]["content"] for call in clients["answer"].calls)
+    assert "[2]" not in succession  # `merged` não é `head`
+    assert flat.count("[1] The user swims 20 laps.") == 1
+    assert flat.count("[2] The user swims 40 laps.") == 1  # `merged`, mas extraída
+    assert read_result(out)["decisions"] == [[1, "new_root", None], [2, "merge", 1]]
+
+
 def test_the_reader_never_receives_the_evidence_or_the_expected_answer(out):
     clients = clients_for(scripts("q1"))
 
@@ -224,14 +248,15 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
     assert result["is_abstention"] is False
     assert result["event_ids"] == [1, 2]
     assert result["memory_ids"] == [[1], [2]]
-    assert result["supersedes"] == [[1, 2]]
-    assert result["ignored"] == 0
+    assert result["decisions"] == [[1, "new_root", None], [2, "supersede", 1]]
+    assert result["outcomes"] == {**NO_OUTCOMES, "supersede": 1, "new_root": 1}
+    assert result["refusals"] == []
     assert result["conditions"] == {
         SUCCESSION: {"answer": "ANSWER-SUC", "label": "current"},
         FLAT: {"answer": "ANSWER-FLAT", "label": "obsolete"},
     }
     assert result["diagnostic"] == {"surface_has_obsolete": False, "surface_has_current": True}
-    calls_by_stage = dict(zip(STAGES, [2, 1, 2, 1], strict=True))
+    calls_by_stage = dict(zip(STAGES, [2, 2, 2, 1], strict=True))
     for stage in STAGES:
         usage = result["stages"][stage]
         assert usage["calls"] == calls_by_stage[stage]
@@ -288,8 +313,8 @@ def test_the_summary_counts_labels_by_condition_with_abstentions_apart(out):
         },
     }
     assert summary["questions"] == {"total": 3, "answerable": 2, "abstention": 1}
-    assert summary["supersedes"] == 3
-    assert summary["ignored"] == 0
+    assert summary["outcomes"] == {**NO_OUTCOMES, "supersede": 3, "new_root": 3}
+    assert summary["refusals"] == 0
     assert summary["diagnostic"] == {"surface_has_obsolete": 1, "surface_has_current": 2}
 
 
@@ -303,12 +328,12 @@ def test_the_summary_has_the_costs_hash_models_and_date_and_is_written_to_disk(o
     assert summary["models"] == MODELS
     assert summary["date"] == "2026-12-13T12:00:00+00:00"
     by_stage = {
-        stage: 2 * stage_cost(stage, n) for stage, n in zip(STAGES, [2, 1, 2, 1], strict=True)
+        stage: 2 * stage_cost(stage, n) for stage, n in zip(STAGES, [2, 2, 2, 1], strict=True)
     }
     assert summary["cost"]["by_stage"] == pytest.approx(by_stage)
     assert summary["cost"]["total"] == pytest.approx(sum(by_stage.values()))
     assert summary["cost"]["extraction_per_event"] == pytest.approx(by_stage["extraction"] / 4)
-    assert summary["cost"]["consolidation_per_call"] == pytest.approx(by_stage["consolidation"] / 2)
+    assert summary["cost"]["consolidation_per_call"] == pytest.approx(by_stage["consolidation"] / 4)
 
 
 def test_with_no_consolidation_call_the_cost_per_consolidation_is_null(out):
@@ -321,7 +346,7 @@ def test_with_no_consolidation_call_the_cost_per_consolidation_is_null(out):
     assert "per consolidation call: n/a" in format_summary(summary)
 
 
-def test_the_table_shows_counts_supersedes_diagnostics_cost_models_hash_and_date(out):
+def test_the_table_shows_counts_outcomes_diagnostics_cost_models_hash_and_date(out):
     summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
 
     table = format_summary(summary)
@@ -334,7 +359,9 @@ def test_the_table_shows_counts_supersedes_diagnostics_cost_models_hash_and_date
     assert "Labels, abstention questions" in table
     assert "succession" in table
     assert "flat" in table
-    assert "Supersedes: 1 (ignored decisions: 0)" in table
+    assert (
+        "Outcomes: merge 0, supersede 1, branch 0, late_event 0, new_root 1 (refusals: 0)" in table
+    )
     assert "obsolete value in 0 and current value in 1 of 1 questions" in table
     assert f"total {summary['cost']['total']:.4f}" in table
     assert "Cost per event (extraction): US$ " in table
@@ -382,7 +409,7 @@ def test_an_incomplete_question_is_redone_from_scratch(out):
 
     run(dataset, out, clients)
 
-    assert total_calls(clients) == 6
+    assert total_calls(clients) == CALLS
     assert not leftover.exists()
     assert read_result(out)["event_ids"] == [1, 2]  # banco novo: os `id`s recomeçam
     assert check_storage(out / "q1") == []
@@ -401,7 +428,7 @@ def test_an_unreadable_or_partial_result_json_counts_as_incomplete(out, content)
 
     run(dataset, out, clients)
 
-    assert total_calls(clients) == 6
+    assert total_calls(clients) == CALLS
     assert read_result(out)["question_id"] == "q1"
 
 
@@ -415,7 +442,7 @@ def test_a_result_json_of_another_question_or_with_a_bad_cost_is_incomplete(out)
 
         run(dataset, out, clients)
 
-        assert total_calls(clients) == 6
+        assert total_calls(clients) == CALLS
 
 
 def test_a_result_json_that_is_not_readable_is_incomplete(out):
@@ -427,7 +454,7 @@ def test_a_result_json_that_is_not_readable_is_incomplete(out):
 
     run(dataset, out, clients)
 
-    assert total_calls(clients) == 6
+    assert total_calls(clients) == CALLS
 
 
 def test_only_the_missing_questions_are_run_when_resuming(out):
@@ -439,7 +466,7 @@ def test_only_the_missing_questions_are_run_when_resuming(out):
         make_dataset(make_question("q1"), make_question("q2"), make_question("q3")), out, clients
     )
 
-    assert total_calls(clients) == 12
+    assert total_calls(clients) == 2 * CALLS
     assert summary["questions"]["total"] == 3
     assert sorted(path.name for path in out.iterdir()) == ["q1", "q2", "q3", SUMMARY_NAME]
 
@@ -474,7 +501,7 @@ def test_a_cost_equal_to_the_ceiling_does_not_stop(out):
         max_cost_usd=first["cost"]["total"],
     )
 
-    assert total_calls(clients) == 6
+    assert total_calls(clients) == CALLS
 
 
 def test_the_ceiling_is_checked_before_each_question_and_keeps_the_finished_ones(out):
@@ -484,7 +511,7 @@ def test_the_ceiling_is_checked_before_each_question_and_keeps_the_finished_ones
     with pytest.raises(CostCeilingError):
         run(dataset, out, clients, max_cost_usd=1e-9)
 
-    assert total_calls(clients) == 6  # só a q1: o acumulado era 0 antes dela
+    assert total_calls(clients) == CALLS  # só a q1: o acumulado era 0 antes dela
     assert (out / "q1" / RESULT_NAME).is_file()
     assert not (out / "q2").exists()
     assert not (out / SUMMARY_NAME).exists()
@@ -602,7 +629,25 @@ def test_an_llm_error_names_the_question_and_leaves_it_to_be_redone(out):
     assert not (out / SUMMARY_NAME).exists()
     clients = clients_for(scripts("q1"))
     run(dataset, out, clients)  # a retomada refaz do zero
-    assert total_calls(clients) == 6
+    assert total_calls(clients) == CALLS
+
+
+def test_an_llm_error_of_the_consolidation_is_an_eval_error_with_the_question_id(out):
+    script = scripts("q1")
+    script["consolidation"] = [LLMError("Anthropic API returned HTTP status 529")]
+
+    with pytest.raises(EvalError, match="question q1: Anthropic API returned HTTP status 529"):
+        run(make_dataset(make_question()), out, clients_for(script))
+
+    assert not (out / "q1" / RESULT_NAME).exists()
+
+
+def test_the_consolidation_uses_its_model_and_links_decisions_to_ingestion(out):
+    run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    with Store.open(Layout(out / "q1")) as store:
+        found = [store.get_decision(1), store.get_decision(2)]
+    assert [(d.linked_by, d.model) for d in found] == [("ingestion", MODELS["consolidation"])] * 2
 
 
 def test_an_event_without_a_valid_memory_is_an_eval_error_with_the_question_id(out):
@@ -616,17 +661,23 @@ def test_an_event_without_a_valid_memory_is_an_eval_error_with_the_question_id(o
     assert not (out / "q1" / RESULT_NAME).exists()
 
 
-def test_a_decision_the_rules_refuse_is_counted_in_ignored(out):
+def test_a_refused_proposal_stays_pending_and_is_listed_in_refusals(out):
     script = scripts("q1")
-    script["consolidation"] = [{"decisions": [{"memory": "9", "supersedes": "1"}]}]
+    script["consolidation"] = [
+        LINK_2_TO_1,
+        {"decisions": [{"memory": "2", "outcome": "supersede", "target": ""}]},
+    ]
     clients = clients_for(script)
 
     summary = run(make_dataset(make_question()), out, clients)
 
-    assert read_result(out)["supersedes"] == []
-    assert read_result(out)["ignored"] == 1
-    assert summary["supersedes"] == 0
-    assert summary["ignored"] == 1
+    result = read_result(out)
+    assert result["decisions"] == [[1, "new_root", None]]  # a 2 ficou `pending`, sem `decision`
+    assert result["outcomes"] == {**NO_OUTCOMES, "new_root": 1}
+    assert result["refusals"] == [[2, "rule 3: supersede without a target"]]
+    assert summary["outcomes"] == {**NO_OUTCOMES, "new_root": 1}
+    assert summary["refusals"] == 1
+    assert "(refusals: 1)" in format_summary(summary)
     # sem `supersede`, as duas condições recebem as mesmas `memory`
     succession, flat = (call["messages"][0]["content"] for call in clients["answer"].calls)
     assert succession == flat
