@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.0 |
+| Versão | 1.1 |
 | Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E4** (§13.1), requisitos RF-22 a RF-26 (§7.4), RF-27 (só `serve`, §7.5), RNF-01 a RNF-03, RNF-05, RNF-07, RNF-08, risco R3, decisões D6, D7, D15, D17, D19, D21, D25 |
 | Pré-requisitos | E0, E1, E2, E5a e E3 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`) |
 | Branch | `e4/leitura-mcp`, criada a partir de `feat/memoria-llm` (tag `e4-leitura-mcp` no commit de merge) |
-| Status | **M4.5 aprovada e Definition of Done assinada** (13/12/2026) pelo responsável (“aprovado, DoD assinada, pode fazer merge e tag”); merge e tag a seguir. Antes: **M4.5 entregue** (13/12/2026). |
+| Status | **E4 concluída** (13/12/2026): M4.5 aprovada e Definition of Done assinada pelo responsável (“aprovado, DoD assinada, pode fazer merge e tag”); merge `c777cdc` em `feat/memoria-llm` e tag `e4-leitura-mcp`. Antes: **M4.5 entregue** (13/12/2026). |
 
 ---
 
@@ -388,7 +388,7 @@ o histórico de um `head` (critério de saída da E4).
 
 - [x] **M4.5.1** — Script no rascunho com o `stdio_client` do SDK: `uv run llm-memory serve` sobre uma pasta nova; 2 `ingest_event` em que o 2.º muda um valor do 1.º; `list_heads`; `open_memory` do `head` novo, da `previous` e `open_event` *`m4_5/ensaio.py`, `saida_1_*.json`; achados 16 a 18*
 - [x] **M4.5.2** — Custo real medido e somado (D-E4-2); `check` sem problemas na pasta do ensaio *achados 19 e 20; `llm-memory check` na `m4_5/dados_1`*
-- [x] **M4.5.3** — Suíte inteira (com `slow`) em 3.13 e 3.12; busca da credencial; PRD mãe atualizado *`m4_5/suite313.txt`, `m4_5/credencial.py`; PRD mãe: ***Pendente de autorização do responsável****
+- [x] **M4.5.3** — Suíte inteira (com `slow`) em 3.13 e 3.12; busca da credencial; PRD mãe atualizado *`m4_5/suite313.txt`, `m4_5/credencial.py`; PRD mãe v1.33*
 
 **Critérios de aprovação**
 
@@ -417,7 +417,7 @@ o histórico de um `head` (critério de saída da E4).
 - [x] Nenhuma chamada real à API na suíte; gasto real dentro de D-E4-2. *suíte com rede bloqueada e `FakeClient`; achado 19*
 - [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *`m4_5/credencial.py`*
 - [x] Documentação suficiente para iniciar a E5b sem contexto adicional (PRDs e WORKLOG; sem README). *PRDs e WORKLOG; PRD da E4 com §2.4*
-- [ ] Merge e tag realizados; PRD mãe atualizado (incluindo D17 com o limite medido). ***Pendente de autorização do responsável***
+- [x] Merge e tag realizados; PRD mãe atualizado (incluindo D17 com o limite medido). *merge `--no-ff` `c777cdc` em `feat/memoria-llm`, tag `e4-leitura-mcp`; PRD mãe v1.33*
 
 ## 9. Decisões
 
