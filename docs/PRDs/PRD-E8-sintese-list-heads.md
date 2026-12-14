@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.4 concluída e aprovada por critérios** (14/12/2026): `list_heads` com a síntese dos `trigger`s e instruções novas no MCP e no *harness*. Antes: M8.3 aprovada por critérios (14/12/2026). |
+| Status | **M8.5 concluída e aprovada por critérios** (14/12/2026): `eval` com `agent_plain` e a meta de D-E8-8; M8.6 (ensaio real) a seguir. Antes: M8.4 aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -135,6 +135,7 @@ src/llm_memory/
 
 - `CONDITIONS = ("agent_plain", "agent", "agent_checked", "flat_dated")`: `agent_plain` é a resposta conferida do *harness* com o `list_heads` sem `triggers` (como na E7), no mesmo banco; `agent` e `agent_checked` são a resposta inicial e a conferida com síntese, da mesma chamada.
 - `summary.json`: meta de D-E8-8, mudanças entre `agent_plain` e `agent` e entre `agent` e `agent_checked`, custo por resposta.
+- *M8.5:* `agent_plain` é uma segunda chamada do *harness* (`with_triggers=False`) antes da de `agent`/`agent_checked`; só a resposta conferida vira condição, com a chamada inteira como uso (a inicial dela não é julgada). `summary.json`: `changes` = `{agent_plain_to_agent, agent_to_agent_checked}`; `objective` = `{worsened, agent_plain_correct, agent_correct, parts: {agent_at_least_plain, no_regression}, met}` (`flat_dated` sai da meta); o `limit` segue o de `agent_checked`. O custo de `agent_plain` entra uma vez em `stages["answer"]`; o de `agent` continua só informativo. Retomada com `result.json` sem `agent_plain` ou com `succession` é `EvalError`. Por pergunta de duas sessões: 12 chamadas (2 de extração, 2 de consolidação, 3 + 3 do *harness*, 1 de `flat_dated`, 1 de juiz).
 
 ### 5.6 Dependências
 
@@ -236,19 +237,19 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 ### M8.5 — Avaliação com e sem síntese
 
-- [ ] **M8.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.5 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M8.5.1** — Condição `agent_plain` no lugar de `succession` (§5.5); juiz com a ordem nova
-- [ ] **M8.5.2** — `summary.json` com a meta de D-E8-8, mudanças e custo por resposta; ajuda do `eval`
+- [x] **M8.5.1** — Condição `agent_plain` no lugar de `succession` (§5.5); juiz com a ordem nova *(`test_agent_plain_gets_list_heads_without_triggers_and_agent_with_them`, `test_each_label_goes_back_to_the_condition_that_was_drawn_for_it`)*
+- [x] **M8.5.2** — `summary.json` com a meta de D-E8-8, mudanças e custo por resposta; ajuda do `eval` *(`test_the_summary_has_hash_models_date_calls_tokens_and_costs_and_is_written_to_disk`, `test_eval_help_names_the_four_conditions`)*
 
 **Critérios de aprovação**
 
-- [ ] `agent_plain` usa o `list_heads` sem `triggers` no mesmo banco; `agent` e `agent_checked` saem de uma chamada; custo de cada chamada contado uma vez.
-- [ ] Meta calculada certo nos casos limite (empate, uma regressão).
-- [ ] Retomada com `result.json` no formato da E7 é `EvalError`.
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] `agent_plain` usa o `list_heads` sem `triggers` no mesmo banco; `agent` e `agent_checked` saem de uma chamada; custo de cada chamada contado uma vez. *(`test_agent_plain_gets_list_heads_without_triggers_and_agent_with_them`, `test_a_question_with_two_sessions_makes_exactly_12_calls_to_the_llm`, `test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage`)*
+- [x] Meta calculada certo nos casos limite (empate, uma regressão). *(`test_the_objective_is_met_in_a_tie_with_no_regression`, `test_one_regression_fails_part_b_even_with_more_correct_than_agent_plain`, `test_agent_below_agent_plain_fails_part_a`)*
+- [x] Retomada com `result.json` no formato da E7 é `EvalError`. *(`test_a_result_json_in_the_e7_format_is_an_error_and_is_not_migrated`)*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. *(suíte rápida: 1096 passaram, cobertura 100%)*
 
 ### M8.6 — Ensaio real e encerramento
 

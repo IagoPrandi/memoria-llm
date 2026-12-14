@@ -4,6 +4,52 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.5 (Avaliação com e sem síntese) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M8.5 é intermediário |
+| Subagente | `effort` medium: especificação fechada (§5.5, D-E8-7, D-E8-8) |
+| Tudo atendido | M8.5.1, M8.5.2 e os 4 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1.096 passaram, 11 desmarcados, 63,8 s; cobertura 100%; mutações 3/3 mortas (relatado pelo subagente); custo da `agent_plain` conferido no código: entra em `stages["answer"]` e no teto, só o `agent` fica de fora |
+| Nada a decidir | Nenhuma D-E8 aberta. Refinos `*M8.5:*`: parte (a) só falha junto com a (b), registradas em separado como D-E8-8 pede; `limit` do resumo só da `agent_checked` |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.5`: sem `FALHA` |
+| Publicação | Commits `1a585cf` (código) e `docs(e8): M8.5 aprovada por critérios` |
+
+**Documentos abertos antes da tarefa:** PRD E8 (§5.5, M8.5, D-E8-7, D-E8-8), `answer.py`, `run.py`, `judge.py`, ajuda do `eval` na CLI e os testes de `evaluation/` e do `eval`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M8.5.1 | `CONDITIONS = (agent_plain, agent, agent_checked, flat_dated)`; `succession` e seu contexto saem de `answer.py`. `agent_plain` é uma chamada própria do *harness* com `with_triggers=False`, no mesmo banco; só a conferida é condição. O juiz sorteia sobre `CONDITIONS` |
+| M8.5.2 | `summary.json`: `changes` (`agent_plain_to_agent`, `agent_to_agent_checked`), `objective` de D-E8-8 (partes a e b) e custo por resposta; `format_summary` e a ajuda do `eval` atualizados |
+
+### Evidências (critérios da M8.5)
+
+| Critério | Teste e resultado |
+|---|---|
+| `agent_plain` sem `triggers`, `agent` com; uma chamada para `agent`/`agent_checked`; custo uma vez | `test_agent_plain_gets_list_heads_without_triggers_and_agent_with_them`, `test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage`: passam |
+| Meta nos casos limite | `test_the_objective_is_met_in_a_tie_with_no_regression`, `test_one_regression_fails_part_b_even_with_more_correct_than_agent_plain`, `test_agent_below_agent_plain_fails_part_a`: passam |
+| Retomada no formato da E7 | `test_a_result_json_in_the_e7_format_is_an_error_and_is_not_migrated`: passa |
+| `ruff`, formatação, suíte, cobertura | limpos; 1096 testes; cobertura 100% |
+
+- **Mutações:** 3/3 mortas (`agent_plain` com `with_triggers=True`; parte b da meta desligada; recusa da retomada desligada), em `tests/evaluation/` e `tests/test_cli_eval.py`; lista em `C:/Users/iagoo/AppData/Local/Temp/claude/s/506430248215/scratchpad/m85/mutacoes_m8_5.json`.
+- **Suíte:** lint e formatação limpos; testes: 1096 passaram, 11 desmarcados, 55 s; cobertura total 100%; `evaluation` 100%.
+
+### Decisões de implementação e desvios
+
+- A parte (a) da meta só falha junto com a (b): `agent` abaixo de `agent_plain` implica ao menos uma piora. As duas partes ficam registradas em separado, como pede D-E8-8.
+- `flat_dated` saiu da meta (D-E8-8 substitui D-E7-6); o `limit` do resumo segue o de `agent_checked`.
+- Por pergunta de duas sessões: 12 chamadas (era 10).
+
+### Pendente
+
+
+---
+
 ## 14/12/2026 — E8: M8.4 (Síntese no `list_heads` e instruções) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
