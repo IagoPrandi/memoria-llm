@@ -198,7 +198,14 @@ def test_serve_over_real_stdio_records_an_event_and_reads_the_history(tmp_path, 
         0,
     )
     assert initialized.instructions == INSTRUCTIONS
-    assert heads["heads"] == [{"id": 2, "title": "Ana lives in Santos.", "previous": 1}]
+    assert heads["heads"] == [
+        {
+            "id": 2,
+            "title": "Ana lives in Santos.",
+            "triggers": ["Ana lives in Santos."],
+            "previous": 1,
+        }
+    ]
     assert newest["previous"] == 1 and newest["state"] == "head"
     assert newest["previous_title"] == "Ana lives in Rio."
     assert [(e["id"], e["text"], e["truncated"]) for e in newest["events"]] == [
