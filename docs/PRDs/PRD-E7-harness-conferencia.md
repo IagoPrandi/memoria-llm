@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **PRD v1.0 e M7.1 aprovados** (14/12/2026): implementação retomada por ordem do responsável; 5 perguntas de valor anterior confirmadas e lista do ensaio fixada em D-E7-5 (§2.3). Antes: PRD v1.0 aprovado e implementação suspensa (14/12/2026). |
+| Status | **M7.2 concluída e aprovada por critérios** (14/12/2026): `harness.py` com leitura e conferência obrigatória, usado pelo `eval`. Antes: PRD v1.0 e M7.1 aprovados (14/12/2026). |
 
 ---
 
@@ -112,7 +112,7 @@ src/llm_memory/
 - `answer(client, store, question, question_date) -> HarnessAnswer`.
 - **Leitura:** igual ao `answer_with_agent` de hoje: primeira mensagem com a data, o resultado de `list_heads` e a pergunta; `SYSTEM` = leitor + `INSTRUCTIONS`; ferramentas `open_memory` e `open_event` com `READ_TOOL_DESCRIPTIONS`; até `MAX_TURNS = 6`; erro do modelo ou da leitura vira `is_error` no `tool_result`.
 - **Conferência:** depois do primeiro `end_turn`, o *harness* acrescenta a resposta do assistente e uma mensagem do usuário com `CHECK` (texto de D-E7-3) e segue o laço por até `MAX_CHECK_TURNS = 4` turnos, com as mesmas ferramentas; o `end_turn` dessa fase é a resposta final.
-- `HarnessAnswer`: `initial` (texto da primeira resposta), `final` (texto conferido; vazio quando o limite é atingido), `limit` (`None`, `"read"` ou `"check"`), `turns` de cada fase, `tool_calls` de cada fase (nome e `id`), `input_tokens`, `output_tokens`.
+- `HarnessAnswer`: `initial` (texto da primeira resposta), `final` (texto conferido; vazio quando o limite é atingido), `limit` (`None`, `"read"` ou `"check"`), `turns` de cada fase, `tool_calls` de cada fase (nome e `id`), `input_tokens`, `output_tokens`. *M7.2:* o *harness* guarda turnos, `tool_calls` e *tokens* por fase (`read` e `check`, cada uma um `Phase`); `input_tokens` e `output_tokens` são a soma. O `eval` precisa da leitura à parte (§5.4).
 - Limite: na fase de leitura, `initial` e `final` vazios e `limit = "read"`; na conferência, `initial` preenchida, `final` vazio e `limit = "check"` (D-E7-4).
 - `LLMError` sobe, como hoje. Nada grava no `Store`; `ingest_event` não é oferecida.
 
@@ -179,21 +179,21 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ### M7.2 — *Harness* com conferência
 
-- [ ] **M7.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M7.2 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M7.2.1** — `harness.py` com leitura e conferência (§5.2); `CHECK` igual ao de D-E7-3
-- [ ] **M7.2.2** — `evaluation/agent.py` removido; o `eval` usa o *harness* sem mudar os resultados das condições atuais
-- [ ] **M7.2.3** — Testes com `FakeClient`
+- [x] **M7.2.1** — `harness.py` com leitura e conferência (§5.2); `CHECK` igual ao de D-E7-3 — *`test_the_check_text_the_system_prompt_and_the_tools_are_the_specified_ones`*
+- [x] **M7.2.2** — `evaluation/agent.py` removido; o `eval` usa o *harness* sem mudar os resultados das condições atuais — *`test_run.py` e `test_cli_eval.py` com as asserções de antes*
+- [x] **M7.2.3** — Testes com `FakeClient` — *`tests/test_harness.py`*
 
 **Critérios de aprovação**
 
-- [ ] Toda resposta passa pela conferência: o segundo pedido ao modelo traz a resposta e `CHECK`.
-- [ ] Ferramentas na conferência funcionam como na leitura.
-- [ ] Limite na leitura e na conferência: `final` vazio e `limit` com a fase; nunca a resposta inicial como final (mutação).
-- [ ] Nada grava no `Store`; `ingest_event` não é oferecida.
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] Toda resposta passa pela conferência: o segundo pedido ao modelo traz a resposta e `CHECK`. — *`test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_check`*
+- [x] Ferramentas na conferência funcionam como na leitura. — *`test_tools_work_in_both_phases_and_each_phase_records_its_own_turns_and_calls`*
+- [x] Limite na leitura e na conferência: `final` vazio e `limit` com a fase; nunca a resposta inicial como final (mutação). — *`test_the_read_limit_leaves_initial_and_final_empty_and_makes_no_seventh_call`, `test_the_check_limit_leaves_final_empty_never_the_initial_answer`*
+- [x] Nada grava no `Store`; `ingest_event` não é oferecida. — *`test_the_database_does_not_change_and_ingest_event_is_never_offered`*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. — *1022 testes, cobertura 100%*
 
 ### M7.3 — Avaliação com a resposta conferida
 

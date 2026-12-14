@@ -4,6 +4,57 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E7: M7.2 (*Harness* com conferência) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M7.2 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.2) |
+| Tudo atendido | M7.2.1 a M7.2.3 e os 5 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: `ruff` limpo; 1022 passaram, 60 s; cobertura 100%; mutações 6/6 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E7 aberta. Uso por fase: refino `*M7.2:*` exigido pela §5.4. Conferência ainda fora do custo do `eval`: estado intermediário que a M7.3 fecha com `agent_checked` (§5.4), sem ensaio pago antes |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M7.2`: sem `FALHA` |
+| Publicação | Commits `84dd43f` (código) e o de documentação desta aprovação |
+
+**Branch:** `e7/harness-conferencia`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** seção M7.2, §5.2, §5.4, §5.6 e D-E7-2 a D-E7-4 do PRD da E7; `evaluation/agent.py`, `evaluation/run.py` (trechos), `tests/evaluation/test_agent.py` e `test_run.py` (trechos).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M7.2.1 | `src/llm_memory/harness.py`: `answer(client, store, question, question_date)`, `HarnessAnswer` (`initial`, `final`, `limit`, `read` e `check` como `Phase` com turnos, `tool_calls` e *tokens*), `MAX_TURNS = 6`, `MAX_CHECK_TURNS = 4`, `CHECK` (texto de D-E7-3), `SYSTEM`, `TOOLS` |
+| M7.2.2 | `evaluation/agent.py` e `tests/evaluation/test_agent.py` apagados; `run.py` chama o *harness* e grava a condição `agent` com as mesmas chaves (`answer` = `initial`; `turns`, `tool_calls`, *tokens* e custo da leitura; `turn_limit` = `limit == "read"`) |
+| Testes | `tests/test_harness.py` (19 testes, `FakeClient`); roteiros de `tests/evaluation/test_run.py` e `tests/test_cli_eval.py` com um turno de conferência por pergunta |
+
+### Evidências (critérios da M7.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Toda resposta passa pela conferência | `test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_check`, `test_an_idk_answer_is_checked_too` (passam) |
+| Ferramentas na conferência | `test_tools_work_in_both_phases_and_each_phase_records_its_own_turns_and_calls`, `test_a_read_error_goes_back_as_an_error_result_and_the_loop_continues` (leitura e conferência) |
+| Limite com a fase, nunca a inicial como final | `test_the_read_limit_leaves_initial_and_final_empty_and_makes_no_seventh_call`, `test_the_check_limit_leaves_final_empty_never_the_initial_answer` |
+| Nada grava; `ingest_event` não é oferecida | `test_the_database_does_not_change_and_ingest_event_is_never_offered`, `test_the_check_text_the_system_prompt_and_the_tools_are_the_specified_ones` |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 6/6 mortas; lista `C:/Users/iagoo/AppData/Local/Temp/claude/s/935828897746/scratchpad/m7_2/mutacoes_m7_2.json`.
+- **Suíte:** lint e formatação limpos; testes: 1022 passaram, 0 desmarcados, 59 s; cobertura total 100%; `harness.py` 100%.
+
+### Decisões de implementação e desvios
+
+- `HarnessAnswer` guarda turnos, `tool_calls` e *tokens* por fase (`read`, `check`), anotado como refinamento em §5.2: a M7.3 registra `agent` com os *tokens* da leitura e `agent_checked` com o total.
+- Até a M7.3, as chamadas da conferência acontecem no `eval` mas não entram em `calls`, `stages` nem no custo do `summary.json`; o teto de custo do `eval` não as vê. A M7.3 as registra em `agent_checked`.
+- `tests/test_cli_eval.py` ganhou um turno de conferência no roteiro (18 chamadas para 2 perguntas, antes 16); em `test_run.py` o índice da `flat_dated` nas chamadas de resposta passou de 3 para 4.
+
+### Pendente
+
+- M7.3 (avaliação com a resposta conferida), delegada a subagente novo na mesma tarefa.
+
+---
+
 ## 14/12/2026 — E7: M7.1 (reconhecimento) entregue e aprovada; implementação retomada
 
 **Branch:** `e7/harness-conferencia`. Commit `docs(e7): PRD da harness-conferencia e M7.1 (reconhecimento) aprovada`, sem push (não pedido).
