@@ -17,7 +17,6 @@ from llm_memory.storage import Layout, Store, Trigger
 HOME_VAR = "LLM_MEMORY_HOME"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ("ingest", "consolidate", "check", "serve")
-SKELETONS = ("serve",)  # `check` é real desde a E1, `ingest` desde a E2 e `consolidate` desde a E3
 
 
 @pytest.fixture
@@ -98,16 +97,6 @@ def test_main_help_does_not_need_configuration(missing_home, capsys):
     assert "ingest" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", SKELETONS)
-def test_skeleton_subcommand_help_says_not_implemented(command, capsys):
-    with pytest.raises(SystemExit) as exit_info:
-        cli.main([command, "--help"])
-
-    captured = capsys.readouterr()
-    assert exit_info.value.code == 0
-    assert "not implemented" in captured.out
-
-
 def test_check_help_exits_zero_and_no_longer_says_not_implemented(capsys):
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["check", "--help"])
@@ -124,18 +113,6 @@ def test_main_help_no_longer_says_that_check_is_not_implemented(capsys):
 
     check_line = next(line for line in capsys.readouterr().out.splitlines() if " check " in line)
     assert "not implemented" not in check_line
-
-
-@pytest.mark.parametrize("command", SKELETONS)
-def test_skeleton_subcommand_with_valid_config_returns_2_and_reports_not_implemented(
-    command, valid_home, capsys
-):
-    code = cli.main(command_argv(command))
-
-    captured = capsys.readouterr()
-    assert code == 2
-    assert captured.err == f"{command}: not implemented (E3–E4)\n"
-    assert captured.out == ""
 
 
 @pytest.mark.parametrize("command", COMMANDS)
@@ -187,9 +164,10 @@ def test_invalid_config_message_is_the_config_error_message(monkeypatch, capsys)
     assert capsys.readouterr().err == f"{expected.value}\n"
 
 
-@pytest.mark.parametrize("command", [c for c in COMMANDS if c != "consolidate"])
+@pytest.mark.parametrize("command", [c for c in COMMANDS if c not in {"consolidate", "serve"}])
 def test_subcommand_does_not_create_the_data_folder(command, valid_home):
-    # `consolidate` abre o `Store` como o `ingest` (cria o banco vazio): `test_cli_consolidate.py`.
+    # `consolidate` abre o `Store` como o `ingest` (cria o banco vazio): `test_cli_consolidate.py`;
+    # o `serve` abriria o stdio: `test_cli_serve.py`.
     cli.main(command_argv(command))
 
     assert not valid_home.exists()
@@ -220,21 +198,11 @@ def test_main_unknown_subcommand_exits_2_without_loading_config(missing_home, ca
     assert HOME_VAR not in capsys.readouterr().err
 
 
-def test_main_reads_arguments_from_sys_argv_by_default(valid_home, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["llm-memory", "serve"])
+def test_main_reads_arguments_from_sys_argv_by_default(initialized_home, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["llm-memory", "check"])
 
-    assert cli.main() == 2
-    assert "serve: not implemented" in capsys.readouterr().err
-
-
-def test_python_dash_m_runs_main_and_exits_with_its_code(valid_home, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["llm_memory", "serve"])
-
-    with pytest.raises(SystemExit) as exit_info:
-        runpy.run_module("llm_memory", run_name="__main__")
-
-    assert exit_info.value.code == 2
-    assert "serve: not implemented" in capsys.readouterr().err
+    assert cli.main() == 0
+    assert capsys.readouterr().out == "check: no problems found\n"
 
 
 def test_python_dash_m_runs_check_and_exits_with_its_code(initialized_home, monkeypatch, capsys):
@@ -273,13 +241,6 @@ def _run_redirected(args, home):
     return subprocess.run(
         [sys.executable, "-m", "llm_memory", *args], capture_output=True, env=env, check=False
     )
-
-
-def test_output_is_utf8_when_redirected(tmp_path):
-    result = _run_redirected(["serve"], str(tmp_path / "dados"))
-
-    assert result.returncode == 2
-    assert result.stderr.decode("utf-8").splitlines() == ["serve: not implemented (E3–E4)"]
 
 
 def test_error_message_with_non_ascii_path_is_utf8_when_redirected():
@@ -430,15 +391,3 @@ def test_check_does_not_alter_the_data_folder(initialized_home, capsys):
     }
     assert after == before
     assert "memory.db-journal" not in tree(initialized_home)
-
-
-@pytest.mark.parametrize("command", SKELETONS)
-def test_skeleton_commands_do_not_run_check(command, initialized_home, capsys):
-    add_orphan_trigger(initialized_home)
-
-    code = cli.main(command_argv(command))
-
-    captured = capsys.readouterr()
-    assert code == 2
-    assert captured.out == ""
-    assert captured.err == f"{command}: not implemented (E3–E4)\n"

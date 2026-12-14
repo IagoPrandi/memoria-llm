@@ -1,7 +1,8 @@
 """Interface de linha de comando `llm-memory` (PRD E0, §5.4; PRD E1, §5.10).
 
 `check` é real desde a E1, `ingest` desde a E2 (§5.8) e `consolidate` desde a E3 (PRD E3, §5.7);
-`eval` é da E5a (PRD E5a, §5.8) e não usa `LLM_MEMORY_HOME`; só `serve` segue esqueleto, até a E4.
+`eval` é da E5a (PRD E5a, §5.8) e não usa `LLM_MEMORY_HOME`; `serve` é da E4 (PRD E4, §5.6): em
+stdio, `stdout` é o canal do protocolo MCP e nada mais escreve nele.
 """
 
 import argparse
@@ -34,11 +35,12 @@ from llm_memory.evaluation.run import (
 from llm_memory.ingestion.errors import IngestionError, NoValidMemoryError
 from llm_memory.ingestion.ingest import IngestResult, ingest, prepare_event
 from llm_memory.llm import NO_CREDENTIALS, AnthropicClient, LLMClient, LLMError
+from llm_memory.mcp_server import build_server
 from llm_memory.storage import Layout, StorageError, Store
 from llm_memory.storage.check import check as check_storage
 
 EXIT_CONFIG_ERROR = 1
-EXIT_NOT_IMPLEMENTED = 2
+EXIT_NO_COMMAND = 2  # sem subcomando: a ajuda vai a `stderr`
 EXIT_PROBLEMS = 3
 EXIT_NO_VALID_MEMORY = 4
 EXIT_COST_CEILING = 5  # `eval`: o teto de custo foi atingido
@@ -51,11 +53,22 @@ COMMANDS = {
     "consolidate": "consolidate the pending memories",
     "check": "check the integrity of the memory without changing anything",
     "eval": "measure succession against a flat memory on LongMemEval questions (E5a)",
-    "serve": "start the MCP server (not implemented)",
+    "serve": "start the MCP server (stdio)",
 }
 
 
 ClientFactory = Callable[[str], LLMClient]
+
+SERVE_EPILOG = """\
+Register it in Claude Code (use the folder of the memory data and the path of this repository):
+
+  claude mcp add llm-memory --env LLM_MEMORY_HOME=<folder> -- \\
+      uv run --directory <repository> llm-memory serve
+
+Configuration: LLM_MEMORY_HOME (required), LLM_MEMORY_EXTRACTION_MODEL and
+LLM_MEMORY_CONSOLIDATION_MODEL. ANTHROPIC_API_KEY comes from the environment or from the .env at
+the repository root; without it the server starts and only ingest_event fails.
+"""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,6 +79,9 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="COMMAND")
     for name, help_text in COMMANDS.items():
         subparser = subparsers.add_parser(name, help=help_text, description=help_text)
+        if name == "serve":
+            subparser.epilog = SERVE_EPILOG
+            subparser.formatter_class = argparse.RawDescriptionHelpFormatter
         if name == "ingest":
             subparser.add_argument(
                 "file", metavar="FILE", help="path of the text file, or - for stdin"
@@ -122,14 +138,14 @@ def main(
 ) -> int:
     """`client_factory(model)` e `repo_root` existem para os testes (sem rede nem `.env` real)."""
     # Saída redirecionada no Windows usaria a página de código ANSI; as mensagens podem trazer o
-    # caminho do usuário e nomes de arquivo, e a de "E3–E4" tem o travessão: sempre UTF-8.
+    # caminho do usuário e nomes de arquivo: sempre UTF-8.
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help(sys.stderr)
-        return EXIT_NOT_IMPLEMENTED
+        return EXIT_NO_COMMAND
     if args.command == "eval":
         # O `eval` guarda tudo em `--out` (PRD E5a, §5.2): `LLM_MEMORY_HOME` não é lida nem exigida.
         return run_eval_command(args, client_factory, repo_root)
@@ -144,8 +160,7 @@ def main(
         return run_ingest(config, args, client_factory, repo_root)
     if args.command == "consolidate":
         return run_consolidate(config, client_factory, repo_root)
-    print(f"{args.command}: not implemented (E3–E4)", file=sys.stderr)
-    return EXIT_NOT_IMPLEMENTED
+    return run_serve(config, client_factory, repo_root)
 
 
 def run_check(config: Config) -> int:
@@ -164,6 +179,21 @@ def run_check(config: Config) -> int:
     for problem in problems:
         print(f"{problem.code}: {problem.detail}")
     return EXIT_PROBLEMS
+
+
+def run_serve(config: Config, client_factory: ClientFactory, repo_root: Path | None) -> int:
+    """`llm-memory serve` (PRD E4, §5.6): o servidor MCP em stdio até o cliente fechar; código 0.
+
+    1 se o `.env` não pode ser lido. Sem credencial o servidor inicia (§5.2): só `ingest_event`
+    devolve o erro. Não consolida ao iniciar (D-E4-5) e nada vai a `stdout`, o canal do protocolo.
+    """
+    try:
+        load_api_key_from_dotenv(repo_root or find_repo_root(Path(__file__)), os.environ)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    build_server(config, client_factory).run("stdio")
+    return 0
 
 
 def _read_input(file: str) -> bytes:
