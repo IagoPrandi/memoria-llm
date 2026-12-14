@@ -439,6 +439,39 @@ class Database:
         rows = self._rows("SELECT id FROM heads WHERE title = ? ORDER BY id", (normalized,))
         return [row[0] for row in rows]
 
+    def pending_events(self) -> list[int]:
+        """`id`s dos `event`s que têm `head` `pending` (`consolidated = 0`), em ordem crescente."""
+        rows = self._rows(
+            "SELECT DISTINCT t.event_id FROM triggers t JOIN heads h ON h.id = t.memory_id "
+            "WHERE h.consolidated = 0 ORDER BY t.event_id"
+        )
+        return [row[0] for row in rows]
+
+    def pending_heads_of(self, event_id: int) -> list[int]:
+        """`id`s dos `head`s `pending` com `trigger` do `event`, em ordem crescente (o lote)."""
+        rows = self._rows(
+            "SELECT h.id FROM heads h JOIN triggers t ON t.memory_id = h.id "
+            "WHERE h.consolidated = 0 AND t.event_id = ? ORDER BY h.id",
+            (event_id,),
+        )
+        return [row[0] for row in rows]
+
+    def consolidated_heads(self, *, without_events: Sequence[int] = ()) -> list[tuple[int, str]]:
+        """`(id, title)` dos `head`s consolidados, por `id`, sem os que têm `trigger` de algum dos
+        `event`s de `without_events` (as irmãs do lote não são candidatas; RF-15)."""
+        marks = ", ".join("?" for _ in without_events)
+        excluded = (
+            f"AND NOT EXISTS (SELECT 1 FROM triggers t WHERE t.memory_id = h.id "
+            f"AND t.event_id IN ({marks})) "
+            if without_events
+            else ""
+        )
+        rows = self._rows(
+            f"SELECT h.id, h.title FROM heads h WHERE h.consolidated = 1 {excluded}ORDER BY h.id",
+            tuple(without_events),
+        )
+        return [(id_, title) for id_, title in rows]
+
     def get_decision(self, memory_id: int) -> Decision | None:
         """A `decision` gravada para a `memory` nova `memory_id`, ou `None` se não há."""
         rows = self._rows(

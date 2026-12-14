@@ -10,7 +10,15 @@ from types import TracebackType
 from typing import Self
 
 from llm_memory.storage import outcomes
-from llm_memory.storage.db import Database, Decision, HeadRow, Hook, MemoryRow, Trigger
+from llm_memory.storage.db import (
+    Database,
+    Decision,
+    Event,
+    HeadRow,
+    Hook,
+    MemoryRow,
+    Trigger,
+)
 from llm_memory.storage.layout import Layout
 from llm_memory.storage.surface import exit_surface as run_exit_surface
 
@@ -176,3 +184,18 @@ class Store:
 
     def get_memory(self, memory_id: int) -> MemoryRow | None:
         return self.db.get_memory(memory_id)
+
+    def get_event(self, event_id: int) -> Event | None:
+        return self.db.get_event(event_id)
+
+    def pending_events(self) -> list[int]:
+        """`id`s dos `event`s com `head` `pending`, em ordem crescente."""
+        return self.db.pending_events()
+
+    def pending_heads_of(self, event_id: int) -> list[int]:
+        """`id`s dos `head`s `pending` do `event`, por `id`: o lote da `consolidation`."""
+        return self.db.pending_heads_of(event_id)
+
+    def consolidated_heads(self, *, without_events: Sequence[int] = ()) -> list[tuple[int, str]]:
+        """`(id, title)` dos `head`s consolidados sem `trigger` de `without_events` (candidatos)."""
+        return self.db.consolidated_heads(without_events=without_events)

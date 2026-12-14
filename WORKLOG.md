@@ -4,6 +4,51 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.3 (Passos 1–3, regras e `consolidate_pending`) — entregue
+
+**Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** §5.4 a §5.6 e a seção M3.3 do PRD da E3; `storage/outcomes.py`, `store.py`, `db.py`; `llm.py`; `<rascunho>/e3/piloto_m3_1_r3.py`; `tests/storage/test_outcomes.py` (montagem de estados).
+
+**Implementação:** subagente Sonnet, por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M3.3.1 | `consolidation/candidates.py`: lote (`head`s `pending` do `event`), candidatos C (`head`s consolidados sem `trigger` de nenhum `event` do lote), mensagem, *schema* (`enum` de Nᵢ e de C) e *prompt* da chamada 1, marca `(same title)`, as quatro conferências (sem entrada, entrada repetida, `id` repetido, mais de `MAX_CANDIDATES = 5`; nada é truncado). Consultas novas em `storage/db.py` e na fachada `Store`: `pending_events`, `pending_heads_of`, `consolidated_heads(without_events=…)`, `get_event` |
+| M3.3.2 | `consolidation/context.py` (`Tree`, caminhos de `path_to_root` com `title` e `excerpts`, `CURRENT`/`OLDER`) e `decide.py` (*schema* e *prompt* da chamada 2, regras 1 a 3 na conferência, regras 1 (ainda `head`), 4 e 5 na aplicação, uma transação `record_*` por `memory`, na ordem dos `id`s) |
+| M3.3.3 | `consolidation/run.py`: `consolidate_event` → `EventResult` (contagens por `outcome`, recusas `(memory_id, regra)`, `llm_error`, chamadas, *tokens*) e `consolidate_pending` → `PendingResult` (acumulado, `stopped_event`); `now` padrão é `received_at_now` |
+| Testes | `tests/consolidation/` (75 testes: `test_candidates`, `test_context`, `test_decide`, `test_consolidate_run`, `conftest.py` com rede bloqueada e o estado `world`, `support.py`); `tests/storage/test_store.py` (+4); só `FakeClient` |
+
+### Evidências (critérios da M3.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Um teste por resultado | `test_merge_is_recorded`, `…supersede…`, `…branch…`, `…late_event…`, `…new_root_chosen_in_call_2…`, `test_all_five_outcomes_in_one_batch`: `decisions` (`outcome`, `target_id`, `linked_by`, `model`, `decided_at`) e efeito certos |
+| Regras e conferências com recusa sem texto | `test_decide.py` (regras 1 a 5, decisão ausente ou repetida) e `test_each_call_1_check_refuses_only_that_memory` (4): `assert_stays_pending` confere `pending`, sem `decision`, `id` e regra na recusa, e que nenhum `title`, `excerpt` ou texto de `event` aparece |
+| `siblings` fora de C | `test_a_sibling_already_consolidated_is_not_a_candidate`, `test_a_head_that_received_a_merge_of_the_batch_stops_being_a_candidate`, `test_resume_after_a_merge_no_longer_offers_the_merged_head` |
+| Retomada | `test_resume_after_a_crash_applies_only_what_is_missing`: a 2.ª `record_new_root` levanta; a nova `consolidate_pending` decide só a restante (1 chamada, 2 linhas em `decisions`) |
+| Chamadas evitadas | C vazio: 0 chamadas e todas `new_root`; nenhuma Nᵢ relacionada: 1 chamada |
+| *Schemas* e *prompts* | `enum` conferido no registro do `FakeClient` (`test_call_1_schema_…`, `test_call_2_schema_…`); *prompts* iguais aos da §5.5 (`test_the_system_prompt_of_call_*`) |
+| Ordem e parada | `test_pending_goes_through_the_events_in_ascending_order`, `…stops_at_the_first_event_with_a_refusal`, `…stops_at_the_first_llm_error…` (2), `…does_not_catch_other_exceptions` |
+
+- **Mutações:** 65 de 65 mortas (`<rascunho>/e3/mutar_m3_3.py`; saída em `mutacoes_m3_3.txt`): cada conferência da chamada 1, as regras 1 a 5, a exclusão das `siblings`, a ordem dos `event`s, a parada na recusa e no `LLMError`, a regra 4 (incluindo “marcar H antes de aplicar”), contagens e *tokens*. Uma mutação ficou viva na primeira rodada (alvo `OLDER` aceito como `head` na regra 1 gerava a mesma regra pela via “já não é `head`”); o teste passou a exigir a mensagem “is not a head shown to this memory”. Um mutante equivalente descartado (`events` só do primeiro nó do lote: todas as Nᵢ têm o mesmo `event`). Código restaurado (SHA-256 conferido, `.pyc` limpo a cada mutação).
+- **Suíte:** lint e formatação limpos; 893 passaram, 9 desmarcados; cobertura total 100% (`consolidation/*`, `storage/db.py`, `storage/store.py` 100%).
+
+### Decisões de implementação e desvios
+- `consolidate_event` captura o `LLMError` (e não `consolidate_pending`), para não perder as chamadas e os *tokens* já gastos; o resultado traz `llm_error`. Refino anotado na §5.6 (`*M3.3:*`).
+- As duas chamadas vêm antes de qualquer aplicação; depois, tudo é aplicado na ordem dos `id`s. Se a chamada 2 dá `LLMError`, nem as `new_root` sem relacionados são gravadas (a retomada refaz a chamada 1). Refino na §5.5.
+- `isolated`/`merged` da regra 2 não são conferidos no código: as `depths` de um caminho nunca os têm; se tivessem, o armazenamento recusaria (regra 5).
+- Regra 1 “ainda é `head`” e regra 4 conferidas na aplicação, com o estado já alterado pelas anteriores do lote; H marcado só depois de aplicar com sucesso.
+- `calls` conta só as chamadas concluídas (a que dá `LLMError` não tem *tokens*).
+- `event` inexistente é `StorageError`; `event` sem `head` `pending` devolve resultado vazio.
+- Os testes do pacote ficaram em `test_consolidate_run.py` (e não `test_run.py`) por causa do nome já usado em `tests/evaluation`.
+- Não alterados: `pyproject.toml`, `uv.lock`, `.gitignore`, `cli.py`, `evaluation/`, `ingestion/`, `llm.py`, PRD mãe.
+
+### Pendente
+- Aprovação da M3.3.
+
+---
+
 ## 13/12/2026 — E3: M3.2 aprovada por critérios
 
 **Branch:** `e3/consolidation`. Commits `feat(e3): M3.2` e `docs(e3)`; sem push (D23).
