@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5b** (§13.1), objetivos O1 e O5 (§2), RF-22 a RF-24 (leitura pelo agente, §7.4), RNF-02, RNF-03, riscos R1, R2, R3 e R7, decisões D17, D18, D19, D22, D25 |
 | Pré-requisitos | E0, E1, E2, E5a, E3 e E4 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`, `e4-leitura-mcp`) |
 | Branch | `e5b/avaliacao`, criada a partir de `feat/memoria-llm` (tag `e5b-avaliacao` no commit de merge) |
-| Status | **PRD v1.0 e M5b.1 aprovados** (14/12/2026): ensaio com as 26 perguntas e orçamento de US$ 0,85 (D-E5b-1 alterada, D-E5b-9). Próximo: M5b.2. Antes: **M5b.1 entregue** (14/12/2026), piloto em 5 perguntas. |
+| Status | **M5b.2 entregue, aguardando aprovação** (14/12/2026): `complete_with_tools` no cliente real e no falso, descrições de leitura exportadas pelo servidor e `evaluation/agent.py` com teto de 6 turnos, sem custo real. Antes: **PRD v1.0 e M5b.1 aprovados** (14/12/2026): ensaio com as 26 perguntas e orçamento de US$ 0,85 (D-E5b-1 alterada, D-E5b-9). Próximo: M5b.2. Antes: **M5b.1 entregue** (14/12/2026), piloto em 5 perguntas. |
 
 ---
 
@@ -189,7 +189,9 @@ Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e
   `max_tokens`) é `LLMError`, como em `complete_json`. Mesmos erros traduzidos (credencial,
   limite de taxa, estado HTTP, conexão).
 - `FakeClient` aceita, na mesma fila, turnos roteirizados com ferramentas (texto e pedidos) e
-  registra cada chamada; `complete_json` continua igual.
+  registra cada chamada; `complete_json` continua igual. *M5b.2:* `ToolTurn.content` guarda todos os
+  blocos da resposta (inclusive `thinking` com assinatura) para voltarem como mensagem `assistant`;
+  `scripted_turn` (em `llm.py`) monta turnos roteirizados; `tool_use` sem pedido de ferramenta é `LLMError`.
 
 ### 5.5 Agente (`evaluation/agent.py`) — D-E5b-3
 
@@ -302,19 +304,19 @@ a aprovação deste PRD: o código de produção da etapa começa depois dela (P
 
 **Submilestones**
 
-- [ ] **M5b.2.1** — `complete_with_tools` no `AnthropicClient` e no `FakeClient` (§5.4)
-- [ ] **M5b.2.2** — Descrições das ferramentas de leitura exportadas pelo `mcp_server.py` e usadas pelo servidor e pelo agente
-- [ ] **M5b.2.3** — `evaluation/agent.py`: laço com até 6 turnos, ferramentas sobre `read/reader.py`, `ReadError` como `is_error`, `turn_limit` (§5.5)
+- [ ] **M5b.2.1** — `complete_with_tools` no `AnthropicClient` e no `FakeClient` (§5.4) *`test_a_tool_use_turn_lists_the_requests_and_keeps_every_block_for_the_next_message`*, *`test_fake_client_serves_tool_turns_and_records_the_calls`*
+- [ ] **M5b.2.2** — Descrições das ferramentas de leitura exportadas pelo `mcp_server.py` e usadas pelo servidor e pelo agente *`test_the_read_tool_descriptions_are_the_exported_ones_and_the_same_as_before`*, *`test_the_system_prompt_and_the_tools_come_from_the_reader_and_the_server`*
+- [ ] **M5b.2.3** — `evaluation/agent.py`: laço com até 6 turnos, ferramentas sobre `read/reader.py`, `ReadError` como `is_error`, `turn_limit` (§5.5) *`tests/evaluation/test_agent.py`*
 
 **Critérios de aprovação**
 
-- [ ] `stop_reason` diferente de `end_turn` e `tool_use` vira `LLMError`; erros da API traduzidos como em `complete_json`.
-- [ ] O agente responde sem ferramenta, com uma ferramenta e seguindo `previous` em dois saltos (testes com `FakeClient`).
-- [ ] `ReadError` (`id` inexistente, `merged`, `isolated`) volta ao modelo como `is_error` e o laço continua.
-- [ ] O 7.º turno não acontece: a pergunta fica com resposta vazia e `turn_limit`.
-- [ ] O `memory.db` não muda durante as respostas do agente.
-- [ ] Servidor MCP com as mesmas descrições de antes (testes da E4 passando sem mudança de expectativa).
-- [ ] Lint, formatação e suíte rápida limpos; cobertura dos módulos novos na meta do projeto.
+- [ ] `stop_reason` diferente de `end_turn` e `tool_use` vira `LLMError`; erros da API traduzidos como em `complete_json`. *`test_with_tools_a_stop_reason_other_than_end_turn_or_tool_use_is_an_llm_error`*, *`test_with_tools_sdk_errors_are_translated_like_complete_json`*
+- [ ] O agente responde sem ferramenta, com uma ferramenta e seguindo `previous` em dois saltos (testes com `FakeClient`). *`test_an_answer_without_tools_takes_one_turn_and_the_first_message_has_no_answer_nor_evidence`*, *`test_one_tool_call_returns_its_json_result_to_the_model_in_a_single_user_message`*, *`test_the_agent_follows_previous_in_two_hops`*
+- [ ] `ReadError` (`id` inexistente, `merged`, `isolated`) volta ao modelo como `is_error` e o laço continua. *`test_a_read_error_goes_back_as_an_error_result_and_the_loop_continues`*
+- [ ] O 7.º turno não acontece: a pergunta fica com resposta vazia e `turn_limit`. *`test_the_seventh_turn_never_happens`*
+- [ ] O `memory.db` não muda durante as respostas do agente. *`test_the_database_does_not_change_while_the_agent_answers`*
+- [ ] Servidor MCP com as mesmas descrições de antes (testes da E4 passando sem mudança de expectativa). *`uv run pytest -q -m "not slow"`*: os testes da E4 passam sem mudança
+- [ ] Lint, formatação e suíte rápida limpos; cobertura dos módulos novos na meta do projeto. *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M5b.3 — Conjunto reservado, `flat_dated`, juiz novo, relatório e CLI
 

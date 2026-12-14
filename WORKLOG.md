@@ -4,6 +4,43 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E5b: M5b.2 (Chamada com ferramentas e agente) — entregue
+
+**Branch:** `e5b/avaliacao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E5b (§5.4, §5.5, M5b.2); `llm.py`, `mcp_server.py`, `read/reader.py`, `evaluation/answer.py`; `tests/test_llm.py`; protótipo `piloto.py` (rascunho).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M5b.2.1 | `llm.py`: `ToolCall`, `ToolTurn`, protocolo `ToolLLMClient`, `AnthropicClient.complete_with_tools` (auxiliar `_create` com a tradução de erros, comum a `complete_json`), `scripted_turn` e `FakeClient` com `ToolTurn` na fila |
+| M5b.2.2 | `mcp_server.py`: `READ_TOOL_DESCRIPTIONS` usado em `description=` das três ferramentas de leitura (texto idêntico ao das docstrings) |
+| M5b.2.3 | `evaluation/agent.py`: `MAX_TURNS = 6`, `SYSTEM`, `TOOLS`, `answer_with_agent` e `AgentAnswer` (texto, turnos, ferramentas `(nome, id)`, `turn_limit`, tokens) |
+| Testes | `tests/test_llm.py` (+8 funções), `tests/evaluation/test_agent.py` (10 funções, novo), `tests/test_mcp_server.py` (+1) |
+
+### Evidências (critérios da M5b.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| `stop_reason` inválido e erros da API | `test_with_tools_a_stop_reason_other_than_end_turn_or_tool_use_is_an_llm_error` (refusal, max_tokens, pause_turn), `test_with_tools_sdk_errors_are_translated_like_complete_json`: `LLMError` |
+| Agente sem ferramenta, com uma e com dois saltos | `test_an_answer_without_tools_...`, `test_one_tool_call_...`, `test_the_agent_follows_previous_in_two_hops`: passam |
+| `ReadError` como `is_error` | `test_a_read_error_goes_back_as_an_error_result_and_the_loop_continues` (inexistente, `merged`, `isolated`): laço segue |
+| 7.º turno | `test_the_seventh_turn_never_happens` (`FakeClient` com 6 itens): resposta vazia, `turn_limit` |
+| `memory.db` inalterado | `test_the_database_does_not_change_while_the_agent_answers`: dump idêntico |
+| Servidor com as mesmas descrições | `test_the_read_tool_descriptions_are_the_exported_ones_and_the_same_as_before`; testes da E4 sem mudança |
+
+- **Mutações:** sem a regra do `stop_reason`, sem a checagem de `tool_use` sem pedido, com teto 7, sem o tratamento de `ReadError` e sem a recusa de ferramenta desconhecida (`ingest_event`), os testes de `test_llm.py` e `test_agent.py` falham; código restaurado. (5/5 mortas; lista em `scratchpad/e5b/mutacoes_m5b_2.json`, saída em `mutacoes_m5b_2.out`). A 5.ª nasceu viva e o teste foi reforçado (a entrada de `ingest_event` passou a trazer `id`).
+- **Suíte:** lint e formatação limpos; testes: 944 passaram, 11 desmarcados, 44 s; cobertura total 100%; `llm.py` 100%, `evaluation/agent.py` 100%.
+
+### Decisões de implementação e desvios
+- `ToolTurn.content` vem de `block.model_dump(exclude_none=True)`: preserva `thinking` com assinatura; não foi conferido contra a API real (sem chamada paga).
+- Ferramenta desconhecida e `id` não inteiro (inclusive `bool`) viram `is_error`, e o `id` registrado em `tool_calls` é `None`.
+- Sem desvio da especificação; `run.py` e CLI não foram tocados (M5b.3).
+
+### Pendente
+- Aprovação da M5b.2.
+
 ## 14/12/2026 — E5b: PRD avaliacao v1.0 e M5b.1 aprovados
 
 **Branch:** `e5b/avaliacao`. Commit `docs(e5b): PRD da avaliacao e M5b.1 (reconhecimento) aprovada`, sem push (sem remoto, D23).
