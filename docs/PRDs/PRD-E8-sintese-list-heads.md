@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.2 concluída e aprovada por critérios** (14/12/2026): esquema v3 com `triggers.description`. Antes: M8.1 aprovada e D-E8-10 decidida (14/12/2026). |
+| Status | **M8.3 entregue, aguardando aprovação** (14/12/2026): *prompt* com a `description` e conferência em `verify.py` (palavras e não vazia) com nova tentativa e recusa. Antes: M8.2 aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -112,6 +112,7 @@ src/llm_memory/
 - *Prompt* (texto da v2 do achado 4): “`description`: a terse synthesis of the excerpts. Use only words that appear in the excerpts or in the title: no paraphrase, no synonyms, no labels (such as "location", "purpose", "interest"), and nothing taken from the rest of the event. Write only the needed facts as segments separated by ";", without articles (a, an, the) or linking verbs (is, are, was, were, be). Start with when it happened if the excerpts say it (for example "17 jan 2020"); then subject, verb and complement ("Ana moved Rio de Janeiro"); then values and qualifiers from the excerpts (amount, duration, period, occurrence, place). Example: "17 jan 2020;Ana moved Rio de Janeiro". More detail than the title comes from more segments, never from words not in the excerpts.”
 - Conferência (D-E8-3, D-E8-10): `description` não vazia; toda palavra (sequência de letras ou dígitos, sem diferenciar maiúsculas) aparece no texto normalizado dos `excerpts` ou do `title`, com a exceção das abreviaturas de mês (`jan` … `dec`) quando o mês aparece por extenso. Falha entra no mesmo pedido de nova tentativa dos `excerpts` (D20: até 2), com o índice e a regra violada, sem repetir o texto.
 - Recusa depois das novas tentativas: a `memory` não é gravada e a recusa sai no resultado da ingestão, como hoje.
+- *M8.3:* a palavra é `[^\W_]+` após NFC e minúsculas (inclui letras acentuadas: `sao` não vale por `são`). `Refusal` ganhou `description_error` (`description is empty` ou `description has words that are not in the excerpts or the title`, sem o texto); o motivo de descarte novo é `invalid description`. A mensagem de nova tentativa passou a ser geral ("Some memories did not pass the checks") e lista, por `memory`, todas as regras violadas (título, `excerpts`, `description`), com o índice e sem texto; o pedido final manda copiar os `excerpts` e escrever a `description` só com palavras dos `excerpts` ou do `title`. A `description` aceita é gravada como veio (sem NFC).
 
 ### 5.3 Armazenamento (`storage/`) — D-E8-2
 
@@ -205,16 +206,16 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 **Submilestones**
 
-- [ ] **M8.3.1** — Esquema e *prompt* da extração com `description` (§5.2)
-- [ ] **M8.3.2** — Conferência da `description` em `verify.py`; falha entra na nova tentativa com índice e regra, sem o texto
-- [ ] **M8.3.3** — Testes com `FakeClient`
+- [ ] **M8.3.1** — Esquema e *prompt* da extração com `description` (§5.2) *`test_the_system_prompt_has_the_description_rule_of_m8_3`, `test_the_output_schema_requires_a_string_description`*
+- [ ] **M8.3.2** — Conferência da `description` em `verify.py`; falha entra na nova tentativa com índice e regra, sem o texto *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_empty_description_is_refused`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
+- [ ] **M8.3.3** — Testes com `FakeClient` *`tests/ingestion/test_extract.py`, `test_ingest.py`, `test_verify.py`*
 
 **Critérios de aprovação**
 
-- [ ] Palavra fora dos `excerpts` e do `title` reprova; artigo ou verbo de ligação presente nos `excerpts` passa (D-E8-10); abreviatura de mês com o mês por extenso passa.
-- [ ] Nova tentativa corrige; falha persistente vira recusa, nunca gravação (mutação).
-- [ ] Mensagens não repetem o texto do `event`, do `title` nem da `description`.
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [ ] Palavra fora dos `excerpts` e do `title` reprova; artigo ou verbo de ligação presente nos `excerpts` passa (D-E8-10); abreviatura de mês com o mês por extenso passa. *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_article_and_a_linking_verb_present_in_the_excerpts_are_accepted`, `test_a_month_abbreviation_passes_when_the_month_is_written_in_full`, `test_a_month_abbreviation_is_refused_without_the_month_in_full`*
+- [ ] Nova tentativa corrige; falha persistente vira recusa, nunca gravação (mutação). *`test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`, `test_an_empty_description_is_retried_and_a_persistent_one_is_discarded_not_saved`, `test_a_persistent_foreign_word_in_the_description_discards_the_memory_and_saves_the_rest`, `test_an_empty_description_never_reaches_the_storage`*
+- [ ] Mensagens não repetem o texto do `event`, do `title` nem da `description`. *`test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
+- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. *1088 passaram, cobertura total 100%*
 
 ### M8.4 — Síntese no `list_heads` e instruções
 

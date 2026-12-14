@@ -4,6 +4,43 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.3 (Extração com `description` conferida) — entregue
+
+**Branch:** `e8/sintese-list-heads`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** M8.3, §5.2, D-E8-3 e D-E8-10 do PRD da E8; `verify.py`, `extract.py`, `ingest.py` e testes de `tests/ingestion/`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M8.3.1 | Texto da `description` (§5.2) no `SYSTEM_PROMPT`; o esquema de saída já exigia o campo (M8.2), sem mudança |
+| M8.3.2 | `_check_description` em `verify.py`: não vazia; palavras (`[^\W_]+`, NFC, minúsculas) nos `excerpts` ou no `title`; `jan`…`dec` valem se o mês está por extenso. `Refusal.description_error`; motivo de descarte `invalid description`; mensagem de nova tentativa geral, com índice e todas as regras violadas, sem texto |
+| M8.3.3 | Testes de `verify`, `extract` (FakeClient) e `ingest`; fixtures do resto da suíte passaram a devolver `description` válida (o `title`) |
+
+### Evidências (critérios da M8.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Palavra fora reprova; artigo e verbo presentes passam; mês abreviado | `test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_article_and_a_linking_verb_present_in_the_excerpts_are_accepted`, `test_a_month_abbreviation_passes_when_the_month_is_written_in_full`, `test_a_month_abbreviation_is_refused_without_the_month_in_full`: passaram |
+| Nova tentativa corrige; falha persistente é recusa | `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`, `test_an_empty_description_is_retried_and_a_persistent_one_is_discarded_not_saved`, `test_a_persistent_foreign_word_in_the_description_discards_the_memory_and_saves_the_rest`: passaram; mutações 1 e 2 mortas |
+| Mensagens sem texto | `test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text`: passou |
+
+- **Mutações:** 4/4 mortas (teto 4), lista em `scratchpad/m83/mutacoes_m8_3.json`: conferência de palavras desligada, recusa da vazia desligada, abreviatura sem o mês por extenso, `title` ignorado. Falha persistente gravada: sem mutação própria, o mecanismo (`memory` recusada fora de `memories`) já existe e é coberto pelos testes de descarte.
+- **Suíte:** lint e formatação limpos; testes: 1088 passaram, 11 desmarcados, 51,8 s; cobertura total 100%; `ingestion` 100%.
+
+### Decisões de implementação e desvios
+
+- A mensagem de nova tentativa mudou de texto (era só sobre `excerpts`); o teste exato foi atualizado. A linha de uma `memory` agora lista todas as regras violadas, não só a primeira.
+- Em ~80 testes de CLI, MCP, avaliação e ingestão, a `description` de fixtures "d" foi trocada pelo `title`, que a conferência aceita.
+- A `description` aceita não é normalizada em NFC ao gravar (só a comparação usa NFC); registrado no refino `*M8.3:*` da §5.2.
+
+### Pendente
+
+- Aprovação da M8.3.
+
+---
+
 ## 14/12/2026 — E8: M8.2 (Esquema v3 e `trigger` com `description`) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
