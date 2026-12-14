@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E5b** (§13.1), objetivos O1 e O5 (§2), RF-22 a RF-24 (leitura pelo agente, §7.4), RNF-02, RNF-03, riscos R1, R2, R3 e R7, decisões D17, D18, D19, D22, D25 |
 | Pré-requisitos | E0, E1, E2, E5a, E3 e E4 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`, `e4-leitura-mcp`) |
 | Branch | `e5b/avaliacao`, criada a partir de `feat/memoria-llm` (tag `e5b-avaliacao` no commit de merge) |
-| Status | **E5b concluída** (14/12/2026): M5b.4 aprovada com a meta (b) do O1 não atingida (desvio aceito, achados 20 e 21) e Definition of Done assinada pelo responsável (“aprovado, assino a DoD da E5b, pode fazer merge e tag”); merge em `feat/memoria-llm` e tag `e5b-avaliacao`. Antes: **M5b.4 entregue** (14/12/2026). |
+| Status | **E5b concluída** (14/12/2026): M5b.4 aprovada com a meta (b) do O1 não atingida (desvio aceito, achados 20 e 21) e Definition of Done assinada pelo responsável (“aprovado, assino a DoD da E5b, pode fazer merge e tag”); merge `6725eae` em `feat/memoria-llm` e tag `e5b-avaliacao`. Antes: **M5b.4 entregue** (14/12/2026). |
 
 ---
 
