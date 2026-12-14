@@ -1,7 +1,8 @@
-"""Execução e relatório da E5a (PRD E5a, §5.7, D-E5a-9): uma pergunta por vez, sem paralelismo.
+"""Execução e relatório da E5a/E5b (PRD E5b, §5.7; PRD E5a, D-E5a-9): uma pergunta por vez, sem
+paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
-consolidação da E3 depois de cada um), as respostas das duas condições e o julgamento, tudo
+consolidação da E3 depois de cada um), as respostas das três condições e o julgamento, tudo
 gravado em `result.json` por último e de uma vez. Pergunta com `result.json` completo é pulada;
 sem ele, a pasta é apagada e a pergunta é refeita do zero. O teto de custo é conferido antes de cada
 pergunta, pelos *tokens* devolvidos pela API (`pricing.py`). Nenhuma mensagem traz conteúdo de
@@ -19,7 +20,17 @@ from pathlib import Path
 
 from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
-from llm_memory.evaluation.answer import CONDITIONS, answer_question, build_context
+from llm_memory.evaluation.agent import answer_with_agent
+from llm_memory.evaluation.answer import (
+    AGENT,
+    CONDITIONS,
+    FLAT_DATED,
+    SUCCESSION,
+    SYSTEM,
+    SYSTEM_FLAT_DATED,
+    answer_question,
+    build_context,
+)
 from llm_memory.evaluation.dataset import Dataset, Question
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
@@ -43,11 +54,14 @@ RESULT_KEYS = frozenset(
         "outcomes",
         "refusals",
         "conditions",
-        "diagnostic",
+        "asks_for",
         "stages",
         "cost_usd",
     }
 )
+GROUPS = ("current", "previous", "abstention")
+# D-E5b-5, meta do O1: o `agent` com `other_version` em no máximo 1 das perguntas de valor atual.
+MAX_AGENT_OTHER_VERSION_CURRENT = 1
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
 
 
@@ -120,13 +134,16 @@ def run_eval(
 
 
 def _select(dataset: Dataset, question_ids: Sequence[str], limit: int | None) -> list[Question]:
-    questions = list(dataset.questions)
+    """Sem `question_ids`, a seleção da D-E5a-3 (`dataset.default_ids`); com eles, qualquer uma
+    das perguntas carregadas, na ordem do arquivo. O `--limit` vale depois."""
+    by_id = {question.question_id: question for question in dataset.questions}
     if question_ids:
-        known = {question.question_id for question in questions}
-        unknown = [question_id for question_id in question_ids if question_id not in known]
+        unknown = [question_id for question_id in question_ids if question_id not in by_id]
         if unknown:
             raise EvalError(f"unknown question ids: {', '.join(unknown)}")
-        questions = [q for q in questions if q.question_id in set(question_ids)]
+        questions = [q for q in dataset.questions if q.question_id in set(question_ids)]
+    else:
+        questions = [by_id[question_id] for question_id in dataset.default_ids]
     if limit is not None:
         if limit < 1:
             raise EvalError("--limit must be at least 1")
@@ -161,6 +178,15 @@ def _count(stage: dict, calls: int, input_tokens: int, output_tokens: int) -> No
     stage["calls"] += calls
     stage["input_tokens"] += input_tokens
     stage["output_tokens"] += output_tokens
+
+
+def _usage(calls: int, input_tokens: int, output_tokens: int, model: str) -> dict:
+    return {
+        "calls": calls,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": cost_usd(model, input_tokens, output_tokens),
+    }
 
 
 def _run_question(
@@ -219,21 +245,45 @@ def _run_question(
                 if decision is not None:
                     decisions.append([memory_id, decision.outcome, decision.target_id])
             heads = {head_id for head_id, _ in store.heads_list()}
-            # `flat`: toda `memory` extraída, uma vez: os `head`s e as que saíram da `surface`.
+            # `flat_dated`: toda `memory` extraída, uma vez (`head`s e as que saíram da `surface`).
             not_heads = [m for ids in memory_ids for m in ids if m not in heads]
-            answers: dict[str, str] = {}
+            answer_model = models["answer"]
+            conditions: dict[str, dict] = {}
             for condition in CONDITIONS:
+                if condition == AGENT:
+                    agent = answer_with_agent(clients["answer"], store, question)
+                    conditions[condition] = {
+                        "answer": agent.text,
+                        **_usage(
+                            agent.turns, agent.input_tokens, agent.output_tokens, answer_model
+                        ),
+                        "turns": agent.turns,
+                        "tool_calls": [list(call) for call in agent.tool_calls],
+                        "turn_limit": agent.turn_limit,
+                    }
+                    continue
+                system = SYSTEM if condition == SUCCESSION else SYSTEM_FLAT_DATED
                 context = build_context(store, condition, not_heads)
-                answer = answer_question(clients["answer"], question, context)
-                _count(stages["answer"], 1, answer.input_tokens, answer.output_tokens)
-                answers[condition] = answer.text
+                answer = answer_question(clients["answer"], question, context, system)
+                conditions[condition] = {
+                    "answer": answer.text,
+                    **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
+                }
             verdict = judge_question(
-                clients["judge"], question, answers, [title for _, title in store.heads_list()]
+                clients["judge"], question, {c: conditions[c]["answer"] for c in CONDITIONS}
             )
             _count(stages["judge"], 1, verdict.input_tokens, verdict.output_tokens)
     except (LLMError, IngestionError, StorageError) as error:
         raise EvalError(f"question {question.question_id}: {error}") from error
 
+    for condition in CONDITIONS:
+        conditions[condition]["label"] = verdict.labels[condition]
+        _count(
+            stages["answer"],
+            conditions[condition]["calls"],
+            conditions[condition]["input_tokens"],
+            conditions[condition]["output_tokens"],
+        )
     for stage, usage in stages.items():
         usage["cost_usd"] = cost_usd(models[stage], usage["input_tokens"], usage["output_tokens"])
     result = {
@@ -244,14 +294,8 @@ def _run_question(
         "decisions": decisions,
         "outcomes": outcomes,
         "refusals": refusals,
-        "conditions": {
-            condition: {"answer": answers[condition], "label": verdict.labels[condition]}
-            for condition in CONDITIONS
-        },
-        "diagnostic": {
-            "surface_has_obsolete": verdict.surface_has_obsolete,
-            "surface_has_current": verdict.surface_has_current,
-        },
+        "conditions": conditions,
+        "asks_for": verdict.asks_for,
         "stages": stages,
         "cost_usd": sum(usage["cost_usd"] for usage in stages.values()),
     }
@@ -259,20 +303,26 @@ def _run_question(
     return result
 
 
+def _group(result: dict) -> str:
+    return "abstention" if result["is_abstention"] else result["asks_for"]
+
+
+def _mean(total: float, count: int) -> float | None:
+    return total / count if count else None
+
+
 def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date: str) -> dict:
-    groups = {"answerable": False, "abstention": True}
     labels = {
         condition: {
             group: {
                 label: sum(
                     1
                     for result in results
-                    if result["is_abstention"] is is_abstention
-                    and result["conditions"][condition]["label"] == label
+                    if _group(result) == group and result["conditions"][condition]["label"] == label
                 )
                 for label in LABELS
             }
-            for group, is_abstention in groups.items()
+            for group in GROUPS
         }
         for condition in CONDITIONS
     }
@@ -281,6 +331,15 @@ def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date
     }
     events = sum(len(result["event_ids"]) for result in results)
     consolidations = sum(result["stages"]["consolidation"]["calls"] for result in results)
+    calls_by_stage = {
+        stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
+    }
+    total = sum(by_stage.values())
+    agent_other_version = labels[AGENT]["current"]["other_version"]
+    agent_correct = sum(labels[AGENT][group]["correct"] for group in ("current", "previous"))
+    flat_dated_correct = sum(
+        labels[FLAT_DATED][group]["correct"] for group in ("current", "previous")
+    )
     return {
         "dataset_sha256": sha256,
         "date": date,
@@ -289,23 +348,44 @@ def _summarize(results: list[dict], sha256: str, models: Mapping[str, str], date
             "total": len(results),
             "answerable": sum(not result["is_abstention"] for result in results),
             "abstention": sum(result["is_abstention"] for result in results),
+            "current": sum(_group(result) == "current" for result in results),
+            "previous": sum(_group(result) == "previous" for result in results),
         },
         "labels": labels,
+        "turn_limit": sum(result["conditions"][AGENT]["turn_limit"] for result in results),
+        "input_tokens_per_answer": {
+            condition: _mean(
+                sum(result["conditions"][condition]["input_tokens"] for result in results),
+                len(results),
+            )
+            for condition in CONDITIONS
+        },
         "outcomes": {
             outcome: sum(result["outcomes"][outcome] for result in results) for outcome in OUTCOMES
         },
         "refusals": sum(len(result["refusals"]) for result in results),
-        "diagnostic": {
-            key: sum(result["diagnostic"][key] for result in results)
-            for key in ("surface_has_obsolete", "surface_has_current")
-        },
+        "calls": {"total": sum(calls_by_stage.values()), "by_stage": calls_by_stage},
         "cost": {
-            "total": sum(by_stage.values()),
+            "total": total,
             "by_stage": by_stage,
-            "extraction_per_event": by_stage["extraction"] / events if events else None,
-            "consolidation_per_call": by_stage["consolidation"] / consolidations
-            if consolidations
-            else None,
+            "extraction_per_event": _mean(by_stage["extraction"], events),
+            "consolidation_per_call": _mean(by_stage["consolidation"], consolidations),
+            "per_question": _mean(total, len(results)),
+            "per_answer": {
+                condition: _mean(
+                    sum(result["conditions"][condition]["cost_usd"] for result in results),
+                    len(results),
+                )
+                for condition in CONDITIONS
+            },
+        },
+        "objective": {
+            "agent_other_version_current": agent_other_version,
+            "max_other_version_current": MAX_AGENT_OTHER_VERSION_CURRENT,
+            "agent_correct": agent_correct,
+            "flat_dated_correct": flat_dated_correct,
+            "met": agent_other_version <= MAX_AGENT_OTHER_VERSION_CURRENT
+            and agent_correct >= flat_dated_correct,
         },
     }
 
@@ -317,30 +397,39 @@ def format_summary(summary: dict) -> str:
         f"Dataset SHA-256: {summary['dataset_sha256']}",
         f"Date: {summary['date']}",
         "Models: " + ", ".join(f"{stage}={model}" for stage, model in summary["models"].items()),
-        f"Questions: {questions['total']} "
-        f"({questions['answerable']} answerable, {questions['abstention']} abstention)",
+        f"Questions: {questions['total']} ({questions['current']} current value, "
+        f"{questions['previous']} previous value, {questions['abstention']} abstention)",
     ]
-    for group in ("answerable", "abstention"):
+    for group in GROUPS:
         lines += ["", f"Labels, {group} questions", f"{'condition':<12}" + _row(LABELS)]
         lines += [
             f"{condition:<12}" + _row([counts[group][label] for label in LABELS])
             for condition, counts in summary["labels"].items()
         ]
-    diagnostic = summary["diagnostic"]
     cost = summary["cost"]
+    objective = summary["objective"]
     lines += [
         "",
+        f"Agent turn limit reached: {summary['turn_limit']} of {questions['total']} questions",
+        "Mean input tokens per answer: "
+        + ", ".join(f"{c} {_number(v)}" for c, v in summary["input_tokens_per_answer"].items()),
         "Outcomes: "
         + ", ".join(f"{outcome} {count}" for outcome, count in summary["outcomes"].items())
         + f" (refusals: {summary['refusals']})",
-        f"Surface diagnostic: obsolete value in {diagnostic['surface_has_obsolete']} "
-        f"and current value in {diagnostic['surface_has_current']} "
-        f"of {questions['total']} questions",
+        f"Calls: total {summary['calls']['total']}, "
+        + ", ".join(f"{stage} {count}" for stage, count in summary["calls"]["by_stage"].items()),
         "Cost (US$): "
         + ", ".join(f"{stage} {value:.4f}" for stage, value in cost["by_stage"].items())
         + f", total {cost['total']:.4f}",
         f"Cost per event (extraction): {_money(cost['extraction_per_event'])}; "
-        f"per consolidation call: {_money(cost['consolidation_per_call'])}",
+        f"per consolidation call: {_money(cost['consolidation_per_call'])}; "
+        f"per question: {_money(cost['per_question'])}",
+        "Cost per answer: " + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items()),
+        f"Objective O1: {'met' if objective['met'] else 'not met'} "
+        f"(agent other_version on current-value questions "
+        f"{objective['agent_other_version_current']}, limit "
+        f"{objective['max_other_version_current']}; agent correct {objective['agent_correct']} "
+        f"vs flat_dated correct {objective['flat_dated_correct']})",
     ]
     return "\n".join(lines)
 
@@ -351,3 +440,7 @@ def _row(values: Sequence[object]) -> str:
 
 def _money(value: float | None) -> str:
     return "n/a" if value is None else f"US$ {value:.4f}"
+
+
+def _number(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.0f}"

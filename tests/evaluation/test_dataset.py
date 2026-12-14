@@ -1,4 +1,4 @@
-"""Conjunto do LongMemEval (PRD E5a, §5.3, M5a.2.2) com um arquivo pequeno escrito à mão."""
+"""Conjunto do LongMemEval (PRD E5a, §5.3; PRD E5b, §5.3, M5b.3.1), com um arquivo pequeno."""
 
 import dataclasses
 import hashlib
@@ -34,6 +34,11 @@ def record(question_id, *, kind="knowledge-update"):
     }
 
 
+def by_id(dataset, *question_ids):
+    found = {question.question_id: question for question in dataset.questions}
+    return [found[question_id] for question_id in question_ids]
+
+
 def write(tmp_path, records):
     path = tmp_path / "dataset.json"
     path.write_text(json.dumps(records), encoding="utf-8", newline="\n")
@@ -43,6 +48,7 @@ def write(tmp_path, records):
 def test_the_default_selection_is_the_first_18_without_abstention_and_the_first_2_abstentions(
     tmp_path,
 ):
+    """A seleção da D-E5a-3 é dado do `Dataset` (`default_ids`); `questions` traz todas."""
     records = [record("other-1", kind="multi-session")]
     records += [record(f"ku-{n:02d}") for n in range(1, 11)]
     records += [record("ku-a1_abs"), record("other-2", kind="temporal-reasoning")]
@@ -51,15 +57,29 @@ def test_the_default_selection_is_the_first_18_without_abstention_and_the_first_
 
     dataset = load_knowledge_update(write(tmp_path, records))
 
+    assert dataset.default_ids == (*(f"ku-{n:02d}" for n in range(1, 19)), "ku-a1_abs", "ku-a2_abs")
     ids = [question.question_id for question in dataset.questions]
-    assert ids == [f"ku-{n:02d}" for n in range(1, 19)] + ["ku-a1_abs", "ku-a2_abs"]
-    assert [question.abstention for question in dataset.questions] == [False] * 18 + [True] * 2
+    # Todas as *knowledge update*, na ordem do arquivo; as de outros tipos ficam de fora.
+    assert ids == (
+        [f"ku-{n:02d}" for n in range(1, 11)]
+        + ["ku-a1_abs"]
+        + [f"ku-{n:02d}" for n in range(11, 26)]
+        + ["ku-a2_abs", "ku-a3_abs"]
+    )
+    assert {q.question_id: q.abstention for q in dataset.questions}["ku-a3_abs"] is True
 
 
-def test_the_selection_keeps_the_file_order_and_skips_other_question_types():
+def test_the_selection_parameters_set_the_default_ids_and_every_question_is_loaded():
     dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
 
-    assert [q.question_id for q in dataset.questions] == ["ku-0001", "ku-0003", "ku-0002_abs"]
+    assert dataset.default_ids == ("ku-0001", "ku-0003", "ku-0002_abs")
+    assert [q.question_id for q in dataset.questions] == [
+        "ku-0001",
+        "ku-0002_abs",
+        "ku-0003",
+        "ku-0004",
+        "ku-0005_abs",
+    ]
 
 
 def test_the_sha256_is_the_hash_of_the_file_bytes():
@@ -70,7 +90,7 @@ def test_the_sha256_is_the_hash_of_the_file_bytes():
 
 def test_events_hold_only_the_user_turns_in_date_order_with_source_and_occurred_at():
     dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
-    swim, work, _ = dataset.questions
+    swim, work = by_id(dataset, "ku-0001", "ku-0003")
 
     # O arquivo traz a sessão nova antes da antiga: o código ordena pelas datas.
     assert swim.events == (
@@ -107,7 +127,7 @@ def test_events_keep_the_file_order_for_equal_dates(tmp_path):
 
 def test_evidence_is_the_has_answer_turns_marked_older_or_newer():
     dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
-    swim, work, abstained = dataset.questions
+    swim, work, abstained = by_id(dataset, "ku-0001", "ku-0003", "ku-0002_abs")
 
     assert swim.evidence == (
         EvidenceTurn("older", "I swim 20 laps at the pool."),
@@ -205,6 +225,7 @@ def test_records_of_other_types_need_none_of_the_keys(tmp_path):
     dataset = load_knowledge_update(write(tmp_path, records), answerable=1, abstention=0)
 
     assert [q.question_id for q in dataset.questions] == ["ku-1"]
+    assert dataset.default_ids == ("ku-1",)
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""`llm-memory eval` (PRD E5a, §5.8, M5a.3.3): `FakeClient` injetado e dados falsos."""
+"""`llm-memory eval` (PRD E5a, §5.8; PRD E5b, §5.2, M5b.3): `FakeClient` injetado e dados falsos."""
 
 import json
 import os
@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from llm_memory import cli
-from llm_memory.evaluation.answer import FLAT, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, FLAT_DATED, SUCCESSION
 from llm_memory.evaluation.judge import assignment
-from llm_memory.llm import FakeClient, LLMError
+from llm_memory.llm import FakeClient, LLMError, scripted_turn
 
 pytestmark = pytest.mark.usefixtures("block_network")
 
@@ -37,8 +37,8 @@ def record(question_id: str) -> dict:
 
 @pytest.fixture
 def dataset_file(tmp_path) -> Path:
-    """18 perguntas sem abstenção (`q01`..`q18`) e 2 de abstenção: a seleção da D-E5a-3."""
-    ids = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs"]
+    """A seleção da D-E5a-3 (`q01`..`q18` e `q19_abs`, `q20_abs`) e `q25`, fora dela."""
+    ids = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs", "q25"]
     path = tmp_path / "dataset.json"
     path.write_text(json.dumps([record(question_id) for question_id in ids]), encoding="utf-8")
     return path
@@ -61,20 +61,21 @@ def clean_environment(monkeypatch):
 
 
 def question_replies(question_id: str) -> list[dict]:
-    labels = {SUCCESSION: "current", FLAT: "obsolete"}
-    first, second = assignment(question_id)
+    labels = {SUCCESSION: "correct", AGENT: "correct", FLAT_DATED: "other_version"}
+    first, second, third = assignment(question_id)
     return [
         {"memories": [OLD]},
         {"memories": [NEW]},
         {"links": [{"memory": "2", "related": ["1"]}]},  # consolidation, chamada 1
         {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},  # chamada 2
-        {"answer": "40 laps."},
-        {"answer": "20 laps."},
+        {"answer": "40 laps."},  # succession
+        scripted_turn("40 laps."),  # agent
+        {"answer": "20 laps."},  # flat_dated
         {
             "label_a": labels[first],
             "label_b": labels[second],
-            "surface_has_obsolete": "no",
-            "surface_has_current": "yes",
+            "label_c": labels[third],
+            "asks_for": "current",
         },
     ]
 
@@ -110,9 +111,10 @@ def test_eval_runs_without_llm_memory_home_and_prints_the_table(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert len(client.calls) == 14  # 7 por pergunta
-    assert "Labels, answerable questions" in captured.out
-    assert "Questions: 2 (2 answerable, 0 abstention)" in captured.out
+    assert len(client.calls) == 16  # 8 por pergunta: o `agent` responde no 1.º turno
+    assert "Labels, current questions" in captured.out
+    assert "Questions: 2 (2 current value, 0 previous value, 0 abstention)" in captured.out
+    assert "Objective O1: met" in captured.out
     assert "Outcomes: merge 0, supersede 2, branch 0, late_event 0, new_root 2 (refusals: 0)" in (
         captured.out
     )
@@ -310,6 +312,15 @@ def test_an_unknown_question_id_and_a_bad_limit_return_1(dataset_file, out, repo
     assert run_cli(eval_argv(dataset_file, out, "--limit", "0"), client, repo) == 1
     assert "--limit must be at least 1" in capsys.readouterr().err
     assert client.calls == []
+
+
+def test_question_id_reaches_a_question_outside_the_default_selection(dataset_file, out, repo):
+    client = FakeClient(replies_for("q25"))
+
+    code = run_cli(eval_argv(dataset_file, out, "--question-id", "q25"), client, repo)
+
+    assert code == 0
+    assert sorted(path.name for path in out.iterdir()) == ["q25", "summary.json"]
 
 
 def test_question_ids_can_be_repeated(dataset_file, out, repo):
