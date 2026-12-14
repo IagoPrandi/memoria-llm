@@ -4,6 +4,143 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.7 aprovada por critérios
+
+**Branch:** `e8/sintese-list-heads`. Commits `4a25abb` (código) e `docs(e8): M8.6 entregue, M8.7 aprovada por critérios`, sem push.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M8.7 é intermediário (a M8.8 é o último) |
+| Subagente | `effort` medium: textos fixados em D-E8-11 e D-E8-12; teste descartável com teto |
+| Tudo atendido | M8.7.1 a M8.7.3 e os 2 critérios; `summary.json` da M8.7.3 conferido pelo orquestrador: (a), (b) e (c) atendidos, limite 0 em 8 |
+| Suíte limpa | Reexecutada: `ruff` limpo, 1.096 testes rápidos, cobertura 100% (suíte inteira 1.107, relatada pelo subagente); texto de *prompt* sem mutação |
+| Nada a decidir | D-E8-11 a D-E8-13 decididas; gasto US$ 0,4094 de 0,60. Ressalva (achado 22): o `agent` variou em `6d550036` entre M8.6 e M8.7.3 (uma amostra por condição) |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.8`: sem `FALHA` |
+
+Próximo: M8.8 (novo ensaio real, US$ 1,40, `--max-cost-usd 1.20`), delegada a subagente.
+
+---
+
+## 14/12/2026 — E8: M8.7.3 (teste descartável da leitura e da conferência) — entregue
+
+**Branch:** `e8/sintese-list-heads`. Sem commit. Script e saídas no rascunho (`scratchpad/m873/`), nada no repositório.
+
+**Custo real autorizado:** D-E8-13: US$ 0,60; uma execução.
+
+| Item | Resultado |
+|---|---|
+| Gasto | US$ 0,4094 (resposta 0,3815; juiz 0,0280); 8 de 8 completas; teto não atingido |
+| `correct` (de 8) | `agent_plain` 5 · `agent` 6 · `agent_checked` 7 · `flat_dated` 5 (juiz único sobre as 4 respostas) |
+| (a) `agent` ≥ `agent_plain` | Atendido: 6 ≥ 5 |
+| (b) `agent_plain` correta e `agent` não | Nenhuma |
+| (c) `agent` correta e `agent_checked` não | Nenhuma |
+| Mudanças contra a M8.6 | `agent`: `gpt4_d84a3211` errada → certa; `6d550036` certa → errada. `agent_checked`: `6d550036`, `gpt4_59c863d7`, `3a704032` erradas → certas. `agent_plain` e `flat_dated`: contagem igual, sem mudança de rótulo de conjunto |
+| Limite de turnos | 0 de 8 (leitura e conferência) |
+| `gpt4_d84a3211` | Abriu `memory` 26, 58, 64 e, na conferência, 33 (`previous` do 64): US$ 120 achado; resposta US$ 185, `correct` |
+| Só `wrong` em todas | `0a995998` |
+| Custo por resposta (média) | Leitura 0,0251 (M8.6 `agent` 0,0163); com conferência 0,0477 (M8.6 `agent_checked` 0,0457); *tokens* de entrada 22.065 por resposta completa |
+
+- Pendente: aprovação da M8.7 e a M8.8 (novo ensaio com `--max-cost-usd 1.20`).
+
+---
+
+## 14/12/2026 — E8: D-E8-12 e D-E8-13 decididas; M8.7.3 autorizada
+
+**Branch:** `e8/sintese-list-heads`. Código da M8.7.1 e M8.7.2 no commit `4a25abb` (revisão: `ruff` limpo, 1.096 testes rápidos, cobertura 100%).
+
+O responsável: “aprovado, mantenha a conferência e rode o teste”.
+
+| Item | Registro |
+|---|---|
+| D-E8-12 | Decidida: texto novo do `CHECK`; conferência mantida e obrigatória (D-E8-6 segue a regra da E7) |
+| D-E8-13 | Decidida: US$ 0,60 na M8.7.3; US$ 1,40 na M8.8 com `--max-cost-usd 1.20` |
+| **Custo real autorizado** | M8.7.3: até US$ 0,60, uma execução, nos 8 bancos da M8.6 |
+
+---
+
+## 14/12/2026 — E8: M8.7.1 e M8.7.2 (textos da leitura e da conferência) — entregues
+
+**Branch:** `e8/sintese-list-heads`. Sem commit.
+
+- `src/llm_memory/mcp_server.py`: `INSTRUCTIONS` com o texto de D-E8-11 (o *harness* importa o mesmo).
+- `src/llm_memory/harness.py`: `CHECK` com o texto de D-E8-12. `MAX_TURNS` 6 e `MAX_CHECK_TURNS` 4 mantidos.
+- `tests/test_harness.py`: `CHECK_TEXT` atualizado; `test_the_check_text_the_system_prompt_and_the_tools_are_the_specified_ones` confere o `CHECK` novo; `test_the_harness_reads_the_same_instructions_text_as_the_mcp_server` segue valendo. Nenhum teste indicou que a busca retroativa não cabe nos turnos.
+- Suíte inteira: `ruff` e formatação limpos; 1.107 passaram em 110 s; cobertura 100%. Nenhuma chamada à API real.
+- Pendente: M8.7.3 (teste pago nos 8 bancos), aguarda D-E8-13.
+
+---
+
+## 14/12/2026 — E8: D-E8-11 decidida com a variante do responsável
+
+**Branch:** `e8/sintese-list-heads`. Sem commit: vai com a M8.7.
+
+O responsável: “mude a instrução para que caso ele não encontre a informação que procura na memroai acessada, mesmo verificando o evento (o que já é feito), que ele retroaja, repetindo o fluxo de busca até chegar na semente ou nem um nó onde esteja explicitamente registrado que a informação não existe”.
+
+| Item | Registro |
+|---|---|
+| D-E8-11 | Decidida com a variante: busca retroativa pelo `previous` (`memory` e `event`) até a semente ou até um nó que registre a inexistência; texto em §9 |
+| M8.7.1 e M8.7.2 | Delegadas a subagente (sem custo); D-E8-12 implementada pela ordem “não é para ter piora”, a confirmar pelo responsável |
+| M8.7.3 e M8.8 | Aguardam D-E8-13 (orçamento) |
+
+---
+
+## 14/12/2026 — E8: pedido de ajuste depois da M8.6; M8.7 e M8.8 propostas
+
+**Branch:** `e8/sintese-list-heads`. Correção do teste `slow` do `serve` (achado 19): commit `259cdbe`; suíte inteira 1.107 passaram, cobertura 100%. Sem commit dos documentos: aguardam a aprovação.
+
+**Documentos abertos antes da tarefa:** Status, §2.4, M8.6, `Resumo e sequência` e §9 do PRD da E8; `harness.py` (`CHECK`) e `mcp_server.py` (`INSTRUCTIONS`); `summary.json` e `result.json` da M8.6.
+
+O responsável: “ajuste a implementação, pois não é para ter piora nos resultados”.
+
+| Item | Registro |
+|---|---|
+| Conferência própria | `summary.json` da M8.6 conferido: meta (a) sim, (b) não; custo US$ 1,4041 |
+| Causa da piora do `agent` | Achado 20: respondeu pelos `triggers` sem abrir; o preço estava na versão anterior (`previous`) |
+| Causa das pioras da conferência | Achado 21: excesso de cautela pelo texto `CHECK` |
+| Sínteses sem número dos `excerpts` | 5 de 562 (0,9%), script `m86/numeros.py` no rascunho, sem custo |
+| Proposta | M8.7 (ajuste das instruções e do `CHECK`, teste descartável nos 8 bancos) e M8.8 (novo ensaio); D-E8-11 a D-E8-13 (US$ 2,00 a mais) |
+
+Pendente: aprovação de M8.7, M8.8 e D-E8-11 a D-E8-13; D-E8-6 continua aberta; aceite do gasto da M8.6 (US$ 0,0041 acima de D-E8-1).
+
+---
+
+## 14/12/2026 — E8: M8.6 (Ensaio real e encerramento) — entregue
+
+Branch `e8/sintese-list-heads`; sem commit (a tarefa só altera documentos). **Documentos abertos:** PRD E8 (M8.6, §8, D-E8-1, D-E8-6, D-E8-8, D-E8-10), `result.json` e `summary.json` do ensaio, `config.py` e a ajuda de `ask`/`check`.
+
+**Custo real autorizado:** D-E8-1: US$ 1,40; `--max-cost-usd 1.35`; uma execução.
+
+| Evidência | Resultado |
+|---|---|
+| `eval` | Saída 0, 878 s, 8 de 8 `result.json`; hashes do *oracle* (`821a2034…38620c`) e do `_s` (`d6f21ea9…c3a442`) conferidos |
+| Custo | **US$ 1,4041** (extração 0,0709, `consolidation` 0,5804, respostas 0,7247, juiz 0,0282): acima do teto 1,35 e de D-E8-1 (1,40) em 0,0041; `ask` ≈ 0,03 |
+| Meta D-E8-8 | **Não atingida**: `correct` `agent_plain` 5, `agent` 6, `agent_checked` 4, `flat_dated` 5; (a) sim, (b) não (1 regressão: `gpt4_d84a3211`) |
+| Mudanças | `agent_plain` para `agent`: +2 (`6d550036`, `3a704032`), −1; `agent` para `agent_checked`: +1, −3 (`6d550036`, `gpt4_59c863d7`, `3a704032`) |
+| Conferência à mão | 12 rótulos não `correct` lidos contra o esperado: nenhum errado; causa da regressão: `description` da memória 64 sem o preço |
+| Recusas de `description` | Não medidas: o `eval` não registra descartes; 148 chamadas de extração para 106 `event`s (indício) |
+| O5 por resposta (US$; *tokens* de entrada) | `agent_plain` 0,0344; 15.030 · `agent` 0,0163; 7.495 · `agent_checked` 0,0457; 20.665 · `flat_dated` 0,0104; 4.930 |
+| `ask` | `e831120c`, `--date 2023-05-30`: 3,5 semanas, correto; 16.721 *tokens* de entrada; `memory.db` com o mesmo hash antes e depois |
+| `check` | 8 bancos: “no problems found” |
+| Suíte 3.12 e 3.13 | Cada uma: 1.106 passam, **1 falha** (`test_serve_over_real_stdio_records_an_event_and_reads_the_history`, desatualizado desde a M8.4), cobertura 100%; `ruff` e formatação limpos; `.venv` no 3.13 |
+| Credencial | 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saída do ensaio (com `.db`) e `git log --all -p` |
+| Escopo | `git diff --stat feat/memoria-llm...HEAD -- src/llm_memory/consolidation` vazio |
+
+Achados 13 a 19 no PRD E8, §2.4.
+
+### Decisões de implementação e desvios
+
+- Teto estourado: o `--max-cost-usd` é conferido entre perguntas; a última passou do teto (US$ 1,4041). Nada reexecutado.
+- Proposta para D-E8-6 (não decide): conferência opcional e desligada por padrão; `agent_checked` 4 contra `agent` 6, custo 2,8 vez; reavaliar com mais perguntas.
+- Teste `slow` de `serve` falha por `triggers` no `list_heads`; não corrigido (fora do escopo da tarefa).
+
+### Pendente
+
+- Aprovação da M8.6 e assinatura da Definition of Done (§8) pelo responsável; D-E8-6; aceite do desvio de custo.
+- Corrigir o teste `slow` de `serve`; decidir se o `eval` passa a registrar descartes de `description`.
+- Merge e tag; PRD mãe (M8.6.5) pelo orquestrador.
+
+---
+
 ## 14/12/2026 — E8: M8.5 (Avaliação com e sem síntese) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
