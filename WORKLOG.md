@@ -4,6 +4,46 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E7: PRD v1.0 aprovado; implementação suspensa
+
+**Branch:** `e7/harness-conferencia`.
+
+**Documentos abertos antes da tarefa:** Status e §9 do PRD da E7; cabeçalho e §13.4 do PRD mãe.
+
+O responsável: “aprovado, concordo com as propostas da E7. não implemente e7”.
+
+| Item | Registro |
+|---|---|
+| PRD | v1.0 aprovado; D-E7-1 a D-E7-9 decididas como propostas |
+| Implementação | Suspensa por ordem do responsável: M7.1 não iniciada, `[ ]` mantido; portão fechado até nova ordem |
+| PRD mãe | v1.46: cabeçalho, histórico e situação da E7 |
+
+Próximo: retomar a E7 pela M7.1 só quando o responsável pedir.
+
+---
+
+## 14/12/2026 — E7: PRD harness-conferencia (rascunho)
+
+**Branch:** `e7/harness-conferencia` criada a partir de `feat/memoria-llm`. Sem commit: o PRD vai para o git com a aprovação da M7.1.
+
+**Documentos abertos antes da tarefa:** `references/modelo-prd-etapa.md` e `modelo-worklog.md` §6; `src/llm_memory/evaluation/agent.py` (inteiro), trechos de `cli.py`, `config.py`, `evaluation/run.py`, `judge.py` e `dataset.py`; cabeçalho, §2, §13 e §15 do PRD mãe.
+
+O responsável: “sim, escreva o PRD da E7”.
+
+### Entregue
+- `docs/PRDs/PRD-E7-harness-conferencia.md` v0.1: objetivo, achados 1–6, escopo, especificação (`harness.py`, `ask`, `eval` com `agent_checked`), 5 milestones, D-E7-1 a D-E7-9 propostas, riscos.
+- PRD mãe v1.45: E7 no plano e no fluxograma, situação “PRD em rascunho”; D19 → D-E7-1, D22 → D-E7-6, D-E6-8 → D-E7-5.
+
+### Medições que sustentam o PRD (sem custo; scripts descartáveis no rascunho)
+- 14 perguntas inéditas de *knowledge update*, todas de valor atual; as 12 de valor anterior já usadas; 6 candidatas de valor anterior em *single-session-user* e *multi-session*.
+- Custo previsto ≈ US$ 0,068 por pergunta (14 ≈ US$ 0,95), pelos números da E6.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E7-1 a D-E7-9 (as da M7.1: D-E7-5).
+- Nenhum código da E7 antes da aprovação.
+
+---
+
 ## 14/12/2026 — E6 concluída: M6.5 aprovada, merge e tag `e6-leitura-extracao`
 
 **Branch:** `e6/leitura-extracao` → `feat/memoria-llm`.
