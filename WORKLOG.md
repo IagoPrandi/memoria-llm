@@ -3,6 +3,42 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+## 14/12/2026 — E7: M7.5 (Ensaio real e encerramento) — entregue
+
+**Branch:** `e7/harness-conferencia` (sem commit). **Documentos abertos:** `docs/PRDs/PRD-E7-harness-conferencia.md` (seção 2.4, achados 9 a 16; M7.5, §8 e D-E7-1 com notas e caixas desmarcadas), este `WORKLOG.md`. PRD mãe intocado.
+
+**Custo real autorizado:** D-E7-1: US$ 1,00; `--max-cost-usd 0.95`; uma execução. O responsável: “sim, mantenha o juiz e rode o ensaio da M7.5”.
+
+| Evidência | Resultado |
+|---|---|
+| `eval` (14 perguntas, 4 distratores) | Código 0, 578 s; 14 de 14 `result.json` |
+| Custo | US$ 0,8104 (extração 0,0311; `consolidation` 0,3349; resposta 0,4035; juiz 0,0408); com o `ask` ≈ US$ 0,826 |
+| Meta D-E7-6 | Atingida: (a) 0 regressões; (b) `agent_checked` 14 `correct` × `flat_dated` 14; `succession` 13; `agent` 14 |
+| `agent` → `agent_checked` | 0 melhoraram, 0 pioraram, 14 iguais; limite 0 na leitura e 0 na conferência |
+| Conferência à mão | Único não `correct`: `succession` em `69fee5aa` (37 em vez de 38), rótulo certo; 5 de outros tipos: 20 de 20 certos |
+| O5 por resposta | US$ 0,0049 / 0,0099 / 0,0183 / 0,0057 (`succession` / `agent` / `agent_checked` / `flat_dated`); entrada 2297 / 4521 / 8115 / 2636 *tokens* |
+| `ask` real | `c5e8278d`, `--date 2023-05-29`: código 0, 7001 + 115 *tokens*; `memory.db` com o mesmo hash |
+| `llm-memory check` | Sem problemas nos 14 bancos |
+| Suíte 3.12 / 3.13 | 1065 aprovados (105 s / 74 s), cobertura 100%; `ruff check` e `format --check` limpos |
+| Credencial | 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saídas do ensaio (com `.db`) e `git log --all -p` |
+| Escopo intocado | `git diff --stat feat/memoria-llm...HEAD` em ingestão, `consolidation`, armazenamento, leitura e MCP: vazio |
+
+### Decisões de implementação e desvios
+
+- Sem código, teste ou configuração alterados; só documentos.
+- O `_s` baixado tem SHA-256 `d6f21ea9…c3a442`, igual ao registrado no WORKLOG da E6.
+- Juiz mantido como está (decisão do responsável); nenhum rótulo das 5 de outros tipos precisou de correção.
+- `ask` custou ≈ US$ 0,015 pela tabela de preço implícita do `eval` (não medido pela API).
+- Ressalva: em `69fee5aa` a `agent_checked` hesita no total e ainda assim foi rotulada `correct`.
+
+### Pendente
+
+- Aprovação da M7.5 e assinatura da Definition of Done (§8) pelo responsável.
+- Merge `--no-ff` e tag pelo responsável.
+- PRD mãe: feito pelo orquestrador na revisão (v1.48: O3, RF-27, RF-29 novo, situação, resultado, lições e desvios da E7). Revisão do orquestrador: `summary.json` conferido (meta atingida); suíte inteira com os lentos 1065 passaram, 58 s, cobertura 100%; `ruff` limpo.
+
+---
+
 
 ## 14/12/2026 — E7: M7.4 (Comando `ask` e documentação) — entregue e aprovada por critérios
 

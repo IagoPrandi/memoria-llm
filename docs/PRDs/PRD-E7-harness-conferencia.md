@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **M7.4 concluída e aprovada por critérios** (14/12/2026): `llm-memory ask` devolve só a resposta conferida, com código 7 no limite. Antes: M7.3 concluída e aprovada por critérios (14/12/2026). |
+| Status | **M7.5 entregue, aguardando aprovação e assinatura da DoD** (14/12/2026): meta de D-E7-6 atingida nas 14 perguntas (0 regressões entre `agent` e `agent_checked`; `agent_checked` 14 `correct` contra 14 da `flat_dated`). Antes: M7.4 concluída e aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -64,6 +64,21 @@ Fonte: `longmemeval_oracle.json` baixado de novo no rascunho (SHA-256 igual ao d
 |---|---|---|---|
 | 7 | **Valor anterior confirmado em 5 das 6 candidatas** | Nas falas do usuário (D-E5a-4): `c5e8278d` Johnson → Winters; `5d3d2817` *marketing specialist* numa *startup* → *senior marketing analyst*; `dccbc061` ateu convicto → explorando o budismo; `36580ce8` achou que era resfriado → bronquite (a resposta esperada é o valor que substituiu a crença anterior); `61f8c8f8` 5K em 45 min no ano anterior → 35 min (resposta: a diferença, 10 min; as duas sessões são do mesmo dia) | As 5 entram no ensaio (D-E7-5) |
 | 8 | **`6456829e` não é valor que mudou** | “5 tomato plants initially” e “3 plants” de pepino, em sessões diferentes; nenhum valor posterior substitui o inicial e a resposta (8) é uma soma | Fica de fora (D-E7-5) |
+
+### 2.4 Medições da M7.5 (14/12/2026)
+
+Fonte: `llm-memory eval` único (código 0, 578 s, 14 perguntas, 4 distratores, `--max-cost-usd 0.95`) e um `llm-memory ask` real; saídas no rascunho, fora do repositório.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 9 | **14 de 14 `result.json` completos; gasto dentro de D-E7-1** | Custo total US$ 0,8104: extração 0,0311, `consolidation` 0,3349, resposta 0,4035, juiz 0,0408; US$ 0,0579 por pergunta (previsto 0,068). 250 chamadas; 6 `merge`, 9 `supersede`, 448 `new_root`, 1 recusa | Sobra ≈ US$ 0,17 do teto de 0,95 |
+| 10 | **Meta de D-E7-6 atingida** | Perguntas de valor atual (10): `succession` 9 `correct` e 1 `other_version`; `agent`, `agent_checked` e `flat_dated` 10 `correct`. Valor anterior (4): as 4 condições 4 `correct`. Mudanças `agent` → `agent_checked`: 0 melhoraram, 0 pioraram, 14 iguais. Limite do *harness*: 0 na leitura, 0 na conferência. (a) 0 regressões; (b) `agent_checked` 14 contra `flat_dated` 14 | O1 atendido; a `flat_dated` já não é superior (E6: `agent` 9 × `flat_dated` 10; o erro `0ddfec37` não estava neste conjunto) |
+| 11 | **O5: custo e *tokens* por resposta** | Custo médio: `succession` US$ 0,0049; `agent` (leitura) 0,0099; `agent_checked` 0,0183 (inclui a leitura); `flat_dated` 0,0057. *Tokens* de entrada médios: 2297; 4521; 8115; 2636. Cerca de 2 vezes o custo da leitura sozinha e 3,2 vezes o da `flat_dated` | Conferência custa ≈ US$ 0,0084 a mais por resposta, sem meta (D-E7-6) |
+| 12 | **Rótulo não `correct`: só `succession` em `69fee5aa`** | Esperado 38; a `succession` respondeu 37 (`other_version`: o 1915-S Barber quarter, adicionado depois, não entrou no valor vigente). Rótulo do juiz certo. Causa: `consolidation`/leitura da `succession` (sem relação com a conferência) | Sem ação |
+| 13 | **Rótulos das 5 de outros tipos e mudanças `agent` → `agent_checked` conferidos à mão** | As 5 (`c5e8278d`, `5d3d2817`, `dccbc061`, `36580ce8`, `61f8c8f8`) × 4 condições: 20 de 20 rótulos `correct` certos (Johnson; *marketing specialist at a small startup*; *staunch atheist*; bronchitis; 10 minutos). Nenhuma pergunta mudou de rótulo. Ressalva: em `69fee5aa` a `agent_checked` rotulada `correct` hesita (“não posso dar um total definitivo… 38 seria minha inferência”); o `agent` afirmou 38 como inferência | O juiz aceita a resposta hedgeada; vale vigiar se a conferência torna respostas inferenciais mais fracas |
+| 14 | **`ask` real** | `LLM_MEMORY_HOME` = pasta de `c5e8278d`; pergunta e `--date 2023-05-29`: código 0; saída “Your last name before the change was Johnson…”; `stderr`: `read 1 turns, check 2 turns, 1 tool calls, 7001 input tokens, 115 output tokens`; hash do `memory.db` igual antes e depois | `ask` somente leitura confirmado; ≈ US$ 0,015 |
+| 15 | **Suíte e `check`** | 1065 aprovados em 3.12 (105 s) e em 3.13 (74 s), cobertura 100%; `ruff check` e `ruff format --check` limpos; `llm-memory check` sem problemas nos 14 bancos | Sem regressão |
+| 16 | **Credencial e escopo** | Busca literal da chave em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saídas do ensaio (incluindo os `.db`) e `git log --all -p`: 0 ocorrências. `git diff --stat feat/memoria-llm...HEAD` em `ingestion`, `consolidation`, `storage`, `read` e `mcp_server.py`: vazio | RNF-03 atendido; sem mudança de comportamento |
 
 ## 3. Escopo
 
@@ -236,24 +251,24 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ### M7.5 — Ensaio real e encerramento
 
-- [ ] **M7.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [ ] **M7.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência — ***Pendente de autorização do responsável***
 
 **Submilestones**
 
-- [ ] **M7.5.1** — `llm-memory eval` nas 14 perguntas de D-E7-5, com 4 distratores, dentro de D-E7-1
-- [ ] **M7.5.2** — Rótulos não `correct` e todas as mudanças entre `agent` e `agent_checked` conferidos à mão
-- [ ] **M7.5.3** — O1 contra a meta de D-E7-6; O5 (custo e *tokens* por resposta)
-- [ ] **M7.5.4** — `llm-memory ask` real numa pergunta do ensaio; suíte inteira com os `slow` em 3.12 e 3.13; `check` nos bancos; busca da credencial
-- [ ] **M7.5.5** — PRD mãe: O3, RF-27 e requisito do *harness*; resultado e lições da E7; Definition of Done
+- [ ] **M7.5.1** — `llm-memory eval` nas 14 perguntas de D-E7-5, com 4 distratores, dentro de D-E7-1 — *`llm-memory eval --distractors 4 --max-cost-usd 0.95` (código 0; 14 `result.json`)*
+- [ ] **M7.5.2** — Rótulos não `correct` e todas as mudanças entre `agent` e `agent_checked` conferidos à mão — *conferência à mão (achados 12 e 13)*
+- [ ] **M7.5.3** — O1 contra a meta de D-E7-6; O5 (custo e *tokens* por resposta) — *`summary.json` do `eval` (achados 10 e 11)*
+- [ ] **M7.5.4** — `llm-memory ask` real numa pergunta do ensaio; suíte inteira com os `slow` em 3.12 e 3.13; `check` nos bancos; busca da credencial — *`llm-memory ask`; `pytest -m "slow or not slow"`; `llm-memory check`; busca literal da chave (achados 14 a 16)*
+- [ ] **M7.5.5** — PRD mãe: O3, RF-27 e requisito do *harness*; resultado e lições da E7; Definition of Done — *PRD mãe v1.48 (O3, RF-27, RF-29, resultado e lições em §13.4)*; assinatura da DoD ***Pendente de autorização do responsável***
 
 **Critérios de aprovação**
 
-- [ ] 14 de 14 `result.json` completos, ou as que faltam explicadas.
-- [ ] Gasto dentro de D-E7-1.
-- [ ] Meta de D-E7-6 atingida, ou desvio explicado com as causas conferidas à mão.
-- [ ] `llm-memory check` sem problemas em todos os bancos do ensaio.
-- [ ] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [ ] 14 de 14 `result.json` completos, ou as que faltam explicadas. — *`llm-memory eval` (14 pastas com `result.json`)*
+- [ ] Gasto dentro de D-E7-1. — *total do `eval` US$ 0,8104; com o `ask`, US$ 0,826*
+- [ ] Meta de D-E7-6 atingida, ou desvio explicado com as causas conferidas à mão. — *`Objective O1: met` no `eval`*
+- [ ] `llm-memory check` sem problemas em todos os bancos do ensaio. — *`llm-memory check` (14 bancos)*
+- [ ] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`. — *busca literal da chave: 0 ocorrências*
+- [ ] Checklist da §8 completo e assinado pelo responsável. — ***Pendente de autorização do responsável***
 
 ### Resumo e sequência
 
@@ -268,20 +283,20 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ## 8. Definition of Done da E7
 
-- [ ] Todos os critérios de M7.1–M7.5 marcados, com evidência.
+- [ ] Todos os critérios de M7.1–M7.5 marcados, com evidência. — ***Pendente de autorização do responsável***
 - [ ] Toda resposta do *harness* passa pela conferência; limite sempre visível, sem *fallback*.
-- [ ] O1 medido nas 14 perguntas com distratores, antes e depois da conferência; meta de D-E7-6 atingida ou desvio explicado.
-- [ ] O5 medido com a conferência.
-- [ ] Extração, `consolidation`, armazenamento e servidor MCP sem mudança de comportamento.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
+- [ ] O1 medido nas 14 perguntas com distratores, antes e depois da conferência; meta de D-E7-6 atingida ou desvio explicado. — *`llm-memory eval` (achado 10)*
+- [ ] O5 medido com a conferência. — *`llm-memory eval` (achado 11)*
+- [ ] Extração, `consolidation`, armazenamento e servidor MCP sem mudança de comportamento. — *`git diff --stat feat/memoria-llm...HEAD` nesses módulos: vazio*
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. — *busca literal da chave (achado 16)*
 - [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [ ] Merge e tag realizados; PRD mãe atualizado. — ***Pendente de autorização do responsável***
 
 ## 9. Decisões
 
 | # | Pergunta | Necessária em | Proposta padrão |
 |---|---|---|---|
-| D-E7-1 (D19) | Qual o orçamento de custo real da E7? | M7.5 | **Proposta**: **US$ 1,00**, todo no ensaio (a M7.1 não gasta); `--max-cost-usd 0.95`; 14 perguntas a ≈ US$ 0,068 (achado 5). Alternativa: US$ 1,40 para as 14 de *knowledge update* inéditas e as 5 de valor anterior (19 perguntas) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
+| D-E7-1 (D19) | Qual o orçamento de custo real da E7? | M7.5 | **Proposta**: **US$ 1,00**, todo no ensaio (a M7.1 não gasta); `--max-cost-usd 0.95`; 14 perguntas a ≈ US$ 0,068 (achado 5). Alternativa: US$ 1,40 para as 14 de *knowledge update* inéditas e as 5 de valor anterior (19 perguntas) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”). **Gasto real:** US$ 0,826 (`eval` 0,8104 + `ask` ≈ 0,015 pelos *tokens*) |
 | D-E7-2 | Onde o *harness* fica e como é exposto? | M7.2 | **Proposta**: módulo de produto `harness.py`, usado pela CLI (`ask`) e pelo `eval`; o servidor MCP continua com as ferramentas de leitura, sem conferência; ferramenta MCP `ask` só depois do ensaio, se a conferência se pagar **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-3 | Qual a conferência? | M7.2 | **Proposta**: um turno sempre, com o texto do PRD da E6, n.º 22, sem mudança: “Before I accept it, check your answer against the question. Does every part of it answer exactly what was asked, as stated by the memories or events you opened, without inferring anything? Check in particular any period, date, place, person or occurrence the question names: the memories must state it, not just be compatible with it. If something is not stated, use the tools to look further (for example, follow `previous` or open an event), or say you don't know. Then give only your final answer.”; até 4 turnos a mais. Também para “não sei”: pular exigiria julgar a resposta **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
 | D-E7-4 | O que acontece no limite de turnos? | M7.2 | **Proposta**: sem resposta, com a fase (`read` ou `check`); a CLI sai com código 7. Devolver a resposta inicial seria um *fallback* que esconde a falha da conferência **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E7. não implemente e7”) |
