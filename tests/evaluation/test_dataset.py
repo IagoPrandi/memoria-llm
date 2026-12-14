@@ -12,7 +12,7 @@ from llm_memory.evaluation.dataset import (
     EvidenceTurn,
     SessionEvent,
     iso_date,
-    load_knowledge_update,
+    load_dataset,
     session_text,
 )
 
@@ -55,14 +55,15 @@ def test_the_default_selection_is_the_first_18_without_abstention_and_the_first_
     records += [record(f"ku-{n:02d}") for n in range(11, 26)]
     records += [record("ku-a2_abs"), record("ku-a3_abs")]
 
-    dataset = load_knowledge_update(write(tmp_path, records))
+    dataset = load_dataset(write(tmp_path, records))
 
     assert dataset.default_ids == (*(f"ku-{n:02d}" for n in range(1, 19)), "ku-a1_abs", "ku-a2_abs")
     ids = [question.question_id for question in dataset.questions]
-    # Todas as *knowledge update*, na ordem do arquivo; as de outros tipos ficam de fora.
+    # Perguntas de qualquer tipo, na ordem do arquivo; só as *knowledge update* entram no padrão.
     assert ids == (
-        [f"ku-{n:02d}" for n in range(1, 11)]
-        + ["ku-a1_abs"]
+        ["other-1"]
+        + [f"ku-{n:02d}" for n in range(1, 11)]
+        + ["ku-a1_abs", "other-2"]
         + [f"ku-{n:02d}" for n in range(11, 26)]
         + ["ku-a2_abs", "ku-a3_abs"]
     )
@@ -70,11 +71,12 @@ def test_the_default_selection_is_the_first_18_without_abstention_and_the_first_
 
 
 def test_the_selection_parameters_set_the_default_ids_and_every_question_is_loaded():
-    dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
+    dataset = load_dataset(SMALL, answerable=2, abstention=1)
 
     assert dataset.default_ids == ("ku-0001", "ku-0003", "ku-0002_abs")
     assert [q.question_id for q in dataset.questions] == [
         "ku-0001",
+        "ms-0001",  # outro tipo: carregada, mas fora do padrão
         "ku-0002_abs",
         "ku-0003",
         "ku-0004",
@@ -83,13 +85,13 @@ def test_the_selection_parameters_set_the_default_ids_and_every_question_is_load
 
 
 def test_the_sha256_is_the_hash_of_the_file_bytes():
-    dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
+    dataset = load_dataset(SMALL, answerable=2, abstention=1)
 
     assert dataset.sha256 == hashlib.sha256(SMALL.read_bytes()).hexdigest()
 
 
 def test_events_hold_only_the_user_turns_in_date_order_with_source_and_occurred_at():
-    dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
+    dataset = load_dataset(SMALL, answerable=2, abstention=1)
     swim, work = by_id(dataset, "ku-0001", "ku-0003")
 
     # O arquivo traz a sessão nova antes da antiga: o código ordena pelas datas.
@@ -117,7 +119,7 @@ def test_events_keep_the_file_order_for_equal_dates(tmp_path):
         [{"role": "user", "content": "two"}],
     ]
 
-    dataset = load_knowledge_update(write(tmp_path, [item]), answerable=1, abstention=0)
+    dataset = load_dataset(write(tmp_path, [item]), answerable=1, abstention=0)
 
     assert [e.source for e in dataset.questions[0].events] == [
         "longmemeval:first",
@@ -126,7 +128,7 @@ def test_events_keep_the_file_order_for_equal_dates(tmp_path):
 
 
 def test_evidence_is_the_has_answer_turns_marked_older_or_newer():
-    dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
+    dataset = load_dataset(SMALL, answerable=2, abstention=1)
     swim, work, abstained = by_id(dataset, "ku-0001", "ku-0003", "ku-0002_abs")
 
     assert swim.evidence == (
@@ -139,7 +141,7 @@ def test_evidence_is_the_has_answer_turns_marked_older_or_newer():
 
 
 def test_a_question_carries_its_fields_and_stringifies_numeric_answers():
-    swim = load_knowledge_update(SMALL, answerable=2, abstention=1).questions[0]
+    swim = load_dataset(SMALL, answerable=2, abstention=1).questions[0]
 
     assert (swim.question, swim.answer, swim.question_date) == (
         "How many laps do I swim now?",
@@ -149,7 +151,7 @@ def test_a_question_carries_its_fields_and_stringifies_numeric_answers():
 
 
 def test_questions_are_immutable():
-    dataset = load_knowledge_update(SMALL, answerable=2, abstention=1)
+    dataset = load_dataset(SMALL, answerable=2, abstention=1)
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         dataset.questions[0].answer = "x"
@@ -208,7 +210,7 @@ def test_a_record_without_an_expected_key_is_refused_naming_the_key(tmp_path, ke
     del item[key]
 
     with pytest.raises(DatasetError, match=f"record 1 lacks the keys: {key}"):
-        load_knowledge_update(write(tmp_path, [item]), answerable=1, abstention=0)
+        load_dataset(write(tmp_path, [item]), answerable=1, abstention=0)
 
 
 def test_a_record_without_question_type_is_refused(tmp_path):
@@ -216,16 +218,14 @@ def test_a_record_without_question_type_is_refused(tmp_path):
     del item["question_type"]
 
     with pytest.raises(DatasetError, match="record 1 has no question_type"):
-        load_knowledge_update(write(tmp_path, [item]))
+        load_dataset(write(tmp_path, [item]))
 
 
-def test_records_of_other_types_need_none_of_the_keys(tmp_path):
+def test_a_record_of_another_type_outside_the_format_is_a_dataset_error(tmp_path):
     records = [{"question_type": "multi-session"}, record("ku-1")]
 
-    dataset = load_knowledge_update(write(tmp_path, records), answerable=1, abstention=0)
-
-    assert [q.question_id for q in dataset.questions] == ["ku-1"]
-    assert dataset.default_ids == ("ku-1",)
+    with pytest.raises(DatasetError, match="record 1 lacks the keys"):
+        load_dataset(write(tmp_path, records), answerable=1, abstention=0)
 
 
 @pytest.mark.parametrize(
@@ -248,7 +248,7 @@ def test_a_malformed_record_is_refused_without_quoting_its_content(tmp_path, mut
     mutate(item)
 
     with pytest.raises(DatasetError, match="record 1") as caught:
-        load_knowledge_update(write(tmp_path, [item]), answerable=1, abstention=0)
+        load_dataset(write(tmp_path, [item]), answerable=1, abstention=0)
 
     assert SENTINEL not in str(caught.value)
 
@@ -258,7 +258,7 @@ def test_a_file_that_is_not_json_is_refused(tmp_path):
     path.write_bytes(b"{not json")
 
     with pytest.raises(DatasetError, match="not valid UTF-8 JSON"):
-        load_knowledge_update(path)
+        load_dataset(path)
 
 
 def test_a_file_that_is_not_utf8_is_refused(tmp_path):
@@ -266,18 +266,18 @@ def test_a_file_that_is_not_utf8_is_refused(tmp_path):
     path.write_bytes(b"\xff\xfe[]")
 
     with pytest.raises(DatasetError, match="not valid UTF-8 JSON"):
-        load_knowledge_update(path)
+        load_dataset(path)
 
 
 def test_a_file_that_is_not_a_list_is_refused(tmp_path):
     with pytest.raises(DatasetError, match="must hold a JSON list"):
-        load_knowledge_update(write(tmp_path, {"question_id": "x"}))
+        load_dataset(write(tmp_path, {"question_id": "x"}))
 
 
 def test_a_file_with_too_few_questions_is_refused_with_the_counts(tmp_path):
     records = [record(f"ku-{n}") for n in range(3)] + [record("ku-a_abs")]
 
     with pytest.raises(DatasetError, match="3 knowledge-update questions without abstention"):
-        load_knowledge_update(write(tmp_path, records))
+        load_dataset(write(tmp_path, records))
     with pytest.raises(DatasetError, match="1 with abstention; 1 and 2 are needed"):
-        load_knowledge_update(write(tmp_path, records), answerable=1, abstention=2)
+        load_dataset(write(tmp_path, records), answerable=1, abstention=2)

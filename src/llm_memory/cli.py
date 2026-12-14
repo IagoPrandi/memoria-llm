@@ -2,10 +2,13 @@
 
 `check` é real desde a E1, `ingest` desde a E2 (§5.8) e `consolidate` desde a E3 (PRD E3, §5.7);
 `eval` é da E5a (PRD E5a, §5.8) e não usa `LLM_MEMORY_HOME`; `serve` é da E4 (PRD E4, §5.6): em
-stdio, `stdout` é o canal do protocolo MCP e nada mais escreve nele.
+stdio, `stdout` é o canal do protocolo MCP e nada mais escreve nele; `ask` é da E7 (PRD E7, §5.3):
+abre o banco só para leitura, responde pelo *harness* (leitura e conferência) e escreve só a
+resposta conferida em `stdout`.
 """
 
 import argparse
+import datetime
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -13,31 +16,35 @@ from pathlib import Path
 
 from llm_memory import __version__
 from llm_memory.config import (
+    DEFAULT_ANSWER_MODEL,
     Config,
     ConfigError,
     find_repo_root,
     load,
+    load_answer_model,
     load_api_key_from_dotenv,
     load_models,
     within_repository,
 )
 from llm_memory.consolidation.run import PendingResult, consolidate_pending
-from llm_memory.evaluation.dataset import DatasetError, load_knowledge_update
+from llm_memory.evaluation.dataset import DatasetError, load_dataset
 from llm_memory.evaluation.pricing import PricingError
 from llm_memory.evaluation.run import (
-    DEFAULT_ANSWER_MODEL,
     DEFAULT_JUDGE_MODEL,
     CostCeilingError,
     EvalError,
     format_summary,
     run_eval,
 )
+from llm_memory.harness import HarnessAnswer
+from llm_memory.harness import answer as answer_with_harness
 from llm_memory.ingestion.errors import IngestionError, NoValidMemoryError
 from llm_memory.ingestion.ingest import IngestResult, ingest, prepare_event
 from llm_memory.llm import NO_CREDENTIALS, AnthropicClient, LLMClient, LLMError
 from llm_memory.mcp_server import build_server
 from llm_memory.storage import Layout, StorageError, Store
 from llm_memory.storage.check import check as check_storage
+from llm_memory.storage.db import Database
 
 EXIT_CONFIG_ERROR = 1
 EXIT_NO_COMMAND = 2  # sem subcomando: a ajuda vai a `stderr`
@@ -45,6 +52,7 @@ EXIT_PROBLEMS = 3
 EXIT_NO_VALID_MEMORY = 4
 EXIT_COST_CEILING = 5  # `eval`: o teto de custo foi atingido
 EXIT_CONSOLIDATION_INCOMPLETE = 6  # `consolidate`, `ingest`: sobrou `memory` `pending` (D-E3-8)
+EXIT_TURN_LIMIT = 7  # `ask`: o *harness* parou no limite de turnos (D-E7-4)
 # Pasta de dados ou `memory.db` ausente: não há o que verificar (e nada é criado).
 EXIT_NOTHING_TO_CHECK = 1
 
@@ -52,7 +60,11 @@ COMMANDS = {
     "ingest": "ingest a conversation into the memory",
     "consolidate": "consolidate the pending memories",
     "check": "check the integrity of the memory without changing anything",
-    "eval": "measure succession, agent and dated flat memory on LongMemEval questions (E5b)",
+    "ask": "answer a question from the memory; the answer is checked before it is printed",
+    "eval": (
+        "measure the conditions succession, agent, agent_checked (the checked answer) and "
+        "flat_dated on LongMemEval questions"
+    ),
     "serve": "start the MCP server (stdio)",
 }
 
@@ -65,9 +77,10 @@ Register it in Claude Code (use the folder of the memory data and the path of th
   claude mcp add llm-memory --env LLM_MEMORY_HOME=<folder> -- \\
       uv run --directory <repository> llm-memory serve
 
-Configuration: LLM_MEMORY_HOME (required), LLM_MEMORY_EXTRACTION_MODEL and
-LLM_MEMORY_CONSOLIDATION_MODEL. ANTHROPIC_API_KEY comes from the environment or from the .env at
-the repository root; without it the server starts and only ingest_event fails.
+Configuration: LLM_MEMORY_HOME (required), LLM_MEMORY_EXTRACTION_MODEL,
+LLM_MEMORY_CONSOLIDATION_MODEL (the ask command also reads LLM_MEMORY_ANSWER_MODEL).
+ANTHROPIC_API_KEY comes from the environment or from the .env at the repository root; without it
+the server starts and only ingest_event fails.
 """
 
 
@@ -90,9 +103,26 @@ def build_parser() -> argparse.ArgumentParser:
             subparser.add_argument(
                 "--occurred-at", metavar="ISO8601", help="when the conversation happened"
             )
+        if name == "ask":
+            subparser.add_argument("question", metavar="QUESTION", help="the question to answer")
+            subparser.add_argument(
+                "--date",
+                metavar="YYYY-MM-DD",
+                type=_parse_date,
+                help="the date the model takes as today (default: today, local time)",
+            )
         if name == "eval":
             _add_eval_arguments(subparser)
     return parser
+
+
+def _parse_date(value: str) -> datetime.date:
+    try:
+        if len(value) == 10:  # `fromisoformat` também aceitaria `20240115`
+            return datetime.date.fromisoformat(value)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError(f"{value!r} is not a valid date, use YYYY-MM-DD")
 
 
 def _add_eval_arguments(subparser: argparse.ArgumentParser) -> None:
@@ -147,8 +177,10 @@ def main(
     *,
     client_factory: ClientFactory = AnthropicClient,
     repo_root: Path | None = None,
+    today: Callable[[], datetime.date] = datetime.date.today,
 ) -> int:
-    """`client_factory(model)` e `repo_root` existem para os testes (sem rede nem `.env` real)."""
+    """`client_factory(model)`, `repo_root` e `today` existem para os testes (sem rede, `.env` real
+    nem relógio)."""
     # Saída redirecionada no Windows usaria a página de código ANSI; as mensagens podem trazer o
     # caminho do usuário e nomes de arquivo: sempre UTF-8.
     sys.stdout.reconfigure(encoding="utf-8")
@@ -172,6 +204,8 @@ def main(
         return run_ingest(config, args, client_factory, repo_root)
     if args.command == "consolidate":
         return run_consolidate(config, client_factory, repo_root)
+    if args.command == "ask":
+        return run_ask(config, args, client_factory, repo_root, today())
     return run_serve(config, client_factory, repo_root)
 
 
@@ -287,6 +321,48 @@ def run_consolidate(config: Config, client_factory: ClientFactory, repo_root: Pa
     return _consolidation_exit_code(consolidated, left)
 
 
+def run_ask(
+    config: Config,
+    args: argparse.Namespace,
+    client_factory: ClientFactory,
+    repo_root: Path | None,
+    today: datetime.date,
+) -> int:
+    """`llm-memory ask` (PRD E7, §5.3): 0 com a resposta conferida em `stdout`; 1 configuração,
+    credencial, banco ausente ou LLM; 7 se o *harness* parou no limite (sem resposta; a fase vai a
+    `stderr`). O banco abre só para leitura; em `stderr`, uma linha com o uso das fases.
+    """
+    date = args.date or today
+    try:
+        load_api_key_from_dotenv(repo_root or find_repo_root(Path(__file__)), os.environ)
+        model = load_answer_model()
+        client = client_factory(model)
+        with Store(Database.open(Layout(config.home), write=False)) as store:
+            result = answer_with_harness(
+                client,
+                store,
+                args.question,
+                datetime.datetime.combine(date, datetime.time()).isoformat(),
+            )
+    except (ConfigError, LLMError, StorageError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    print(_usage_line(result), file=sys.stderr)
+    if result.limit is not None:
+        print(f"ask: turn limit reached in the {result.limit} phase; no answer", file=sys.stderr)
+        return EXIT_TURN_LIMIT
+    print(result.final)
+    return 0
+
+
+def _usage_line(result: HarnessAnswer) -> str:
+    return (
+        f"ask: read {result.read.turns} turns, check {result.check.turns} turns, "
+        f"{len(result.read.tool_calls) + len(result.check.tool_calls)} tool calls, "
+        f"{result.input_tokens} input tokens, {result.output_tokens} output tokens"
+    )
+
+
 def _count_pending(store: Store) -> int:
     return sum(len(store.pending_heads_of(event_id)) for event_id in store.pending_events())
 
@@ -351,7 +427,7 @@ def run_eval_command(
             "answer": args.answer_model,
             "judge": args.judge_model,
         }
-        dataset = load_knowledge_update(Path(args.dataset))
+        dataset = load_dataset(Path(args.dataset))
         load_api_key_from_dotenv(root, os.environ)
         summary = run_eval(
             dataset,

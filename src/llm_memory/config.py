@@ -2,7 +2,8 @@
 
 `load` lê `LLM_MEMORY_HOME`, `LLM_MEMORY_EXTRACTION_MODEL` e (PRD E5a, §5.2)
 `LLM_MEMORY_CONSOLIDATION_MODEL`; nunca toca em `ANTHROPIC_API_KEY`. `load_models` lê só os dois
-modelos, para o `eval` (que não usa `LLM_MEMORY_HOME`).
+modelos, para o `eval` (que não usa `LLM_MEMORY_HOME`). `load_answer_model` lê
+`LLM_MEMORY_ANSWER_MODEL`, só para o `ask` (PRD E7, §5.3).
 `load_api_key_from_dotenv` é chamada só pelo `ingest` (D-E2-3, variante) e nunca expõe o valor.
 """
 
@@ -16,6 +17,8 @@ MODEL_VAR = "LLM_MEMORY_EXTRACTION_MODEL"
 DEFAULT_EXTRACTION_MODEL = "claude-haiku-5-5"
 CONSOLIDATION_MODEL_VAR = "LLM_MEMORY_CONSOLIDATION_MODEL"
 DEFAULT_CONSOLIDATION_MODEL = "claude-sonnet-5-5"
+ANSWER_MODEL_VAR = "LLM_MEMORY_ANSWER_MODEL"
+DEFAULT_ANSWER_MODEL = "claude-sonnet-5-5"
 API_KEY_VAR = "ANTHROPIC_API_KEY"
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
@@ -116,6 +119,13 @@ def load_models(environ: Mapping[str, str] | None = None) -> tuple[str, str]:
         _model(environ, MODEL_VAR, DEFAULT_EXTRACTION_MODEL),
         _model(environ, CONSOLIDATION_MODEL_VAR, DEFAULT_CONSOLIDATION_MODEL),
     )
+
+
+def load_answer_model(environ: Mapping[str, str] | None = None) -> str:
+    """Modelo que responde no `ask` (`LLM_MEMORY_ANSWER_MODEL`); o `eval` usa `--answer-model`."""
+    if environ is None:
+        environ = os.environ
+    return _model(environ, ANSWER_MODEL_VAR, DEFAULT_ANSWER_MODEL)
 
 
 def _model(environ: Mapping[str, str], variable: str, default: str) -> str:

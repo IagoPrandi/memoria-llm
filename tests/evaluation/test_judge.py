@@ -1,10 +1,10 @@
-"""Juiz (PRD E5b, §5.6, M5b.3.3): rótulos A, B e C sorteados, `asks_for`, sem diagnóstico."""
+"""Juiz (PRD E5b, §5.6, M5b.3.3): rótulos A, B, C e D sorteados, `asks_for`, sem diagnóstico."""
 
 from itertools import permutations
 
 import pytest
 
-from llm_memory.evaluation.answer import AGENT, CONDITIONS, FLAT_DATED, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, CONDITIONS, FLAT_DATED, SUCCESSION
 from llm_memory.evaluation.dataset import EvidenceTurn, Question
 from llm_memory.evaluation.judge import (
     ASKS_FOR,
@@ -17,7 +17,12 @@ from llm_memory.evaluation.judge import (
 from llm_memory.evaluation.run import DEFAULT_JUDGE_MODEL
 from llm_memory.llm import FakeClient
 
-ANSWERS = {SUCCESSION: "ANS-SUC", AGENT: "ANS-AGENT", FLAT_DATED: "ANS-FLAT"}
+ANSWERS = {
+    SUCCESSION: "ANS-SUC",
+    AGENT: "ANS-AGENT",
+    AGENT_CHECKED: "ANS-CHECKED",
+    FLAT_DATED: "ANS-FLAT",
+}
 
 
 def make_question(question_id: str = "q1") -> Question:
@@ -35,34 +40,39 @@ def make_question(question_id: str = "q1") -> Question:
     )
 
 
-def verdict_reply(a="correct", b="other_version", c="wrong", asks_for="current"):
-    return {"label_a": a, "label_b": b, "label_c": c, "asks_for": asks_for}
+def verdict_reply(a="correct", b="other_version", c="wrong", d="abstained", asks_for="current"):
+    return {"label_a": a, "label_b": b, "label_c": c, "label_d": d, "asks_for": asks_for}
 
 
-def question_id_with(order: tuple[str, str, str]) -> str:
-    """Um `question_id` cujo sorteio dá exatamente a ordem `order` sob `(A, B, C)`."""
-    return next(f"q{n}" for n in range(500) if assignment(f"q{n}") == order)
+def question_id_with(order: tuple[str, ...]) -> str:
+    """Um `question_id` cujo sorteio dá exatamente a ordem `order` sob `(A, B, C, D)`."""
+    return next(f"q{n}" for n in range(5000) if assignment(f"q{n}") == order)
 
 
 def test_the_draw_depends_only_on_the_question_id_and_uses_every_order():
     assert assignment("q1") == assignment("q1")
     assert all(sorted(assignment(f"q{n}")) == sorted(CONDITIONS) for n in range(20))
-    assert len({assignment(f"q{n}") for n in range(300)}) == 6  # as 3! permutações
+    assert len({assignment(f"q{n}") for n in range(300)}) == 24  # as 4! permutações
 
 
 @pytest.mark.parametrize("order", list(permutations(CONDITIONS)))
 def test_each_label_goes_back_to_the_condition_that_was_drawn_for_it(order):
-    client = FakeClient([verdict_reply(a="correct", b="other_version", c="abstained")])
+    client = FakeClient([verdict_reply(a="correct", b="other_version", c="abstained", d="wrong")])
 
     verdict = judge_question(client, make_question(question_id_with(order)), ANSWERS)
 
-    first, second, third = order
-    assert verdict.labels == {first: "correct", second: "other_version", third: "abstained"}
+    first, second, third, fourth = order
+    assert verdict.labels == {
+        first: "correct",
+        second: "other_version",
+        third: "abstained",
+        fourth: "wrong",
+    }
     content = client.calls[0]["messages"][0]["content"]
     assert (
-        f"Answer A: {ANSWERS[first]}\nAnswer B: {ANSWERS[second]}\nAnswer C: {ANSWERS[third]}"
-        in content
-    )
+        f"Answer A: {ANSWERS[first]}\nAnswer B: {ANSWERS[second]}\n"
+        f"Answer C: {ANSWERS[third]}\nAnswer D: {ANSWERS[fourth]}"
+    ) in content
 
 
 def test_the_judge_never_receives_the_name_of_the_condition():
@@ -76,17 +86,18 @@ def test_the_judge_never_receives_the_name_of_the_condition():
         assert name not in everything
 
 
-def test_the_judge_gets_question_expected_answer_evidence_and_the_three_answers_only():
+def test_the_judge_gets_question_expected_answer_evidence_and_the_four_answers_only():
     client = FakeClient([verdict_reply()])
 
     judge_question(client, make_question("q1"), ANSWERS)
 
     content = client.calls[0]["messages"][0]["content"]
-    a, b, c = assignment("q1")
+    a, b, c, d = assignment("q1")
     assert content == (
         "Question: How many laps do I swim now?\nExpected answer: EXPECTED-ANSWER-MARKER\n\n"
         "Evidence:\n(older session) EVIDENCE-OLD-MARKER\n(newer session) EVIDENCE-NEW-MARKER\n\n"
-        f"Answer A: {ANSWERS[a]}\nAnswer B: {ANSWERS[b]}\nAnswer C: {ANSWERS[c]}"
+        f"Answer A: {ANSWERS[a]}\nAnswer B: {ANSWERS[b]}\n"
+        f"Answer C: {ANSWERS[c]}\nAnswer D: {ANSWERS[d]}"
     )
 
 
@@ -104,8 +115,9 @@ def test_the_schema_fixes_the_labels_and_asks_for_and_has_no_diagnostic():
     properties = SCHEMA["properties"]
     assert LABELS == ("correct", "other_version", "wrong", "abstained")
     assert ASKS_FOR == ("current", "previous")
-    assert set(properties) == {"label_a", "label_b", "label_c", "asks_for"}
-    assert all(properties[key]["enum"] == list(LABELS) for key in ("label_a", "label_b", "label_c"))
+    label_keys = ("label_a", "label_b", "label_c", "label_d")
+    assert set(properties) == {*label_keys, "asks_for"}
+    assert all(properties[key]["enum"] == list(LABELS) for key in label_keys)
     assert properties["asks_for"]["enum"] == ["current", "previous"]
     assert SCHEMA["required"] == list(properties)
     assert SCHEMA["additionalProperties"] is False

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from llm_memory import cli
-from llm_memory.evaluation.answer import AGENT, FLAT_DATED, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, FLAT_DATED, SUCCESSION
 from llm_memory.evaluation.judge import assignment
 from llm_memory.llm import FakeClient, LLMError, scripted_turn
 
@@ -19,10 +19,10 @@ OLD = {"title": "The user swims 20 laps.", "excerpts": ["I swim 20 laps"]}
 NEW = {"title": "The user swims 40 laps.", "excerpts": ["I swim 40 laps"]}
 
 
-def record(question_id: str) -> dict:
+def record(question_id: str, kind: str = "knowledge-update") -> dict:
     return {
         "question_id": question_id,
-        "question_type": "knowledge-update",
+        "question_type": kind,
         "question": "How many laps do I swim now?",
         "answer": "40",
         "question_date": "2023/07/01 (Sat) 09:00",
@@ -37,10 +37,13 @@ def record(question_id: str) -> dict:
 
 @pytest.fixture
 def dataset_file(tmp_path) -> Path:
-    """A seleção da D-E5a-3 (`q01`..`q18` e `q19_abs`, `q20_abs`) e `q25`, fora dela."""
+    """A seleção da D-E5a-3 (`q01`..`q18` e `q19_abs`, `q20_abs`), `q25` fora dela e `s01`, de
+    outro tipo."""
     ids = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs", "q25"]
+    records = [record(question_id) for question_id in ids]
+    records.append(record("s01", "single-session-user"))
     path = tmp_path / "dataset.json"
-    path.write_text(json.dumps([record(question_id) for question_id in ids]), encoding="utf-8")
+    path.write_text(json.dumps(records), encoding="utf-8")
     return path
 
 
@@ -61,20 +64,27 @@ def clean_environment(monkeypatch):
 
 
 def question_replies(question_id: str) -> list[dict]:
-    labels = {SUCCESSION: "correct", AGENT: "correct", FLAT_DATED: "other_version"}
-    first, second, third = assignment(question_id)
+    labels = {
+        SUCCESSION: "correct",
+        AGENT: "correct",
+        AGENT_CHECKED: "correct",
+        FLAT_DATED: "other_version",
+    }
+    first, second, third, fourth = assignment(question_id)
     return [
         {"memories": [OLD]},
         {"memories": [NEW]},
         {"links": [{"memory": "2", "related": ["1"]}]},  # consolidation, chamada 1
         {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},  # chamada 2
         {"answer": "40 laps."},  # succession
-        scripted_turn("40 laps."),  # agent
+        scripted_turn("40 laps."),  # harness, leitura (`agent`)
+        scripted_turn("40 laps."),  # harness, conferência (`agent_checked`)
         {"answer": "20 laps."},  # flat_dated
         {
             "label_a": labels[first],
             "label_b": labels[second],
             "label_c": labels[third],
+            "label_d": labels[fourth],
             "asks_for": "current",
         },
     ]
@@ -111,7 +121,7 @@ def test_eval_runs_without_llm_memory_home_and_prints_the_table(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert len(client.calls) == 16  # 8 por pergunta: o `agent` responde no 1.º turno
+    assert len(client.calls) == 18  # 9 por pergunta: leitura e conferência do `agent`, 1 turno cada
     assert "Labels, current questions" in captured.out
     assert "Questions: 2 (2 current value, 0 previous value, 0 abstention)" in captured.out
     assert "Objective O1: met" in captured.out
@@ -321,6 +331,21 @@ def test_question_id_reaches_a_question_outside_the_default_selection(dataset_fi
 
     assert code == 0
     assert sorted(path.name for path in out.iterdir()) == ["q25", "summary.json"]
+
+
+def test_question_id_loads_a_question_of_another_type_and_the_default_selection_does_not(
+    dataset_file, out, repo, tmp_path
+):
+    client = FakeClient(replies_for("s01"))
+    code = run_cli(eval_argv(dataset_file, out, "--question-id", "s01"), client, repo)
+    assert code == 0
+    assert sorted(path.name for path in out.iterdir()) == ["s01", "summary.json"]
+
+    other = tmp_path / "padrao"
+    default = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs"]
+    client = FakeClient(replies_for(*default))
+    assert run_cli(eval_argv(dataset_file, other), client, repo) == 0
+    assert sorted(path.name for path in other.iterdir()) == sorted([*default, "summary.json"])
 
 
 def test_question_ids_can_be_repeated(dataset_file, out, repo):

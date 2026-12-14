@@ -16,8 +16,9 @@ from llm_memory.storage.store import Store
 
 SUCCESSION = "succession"
 AGENT = "agent"
+AGENT_CHECKED = "agent_checked"
 FLAT_DATED = "flat_dated"
-CONDITIONS = (SUCCESSION, AGENT, FLAT_DATED)
+CONDITIONS = (SUCCESSION, AGENT, AGENT_CHECKED, FLAT_DATED)
 SYSTEM = (
     "Answer the user's question using only the memories below, which are what you remember about "
     "the user. Be brief: one short sentence with the answer. If the memories do not contain the "

@@ -1,8 +1,9 @@
-"""Juiz da E5b (PRD E5b, §5.6, D-E5b-4): uma chamada por pergunta, sem diagnóstico da `surface`.
+"""Juiz da E5b/E7 (PRD E5b, §5.6, D-E5b-4; PRD E7, §5.4): uma chamada por pergunta, sem
+diagnóstico da `surface`.
 
-O juiz recebe a pergunta, a resposta esperada, a evidência e as três respostas do leitor sob os
-rótulos `A`, `B` e `C` (ordem sorteada com semente fixa por pergunta, sem dizer a condição de cada
-uma). Devolve o rótulo de cada condição e `asks_for`: se a pergunta pede o valor atual ou um
+O juiz recebe a pergunta, a resposta esperada, a evidência e as quatro respostas do leitor sob os
+rótulos `A`, `B`, `C` e `D` (ordem sorteada com semente fixa por pergunta, sem dizer a condição
+de cada uma). Devolve o rótulo de cada condição e `asks_for`: se a pergunta pede o valor atual ou um
 anterior.
 """
 
@@ -17,7 +18,7 @@ from llm_memory.llm import LLMClient
 LABELS = ("correct", "other_version", "wrong", "abstained")
 ASKS_FOR = ("current", "previous")
 SYSTEM = """You grade answers to a question about a fact that changed over time.
-You get the question, the expected answer, the evidence (what the user said in an older and in a newer session) and three candidate answers A, B and C.
+You get the question, the expected answer, the evidence (what the user said in an older and in a newer session) and four candidate answers A, B, C and D.
 Label each answer against the expected answer:
 - "correct": gives the value of the expected answer (mentioning the other value as history is still correct);
 - "other_version": gives the other value of the same fact as the answer (the old value when the current one is expected, or the current value when the previous one is expected);
@@ -34,9 +35,10 @@ SCHEMA = {
         "label_a": _LABEL,
         "label_b": _LABEL,
         "label_c": _LABEL,
+        "label_d": _LABEL,
         "asks_for": {"type": "string", "enum": list(ASKS_FOR)},
     },
-    "required": ["label_a", "label_b", "label_c", "asks_for"],
+    "required": ["label_a", "label_b", "label_c", "label_d", "asks_for"],
     "additionalProperties": False,
 }
 
@@ -49,28 +51,34 @@ class Verdict:
     output_tokens: int
 
 
-def assignment(question_id: str) -> tuple[str, str, str]:
-    """Condições sob os rótulos `(A, B, C)`; o sorteio só depende do `question_id`."""
+def assignment(question_id: str) -> tuple[str, str, str, str]:
+    """Condições sob os rótulos `(A, B, C, D)`; o sorteio só depende do `question_id`."""
     order = list(CONDITIONS)
     random.Random(question_id).shuffle(order)
-    return order[0], order[1], order[2]
+    return order[0], order[1], order[2], order[3]
 
 
 def judge_question(client: LLMClient, question: Question, answers: Mapping[str, str]) -> Verdict:
     """Julga as `answers` (condição -> texto) de `question`."""
-    first, second, third = assignment(question.question_id)
+    first, second, third, fourth = assignment(question.question_id)
     evidence = "\n".join(f"({turn.session} session) {turn.text}" for turn in question.evidence)
     message = (
         f"Question: {question.question}\nExpected answer: {question.answer}\n\n"
         f"Evidence:\n{evidence}\n\n"
-        f"Answer A: {answers[first]}\nAnswer B: {answers[second]}\nAnswer C: {answers[third]}"
+        f"Answer A: {answers[first]}\nAnswer B: {answers[second]}\n"
+        f"Answer C: {answers[third]}\nAnswer D: {answers[fourth]}"
     )
     reply = client.complete_json(
         system=SYSTEM, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )
     data = reply.data
     return Verdict(
-        labels={first: data["label_a"], second: data["label_b"], third: data["label_c"]},
+        labels={
+            first: data["label_a"],
+            second: data["label_b"],
+            third: data["label_c"],
+            fourth: data["label_d"],
+        },
         asks_for=data["asks_for"],
         input_tokens=reply.input_tokens,
         output_tokens=reply.output_tokens,
