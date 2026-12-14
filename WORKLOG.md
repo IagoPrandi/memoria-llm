@@ -4,9 +4,23 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
-## 14/12/2026 — E5b: M5b.2 (Chamada com ferramentas e agente) — entregue
+## 14/12/2026 — E5b: M5b.2 (Chamada com ferramentas e agente) — entregue e aprovada por critérios
 
-**Branch:** `e5b/avaliacao`. Sem commit: aguarda aprovação.
+**Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M5b.2 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.4, §5.5) |
+| Tudo atendido | M5b.2.1 a M5b.2.3 e os 7 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: lint e formatação limpos; 944 passaram, 11 desmarcados, 42,5 s; cobertura 100%; mutações 5/5 mortas (relatado pelo subagente). `model_dump(exclude_none=True)` dos blocos `text`, `tool_use` e `thinking` do SDK conferido: só campos aceitos pela API |
+| Nada a decidir | Nenhuma D-E5b aberta; refino `*M5b.2:*` no §5.4 sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M5b.2`: sem `FALHA` |
+| Publicação | Commit `649b22a` (código); `9d36b5a` saiu por engano só com os documentos da entrega (lote de aprovação recusado por codificação); as marcações da aprovação vão no commit seguinte; sem remoto (D23) |
+
+Próximo: M5b.3, delegada a subagente novo na mesma tarefa.
+
+**Branch:** `e5b/avaliacao`. Commits de código e de documentação, sem push (sem remoto, D23).
 
 **Documentos abertos antes da tarefa:** PRD da E5b (§5.4, §5.5, M5b.2); `llm.py`, `mcp_server.py`, `read/reader.py`, `evaluation/answer.py`; `tests/test_llm.py`; protótipo `piloto.py` (rascunho).
 
@@ -39,7 +53,7 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 - Sem desvio da especificação; `run.py` e CLI não foram tocados (M5b.3).
 
 ### Pendente
-- Aprovação da M5b.2.
+- Nenhuma da M5b.2.
 
 ## 14/12/2026 — E5b: PRD avaliacao v1.0 e M5b.1 aprovados
 
