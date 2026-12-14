@@ -27,21 +27,34 @@ from llm_memory.read.reader import EventView, HeadList, MemoryView
 from llm_memory.storage import Database, Layout, StorageError, Store
 
 INSTRUCTIONS = (
-    "Long-term memory. To recall: call list_heads, pick memories by their titles, and open each "
-    "with open_memory. Follow `previous` one hop at a time (open_memory on that id) to read the "
-    "history of a memory. When an excerpt is not enough, call open_event with the event_id of a "
-    "trigger to read the whole conversation. To remember a conversation, call ingest_event with "
-    "its text."
+    "Long-term memory about the user, kept as chains of versions. list_heads gives the current "
+    "memories (heads) by title; titles only help you choose, they are not the memory. A head "
+    "with `previous` has older versions of the same fact, which were replaced and are not in the "
+    "list. To recall: pick every memory whose title relates to the question and open it with "
+    "open_memory before answering; it loads the memory, its excerpts and the full text and date "
+    "of every event (conversation) it came from. When the question is about an earlier, "
+    "previous, original or former value, about what came before something, or about how "
+    "something changed, follow `previous` (open_memory on that id) until you reach the version "
+    "asked for, and answer with the value that memory states; never compute or guess an older "
+    "value from the current one. When two memories disagree, the one from the more recent event "
+    "prevails. When an event comes back truncated and the excerpts are not enough, call "
+    "open_event with its id to read it whole. To remember a conversation, call ingest_event "
+    "with its text."
 )
 # Descrições das ferramentas de leitura: o servidor e o agente da avaliação (E5b) usam este texto.
 READ_TOOL_DESCRIPTIONS = {
-    "list_heads": "List every head memory as {id, title}, including those not consolidated yet.",
+    "list_heads": (
+        "List every head memory as {id, title}, plus `previous` (id) when the head has older "
+        "versions."
+    ),
     "open_memory": (
-        "Open one memory: title, state, `previous` (id of the memory it superseded or\n"
-        "branched from) and its triggers (event ids with excerpts)."
+        "Open one memory: title, state, `previous` (id and title of the older version it "
+        "replaced or branched from), its triggers (event ids with excerpts) and the date and "
+        "text of each event it came from (cut around the excerpts when the event is long)."
     ),
     "open_event": (
-        "Open one event: its full text, metadata and the readable memories it triggered."
+        "Open one event whole: its full text, metadata and the readable memories it triggered. "
+        "Use it when open_memory returned the event truncated."
     ),
 }
 MISSING_DATABASE = "no memory database yet: call ingest_event to record an event first"

@@ -1166,6 +1166,17 @@ def test_heads_list_returns_id_and_title_by_id(db):
     assert db.heads_list() == [(ids[0], "título 0"), (ids[1], "título 1"), (ids[2], "título 2")]
 
 
+def test_heads_with_previous_returns_id_title_and_previous_by_id_in_one_query(db):
+    older = insert_memory(db)
+    plain = insert_head(db, title="sem anterior")
+    linked = insert_head(db, title="com anterior", previous_id=older, linked_by="ingestion")
+
+    assert db.heads_with_previous() == [
+        (plain, "sem anterior", None),
+        (linked, "com anterior", older),
+    ]
+
+
 def test_ids_for_title_is_nfc_case_sensitive_and_empty_when_unknown(db):
     lower = new_head(db, title="café")
     upper = new_head(db, title="Café")

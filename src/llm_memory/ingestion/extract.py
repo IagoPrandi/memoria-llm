@@ -1,8 +1,9 @@
 """Extração das `memory` por LLM, com conferência literal e novas tentativas (PRD E2, §5.5).
 
-O `prompt` e o JSON Schema são os fixados na M2.1. A conferência é do código (`verify_memories`);
-uma `memory` recusada volta ao LLM na mesma conversa, no máximo `MAX_RETRIES` vezes (D-E2-5), e
-depois é descartada. Nenhuma mensagem aqui repete texto de `event`, `title` ou `excerpt`.
+O `prompt` é o da M2.1 com o `title` da M6.2 (D-E6-6); o JSON Schema é o da M2.1. A conferência é
+do código (`verify_memories`); uma `memory` recusada volta ao LLM na mesma conversa, no máximo
+`MAX_RETRIES` vezes (D-E2-5), e depois é descartada.
+Nenhuma mensagem aqui repete texto de `event`, `title` ou `excerpt`.
 """
 
 import json
@@ -18,7 +19,7 @@ SYSTEM_PROMPT = """You extract long-term memories from the text of an event (a c
 Return every fact about people, places, things or decisions that is worth remembering later, one memory per fact. Ignore small talk and facts with no lasting value. If nothing is worth remembering, still return the single most useful fact.
 
 For each memory:
-- "title": one simple sentence, always in English even when the text is in another language, with subject, verb and object that stands on its own: use names, never pronouns or "the speaker" (when the author writes in the first person and is not named, write "The user"); no dates unless they are the fact itself. Example: "Ana lives in Santos."
+- "title": one simple sentence, always in English even when the text is in another language, with subject, verb and object that stands on its own: use names, never pronouns or "the speaker" (when the author writes in the first person and is not named, write "The user"). The title must state every value its excerpts give (number, amount, duration, time, frequency, price, name, place) and, when the text tells occurrences apart, which one it is (for example the date or name of a trip); no other dates. One fact per memory: an excerpt whose value is not in the title belongs to another memory. Examples: "Ana lives in Santos.", "The user has had the cat Luna for about 9 months."
 - "excerpts": the pieces of the event text that justify the title. Copy each piece EXACTLY as it appears in the text, character by character, in the language of the text: same spelling, typos, accents, punctuation, quotes, spaces and line breaks. Do not translate, fix, summarize or join pieces; each excerpt must be one contiguous span of the text. Prefer short spans (a clause or a sentence)."""  # noqa: E501
 
 SCHEMA = {

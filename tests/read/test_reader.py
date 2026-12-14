@@ -1,9 +1,11 @@
+import hashlib
 from dataclasses import dataclass
 from time import perf_counter
 
 import pytest
 
 from llm_memory.read import ReadError, list_heads, open_event, open_memory
+from llm_memory.read.reader import EVENT_FULL_LIMIT, EVENT_WINDOW
 from llm_memory.storage import Layout, Store
 
 STAMP = "2026-12-13T00:00:00Z"
@@ -61,10 +63,17 @@ def world(store) -> World:
 def test_list_heads_returns_every_head_by_id_pending_included(store, world):
     assert list_heads(store) == {
         "heads": [
-            {"id": world.home, "title": "Lives in Lisbon"},
+            {"id": world.home, "title": "Lives in Lisbon", "previous": world.old},
             {"id": world.pending, "title": "Likes sun"},
         ]
     }
+
+
+def test_list_heads_leaves_out_the_previous_key_of_a_head_without_previous(store, world):
+    items = {item["id"]: item for item in list_heads(store)["heads"]}
+
+    assert "previous" not in items[world.pending]
+    assert items[world.home]["previous"] == world.old
 
 
 def test_open_memory_of_a_consolidated_head(store, world):
@@ -74,9 +83,24 @@ def test_open_memory_of_a_consolidated_head(store, world):
         "state": "head",
         "consolidated": True,
         "previous": world.old,
+        "previous_title": "Lives in Rio",
         "triggers": [
             {"event_id": world.first_event + 1, "excerpts": ["Now I live in Lisbon"]},
             {"event_id": world.batch_event, "excerpts": ["I like Lisbon"]},
+        ],
+        "events": [
+            {
+                "id": world.first_event + 1,
+                "date": None,
+                "text": "Now I live in Lisbon.",
+                "truncated": False,
+            },
+            {
+                "id": world.batch_event,
+                "date": None,
+                "text": "Lisbon is sunny. I like Lisbon. Rio was hot.",
+                "truncated": False,
+            },
         ],
     }
 
@@ -87,6 +111,7 @@ def test_open_memory_of_a_pending_head_is_not_consolidated_and_stays_pending(sto
     assert result["consolidated"] is False
     assert result["state"] == "head"
     assert result["previous"] is None
+    assert "previous_title" not in result
     assert store.get_head(world.pending).consolidated is False
 
 
@@ -100,8 +125,11 @@ def test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor(stor
         "consolidated": True,
         "previous": None,
         "triggers": [{"event_id": world.first_event, "excerpts": ["I live in Rio"]}],
+        "events": [
+            {"id": world.first_event, "date": "2020", "text": "I live in Rio.", "truncated": False}
+        ],
     }
-    assert str(world.home) not in repr(result)
+    assert "Lisbon" not in repr(result)
 
 
 def test_open_memory_refuses_a_merged_memory_with_the_reason(store, world):
@@ -123,6 +151,38 @@ def test_open_memory_refuses_a_missing_id(store, world):
         open_memory(store, 999)
 
     assert str(error.value) == "no memory with id 999"
+
+
+def test_open_memory_leaves_the_database_file_unchanged(store, world, tmp_path):
+    db_path = Layout(tmp_path / "dados").db_path
+
+    def digest() -> str:
+        return hashlib.sha256(db_path.read_bytes()).hexdigest()
+
+    before = digest()
+    for memory_id in (world.home, world.pending, world.old):
+        open_memory(store, memory_id)
+    list_heads(store)
+    open_event(store, world.batch_event)
+
+    assert digest() == before
+
+
+def test_open_memory_events_come_in_event_id_order_with_the_date_of_occurred_at(store):
+    first, (_,) = store.add_event_with_heads(
+        "one A", "2026-12-01T10:00:00Z", None, STAMP, [("Shared", ["A"])]
+    )
+    second, (shared,) = store.add_event_with_heads(
+        "two B", None, None, STAMP, [("Shared again", ["B"])]
+    )
+    store.db.conn.execute(
+        "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
+        (first, shared, '["one"]'),
+    )
+
+    events = open_memory(store, shared)["events"]
+
+    assert [(e["id"], e["date"]) for e in events] == [(first, "2026-12-01"), (second, None)]
 
 
 def test_open_event_lists_readable_siblings_without_duplicates_after_a_merge(store, world):
@@ -161,6 +221,132 @@ def test_readable_siblings_leaves_out_merged_and_isolated(store, world):
 
     assert [id_ for id_, _ in siblings] == sorted([world.home, world.pending])
     assert store.readable_siblings(999) == []
+
+
+def long_event(store, text: str, excerpts: list[str], occurred_at=None) -> tuple[int, int]:
+    event_id, (memory_id,) = store.add_event_with_heads(
+        text, occurred_at, None, STAMP, [("Long", excerpts)]
+    )
+    return event_id, memory_id
+
+
+GAP = "[…]"
+
+
+def test_an_event_with_exactly_the_full_limit_comes_whole(store):
+    text = "needle" + "a" * (EVENT_FULL_LIMIT - 6)
+    event_id, memory_id = long_event(store, text, ["needle"])
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    assert len(text) == EVENT_FULL_LIMIT
+    assert event == {"id": event_id, "date": None, "text": text, "truncated": False}
+
+
+def test_an_event_one_character_over_the_limit_is_cut_around_the_excerpt(store):
+    text = "needle" + "a" * (EVENT_FULL_LIMIT - 5)
+    event_id, memory_id = long_event(store, text, ["needle"])
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    assert len(text) == EVENT_FULL_LIMIT + 1
+    assert event == {
+        "id": event_id,
+        "date": None,
+        "text": "needle" + "a" * EVENT_WINDOW + f"\n{GAP}",
+        "truncated": True,
+    }
+    assert open_event(store, event_id)["text"] == text
+
+
+def test_distant_excerpts_become_separate_pieces_in_position_order_with_markers(store):
+    text = "a" * 5000 + "ONE" + "b" * 5000 + "TWO" + "c" * EVENT_FULL_LIMIT
+    _, memory_id = long_event(store, text, ["TWO", "ONE"])
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    first = text[5000 - EVENT_WINDOW : 5003 + EVENT_WINDOW]
+    second = text[10003 - EVENT_WINDOW : 10006 + EVENT_WINDOW]
+    assert event["text"] == f"{GAP}\n{first}\n{GAP}\n{second}\n{GAP}"
+    assert event["truncated"] is True
+
+
+def test_overlapping_and_touching_windows_become_one_piece(store):
+    overlapping = "a" * 5000 + "ONE" + "b" * 1500 + "TWO" + "c" * EVENT_FULL_LIMIT
+    touching = "a" * 5000 + "ONE" + "b" * 2000 + "TWO" + "c" * EVENT_FULL_LIMIT
+    _, over_id = long_event(store, overlapping, ["ONE", "TWO"])
+    _, touch_id = long_event(store, touching, ["ONE", "TWO"])
+
+    (over,) = open_memory(store, over_id)["events"]
+    (touch,) = open_memory(store, touch_id)["events"]
+
+    assert over["text"] == f"{GAP}\n{overlapping[4000 : 6503 + 3 + EVENT_WINDOW]}\n{GAP}"
+    assert touch["text"] == f"{GAP}\n{touching[4000 : 7003 + 3 + EVENT_WINDOW]}\n{GAP}"
+    assert over["text"].count(GAP) == touch["text"].count(GAP) == 2
+
+
+def test_an_excerpt_at_the_end_has_no_closing_marker(store):
+    text = "a" * EVENT_FULL_LIMIT + "END"
+    _, memory_id = long_event(store, text, ["END"])
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    assert event["text"] == f"{GAP}\n" + text[-3 - EVENT_WINDOW :]
+
+
+def test_a_cut_event_uses_the_first_occurrence_of_the_excerpt(store):
+    text = "a" * 5000 + "ONE" + "b" * 5000 + "ONE" + "c" * EVENT_FULL_LIMIT
+    _, memory_id = long_event(store, text, ["ONE"])
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    assert event["text"] == f"{GAP}\n{text[4000:6003]}\n{GAP}"
+
+
+def test_a_cut_event_keeps_the_date_of_the_event(store):
+    text = "needle" + "a" * EVENT_FULL_LIMIT
+    _, memory_id = long_event(store, text, ["needle"], occurred_at="2026-12-01T08:00:00Z")
+
+    (event,) = open_memory(store, memory_id)["events"]
+
+    assert (event["date"], event["truncated"]) == ("2026-12-01", True)
+
+
+def test_an_excerpt_missing_from_a_long_event_is_a_read_error_with_both_ids(store):
+    text = "needle" + "a" * EVENT_FULL_LIMIT
+    event_id, memory_id = long_event(store, text, ["needle"])
+    store.db.conn.execute("DROP TRIGGER triggers_no_update")
+    store.db.conn.execute("UPDATE triggers SET excerpts = '[\"absent\"]'")
+
+    with pytest.raises(ReadError) as error:
+        open_memory(store, memory_id)
+
+    assert str(error.value) == (
+        f"excerpt of memory {memory_id} is not in the text of event {event_id}"
+    )
+
+
+def test_a_trigger_from_a_missing_event_is_a_read_error(store, world, monkeypatch):
+    monkeypatch.setattr(store, "get_event", lambda event_id: None)
+
+    with pytest.raises(ReadError) as error:
+        open_memory(store, world.old)
+
+    assert (
+        str(error.value)
+        == f"memory {world.old} has a trigger from missing event {world.first_event}"
+    )
+
+
+def test_a_previous_that_does_not_exist_is_a_read_error(store, world, monkeypatch):
+    monkeypatch.setattr(store, "get_memory", lambda memory_id: None)
+
+    with pytest.raises(ReadError) as error:
+        open_memory(store, world.home)
+
+    assert str(error.value) == (
+        f"memory {world.home} has a previous {world.old} that does not exist"
+    )
 
 
 @pytest.mark.slow

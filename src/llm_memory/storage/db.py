@@ -433,6 +433,15 @@ class Database:
             (id_, title) for id_, title in self._rows("SELECT id, title FROM heads ORDER BY id")
         ]
 
+    def heads_with_previous(self) -> list[tuple[int, str, int | None]]:
+        """`(id, title, previous_id)` de todos os `head`s, por `id`, numa consulta só (M6.3)."""
+        return [
+            (id_, title, previous_id)
+            for id_, title, previous_id in self._rows(
+                "SELECT id, title, previous_id FROM heads ORDER BY id"
+            )
+        ]
+
     def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:
         """`(id, title)` das `memory` legíveis com `trigger` do `event`, por `id` (achado 7).
 

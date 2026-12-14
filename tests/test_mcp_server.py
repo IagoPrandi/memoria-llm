@@ -11,7 +11,13 @@ from mcp.client.client import Client
 from llm_memory import __version__
 from llm_memory.config import Config, ConfigError
 from llm_memory.llm import NO_CREDENTIALS, FakeClient, LLMError, LLMReply
-from llm_memory.mcp_server import MISSING_DATABASE, READ_TOOL_DESCRIPTIONS, build_server
+from llm_memory.mcp_server import (
+    INSTRUCTIONS,
+    MISSING_DATABASE,
+    READ_TOOL_DESCRIPTIONS,
+    build_server,
+)
+from llm_memory.read.reader import EVENT_FULL_LIMIT, EVENT_WINDOW
 from llm_memory.storage import Layout, Store
 
 pytestmark = pytest.mark.usefixtures("block_network")
@@ -104,7 +110,7 @@ def test_the_server_lists_the_four_tools_with_input_and_output_schemas(config):
     info, instructions, tools = anyio.run(go)
 
     assert (info.name, info.version) == ("llm-memory", __version__)
-    assert "list_heads" in instructions and "ingest_event" in instructions
+    assert instructions == INSTRUCTIONS
     assert sorted(tool.name for tool in tools) == sorted(TOOLS)
     by_name = {tool.name: tool for tool in tools}
     assert by_name["open_memory"].input_schema["required"] == ["id"]
@@ -118,26 +124,37 @@ def test_the_server_lists_the_four_tools_with_input_and_output_schemas(config):
     assert all(tool.output_schema for tool in tools)
 
 
-def test_the_read_tool_descriptions_are_the_exported_ones_and_the_same_as_before(config):
+def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(config):
     server = build_server(config, clients())
 
     async def go():
         async with Client(server) as client:
-            return (await client.list_tools()).tools
+            return client.instructions, (await client.list_tools()).tools
 
-    listed = {tool.name: tool.description for tool in anyio.run(go)}
+    instructions, tools = anyio.run(go)
+    listed = {tool.name: tool.description for tool in tools}
 
     assert {name: listed[name] for name in READ_TOOL_DESCRIPTIONS} == READ_TOOL_DESCRIPTIONS
+    assert instructions.startswith("Long-term memory about the user, kept as chains of versions.")
+    assert (
+        "open it with open_memory before answering; it loads the memory, its excerpts and the "
+        "full text and date of every event (conversation) it came from."
+    ) in instructions
+    assert "never compute or guess an older value from the current one" in instructions
+    assert instructions.endswith("To remember a conversation, call ingest_event with its text.")
     assert READ_TOOL_DESCRIPTIONS == {
         "list_heads": (
-            "List every head memory as {id, title}, including those not consolidated yet."
+            "List every head memory as {id, title}, plus `previous` (id) when the head has older "
+            "versions."
         ),
         "open_memory": (
-            "Open one memory: title, state, `previous` (id of the memory it superseded or\n"
-            "branched from) and its triggers (event ids with excerpts)."
+            "Open one memory: title, state, `previous` (id and title of the older version it "
+            "replaced or branched from), its triggers (event ids with excerpts) and the date and "
+            "text of each event it came from (cut around the excerpts when the event is long)."
         ),
         "open_event": (
-            "Open one event: its full text, metadata and the readable memories it triggered."
+            "Open one event whole: its full text, metadata and the readable memories it "
+            "triggered. Use it when open_memory returned the event truncated."
         ),
     }
 
@@ -156,7 +173,7 @@ def test_the_three_read_tools_return_structured_results(config):
 
     assert heads.structured_content == {
         "heads": [{"id": 1, "title": OLD[0]}, {"id": 2, "title": NEW[0]}]
-    }
+    }  # `previous` fica de fora do `head` que não a tem
     assert memory.structured_content == {
         "id": 1,
         "title": OLD[0],
@@ -164,6 +181,7 @@ def test_the_three_read_tools_return_structured_results(config):
         "consolidated": True,
         "previous": None,
         "triggers": [{"event_id": 1, "excerpts": OLD[1]}],
+        "events": [{"id": 1, "date": "2026-12-01", "text": OLD[1][0], "truncated": False}],
     }
     assert event.structured_content == {
         "id": 1,
@@ -172,6 +190,35 @@ def test_the_three_read_tools_return_structured_results(config):
         "source": "chat",
         "siblings": [{"id": 1, "title": OLD[0]}],
     }
+    assert not (heads.is_error or memory.is_error or event.is_error)
+
+
+def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(config):
+    seed(config, OLD)
+    long_text = "needle " + "a" * EVENT_FULL_LIMIT
+    with Store.open(Layout(config.home)) as store:
+        _, (new_id,) = store.add_event_with_heads(
+            long_text, None, None, RECEIVED, [(NEW[0], ["needle"])]
+        )
+        store.record_supersede(new_id, 1, linked_by="ingestion", model="m", decided_at=RECEIVED)
+    server = build_server(config, clients())
+
+    heads = call(server, "list_heads")
+    memory = call(server, "open_memory", {"id": new_id})
+    event = call(server, "open_event", {"id": 2})
+
+    assert heads.structured_content == {"heads": [{"id": new_id, "title": NEW[0], "previous": 1}]}
+    content = memory.structured_content
+    assert (content["previous"], content["previous_title"]) == (1, OLD[0])
+    assert content["events"] == [
+        {
+            "id": 2,
+            "date": None,
+            "text": "needle " + "a" * (EVENT_WINDOW - 1) + "\n[…]",
+            "truncated": True,
+        }
+    ]
+    assert event.structured_content["text"] == long_text
     assert not (heads.is_error or memory.is_error or event.is_error)
 
 

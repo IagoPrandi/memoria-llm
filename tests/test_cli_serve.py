@@ -16,6 +16,7 @@ from mcp.server.mcpserver import MCPServer
 
 from llm_memory import cli
 from llm_memory.llm import NO_CREDENTIALS, AnthropicClient
+from llm_memory.mcp_server import INSTRUCTIONS
 
 HOME_VAR = "LLM_MEMORY_HOME"
 KEY_VAR = "ANTHROPIC_API_KEY"
@@ -173,7 +174,7 @@ def test_serve_over_real_stdio_records_an_event_and_reads_the_history(tmp_path, 
                 stdio_client(parameters, errlog=errlog) as (read, write),
                 ClientSession(read, write) as session,
             ):
-                await session.initialize()
+                initialized = await session.initialize()
                 first = payload(
                     await session.call_tool("ingest_event", {"text": "Ana mora no Rio."})
                 )
@@ -186,9 +187,9 @@ def test_serve_over_real_stdio_records_an_event_and_reads_the_history(tmp_path, 
                     await session.call_tool("open_memory", {"id": newest["previous"]})
                 )
                 event = payload(await session.call_tool("open_event", {"id": second["event_id"]}))
-                return first, second, heads, newest, previous, event
+                return initialized, first, second, heads, newest, previous, event
 
-    first, second, heads, newest, previous, event = anyio.run(scenario)
+    initialized, first, second, heads, newest, previous, event = anyio.run(scenario)
 
     assert (first["memory_ids"], first["pending"]) == ([1], 0)
     assert (second["memory_ids"], second["outcomes"]["supersede"], second["pending"]) == (
@@ -196,8 +197,14 @@ def test_serve_over_real_stdio_records_an_event_and_reads_the_history(tmp_path, 
         1,
         0,
     )
-    assert heads["heads"] == [{"id": 2, "title": "Ana lives in Santos."}]
+    assert initialized.instructions == INSTRUCTIONS
+    assert heads["heads"] == [{"id": 2, "title": "Ana lives in Santos.", "previous": 1}]
     assert newest["previous"] == 1 and newest["state"] == "head"
+    assert newest["previous_title"] == "Ana lives in Rio."
+    assert [(e["id"], e["text"], e["truncated"]) for e in newest["events"]] == [
+        (2, "Ana mora em Santos.", False)
+    ]
+    assert "previous_title" not in previous
     assert (previous["state"], previous["title"], previous["previous"]) == (
         "depths",
         "Ana lives in Rio.",
