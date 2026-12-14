@@ -1,9 +1,10 @@
-"""Conjunto da E5a: perguntas *knowledge update* do LongMemEval (PRD E5a, §5.3, D-E5a-3, D-E5a-4).
+"""Conjunto da E5a/E5b: perguntas *knowledge update* do LongMemEval (PRD E5a, §5.3, D-E5a-3,
+D-E5a-4; PRD E5b, §5.3, D-E5b-2).
 
-`load_knowledge_update` lê o arquivo, calcula o SHA-256 dele e seleciona as perguntas na ordem do
-arquivo. Cada pergunta vira um objeto imutável com os `event`s (só as falas do usuário, na ordem
-das datas) e a evidência que o juiz usa. Nenhuma mensagem de erro traz conteúdo do arquivo: só
-posições, chaves e contagens.
+`load_knowledge_update` lê o arquivo, calcula o SHA-256 dele e devolve todas as perguntas na ordem
+do arquivo, com a seleção padrão da D-E5a-3 (`default_ids`). Cada pergunta vira um objeto
+imutável com os `event`s (só as falas do usuário, na ordem das datas) e a evidência que o juiz
+usa. Nenhuma mensagem de erro traz conteúdo do arquivo: só posições, chaves e contagens.
 """
 
 import hashlib
@@ -66,7 +67,8 @@ class Question:
 @dataclass(frozen=True)
 class Dataset:
     sha256: str  # do arquivo lido, byte a byte
-    questions: tuple[Question, ...]
+    questions: tuple[Question, ...]  # todas as *knowledge update*, na ordem do arquivo
+    default_ids: tuple[str, ...]  # seleção da D-E5a-3: as respondíveis e depois as `_abs`
 
 
 def session_text(turns: list[dict]) -> str:
@@ -91,9 +93,10 @@ def load_knowledge_update(
     answerable: int = SELECTED_ANSWERABLE,
     abstention: int = SELECTED_ABSTENTION,
 ) -> Dataset:
-    """Lê `path` e devolve as primeiras `answerable` perguntas sem abstenção e `abstention` de
-    abstenção (na ordem do arquivo), com o SHA-256 do arquivo; `DatasetError` se o arquivo não
-    serve. Os padrões são os da D-E5a-3 (18 + 2); só os testes usam outros valores."""
+    """Lê `path` e devolve todas as perguntas *knowledge update* (na ordem do arquivo), o SHA-256
+    do arquivo e `default_ids`: as primeiras `answerable` sem abstenção e as `abstention` primeiras
+    de abstenção. `DatasetError` se o arquivo não serve ou não tem perguntas para o padrão. Os
+    padrões são os da D-E5a-3 (18 + 2); só os testes usam outros valores."""
     raw = Path(path).read_bytes()
     try:
         records = json.loads(raw.decode("utf-8"))
@@ -102,15 +105,15 @@ def load_knowledge_update(
     if not isinstance(records, list):
         raise DatasetError("the dataset file must hold a JSON list of questions")
 
-    plain: list[Question] = []
-    abstained: list[Question] = []
+    questions: list[Question] = []
     for position, record in enumerate(records, start=1):
         if not isinstance(record, dict) or "question_type" not in record:
             raise DatasetError(f"record {position} has no question_type")
         if record["question_type"] != KNOWLEDGE_UPDATE:
             continue
-        question = _question(record, position)
-        (abstained if question.abstention else plain).append(question)
+        questions.append(_question(record, position))
+    plain = [q for q in questions if not q.abstention]
+    abstained = [q for q in questions if q.abstention]
     if len(plain) < answerable or len(abstained) < abstention:
         raise DatasetError(
             f"the file has {len(plain)} {KNOWLEDGE_UPDATE} questions without abstention and "
@@ -118,7 +121,8 @@ def load_knowledge_update(
         )
     return Dataset(
         sha256=hashlib.sha256(raw).hexdigest(),
-        questions=tuple(plain[:answerable] + abstained[:abstention]),
+        questions=tuple(questions),
+        default_ids=tuple(q.question_id for q in plain[:answerable] + abstained[:abstention]),
     )
 
 

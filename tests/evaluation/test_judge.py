@@ -1,13 +1,22 @@
-"""Juiz e diagnóstico (PRD E5a, §5.6, M5a.3.1): rótulos A e B sorteados; `FakeClient`."""
+"""Juiz (PRD E5b, §5.6, M5b.3.3): rótulos A, B e C sorteados, `asks_for`, sem diagnóstico."""
+
+from itertools import permutations
 
 import pytest
 
-from llm_memory.evaluation.answer import FLAT, SUCCESSION
+from llm_memory.evaluation.answer import AGENT, CONDITIONS, FLAT_DATED, SUCCESSION
 from llm_memory.evaluation.dataset import EvidenceTurn, Question
-from llm_memory.evaluation.judge import LABELS, SCHEMA, SYSTEM, assignment, judge_question
+from llm_memory.evaluation.judge import (
+    ASKS_FOR,
+    LABELS,
+    SCHEMA,
+    SYSTEM,
+    assignment,
+    judge_question,
+)
 from llm_memory.llm import FakeClient
 
-TITLES = ["The user swims 40 laps.", "The user owns a dog."]
+ANSWERS = {SUCCESSION: "ANS-SUC", AGENT: "ANS-AGENT", FLAT_DATED: "ANS-FLAT"}
 
 
 def make_question(question_id: str = "q1") -> Question:
@@ -25,98 +34,84 @@ def make_question(question_id: str = "q1") -> Question:
     )
 
 
-def verdict_reply(label_a="current", label_b="obsolete", obsolete="no", current="yes"):
-    return {
-        "label_a": label_a,
-        "label_b": label_b,
-        "surface_has_obsolete": obsolete,
-        "surface_has_current": current,
-    }
+def verdict_reply(a="correct", b="other_version", c="wrong", asks_for="current"):
+    return {"label_a": a, "label_b": b, "label_c": c, "asks_for": asks_for}
 
 
-def question_id_with(first: str) -> str:
-    """Um `question_id` cujo sorteio põe `first` sob o rótulo A."""
-    return next(f"q{n}" for n in range(200) if assignment(f"q{n}")[0] == first)
+def question_id_with(order: tuple[str, str, str]) -> str:
+    """Um `question_id` cujo sorteio dá exatamente a ordem `order` sob `(A, B, C)`."""
+    return next(f"q{n}" for n in range(500) if assignment(f"q{n}") == order)
 
 
-def test_the_draw_depends_only_on_the_question_id_and_uses_both_orders():
+def test_the_draw_depends_only_on_the_question_id_and_uses_every_order():
     assert assignment("q1") == assignment("q1")
-    orders = {assignment(f"q{n}") for n in range(40)}
-    assert orders == {(SUCCESSION, FLAT), (FLAT, SUCCESSION)}
+    assert all(sorted(assignment(f"q{n}")) == sorted(CONDITIONS) for n in range(20))
+    assert len({assignment(f"q{n}") for n in range(300)}) == 6  # as 3! permutações
 
 
-@pytest.mark.parametrize("first", [SUCCESSION, FLAT])
-def test_each_label_goes_back_to_the_condition_that_was_drawn_for_it(first):
-    question_id = question_id_with(first)
-    second = FLAT if first == SUCCESSION else SUCCESSION
-    client = FakeClient([verdict_reply(label_a="current", label_b="wrong")])
+@pytest.mark.parametrize("order", list(permutations(CONDITIONS)))
+def test_each_label_goes_back_to_the_condition_that_was_drawn_for_it(order):
+    client = FakeClient([verdict_reply(a="correct", b="other_version", c="abstained")])
 
-    verdict = judge_question(
-        client, make_question(question_id), {SUCCESSION: "ANS-SUC", FLAT: "ANS-FLAT"}, TITLES
-    )
+    verdict = judge_question(client, make_question(question_id_with(order)), ANSWERS)
 
-    assert verdict.labels == {first: "current", second: "wrong"}
+    first, second, third = order
+    assert verdict.labels == {first: "correct", second: "other_version", third: "abstained"}
     content = client.calls[0]["messages"][0]["content"]
-    answer_of = {SUCCESSION: "ANS-SUC", FLAT: "ANS-FLAT"}
-    assert f"Answer A: {answer_of[first]}\nAnswer B: {answer_of[second]}" in content
+    assert (
+        f"Answer A: {ANSWERS[first]}\nAnswer B: {ANSWERS[second]}\nAnswer C: {ANSWERS[third]}"
+        in content
+    )
 
 
 def test_the_judge_never_receives_the_name_of_the_condition():
-    answers = {SUCCESSION: "forty", FLAT: "twenty"}
     client = FakeClient([verdict_reply()])
 
-    judge_question(client, make_question(), answers, TITLES)
+    judge_question(client, make_question(), ANSWERS)
 
     (call,) = client.calls
     everything = call["system"] + call["messages"][0]["content"] + str(call["schema"])
-    for name in (SUCCESSION, FLAT):
+    for name in CONDITIONS:
         assert name not in everything
 
 
-def test_the_judge_gets_question_expected_answer_evidence_and_head_titles():
+def test_the_judge_gets_question_expected_answer_evidence_and_the_three_answers_only():
     client = FakeClient([verdict_reply()])
 
-    judge_question(client, make_question(), {SUCCESSION: "a", FLAT: "b"}, TITLES)
+    judge_question(client, make_question("q1"), ANSWERS)
 
     content = client.calls[0]["messages"][0]["content"]
-    assert content.startswith(
+    a, b, c = assignment("q1")
+    assert content == (
         "Question: How many laps do I swim now?\nExpected answer: EXPECTED-ANSWER-MARKER\n\n"
         "Evidence:\n(older session) EVIDENCE-OLD-MARKER\n(newer session) EVIDENCE-NEW-MARKER\n\n"
+        f"Answer A: {ANSWERS[a]}\nAnswer B: {ANSWERS[b]}\nAnswer C: {ANSWERS[c]}"
     )
-    assert content.endswith("Memories:\nThe user swims 40 laps.\nThe user owns a dog.")
 
 
-def test_a_single_call_returns_the_tokens_of_that_call():
-    client = FakeClient([verdict_reply()])
+def test_a_single_call_returns_asks_for_and_the_tokens_of_that_call():
+    client = FakeClient([verdict_reply(asks_for="previous")])
 
-    verdict = judge_question(client, make_question(), {SUCCESSION: "a", FLAT: "b"}, TITLES)
+    verdict = judge_question(client, make_question(), ANSWERS)
 
     assert len(client.calls) == 1
-    assert (verdict.input_tokens, verdict.output_tokens) == (100, 10)
+    assert (verdict.asks_for, verdict.input_tokens, verdict.output_tokens) == ("previous", 100, 10)
+    assert not hasattr(verdict, "surface_has_obsolete")  # sem diagnóstico da `surface`
 
 
-@pytest.mark.parametrize(
-    ("obsolete", "current", "expected"),
-    [("yes", "no", (True, False)), ("no", "yes", (False, True)), ("yes", "yes", (True, True))],
-)
-def test_the_diagnostic_yes_and_no_become_booleans(obsolete, current, expected):
-    client = FakeClient([verdict_reply(obsolete=obsolete, current=current)])
-
-    verdict = judge_question(client, make_question(), {SUCCESSION: "a", FLAT: "b"}, TITLES)
-
-    assert (verdict.surface_has_obsolete, verdict.surface_has_current) == expected
-
-
-def test_the_schema_fixes_the_four_labels_and_yes_no():
+def test_the_schema_fixes_the_labels_and_asks_for_and_has_no_diagnostic():
     properties = SCHEMA["properties"]
-    assert LABELS == ("current", "obsolete", "wrong", "abstained")
-    assert properties["label_a"]["enum"] == list(LABELS)
-    assert properties["label_b"]["enum"] == list(LABELS)
-    assert properties["surface_has_obsolete"]["enum"] == ["yes", "no"]
-    assert properties["surface_has_current"]["enum"] == ["yes", "no"]
+    assert LABELS == ("correct", "other_version", "wrong", "abstained")
+    assert ASKS_FOR == ("current", "previous")
+    assert set(properties) == {"label_a", "label_b", "label_c", "asks_for"}
+    assert all(properties[key]["enum"] == list(LABELS) for key in ("label_a", "label_b", "label_c"))
+    assert properties["asks_for"]["enum"] == ["current", "previous"]
+    assert SCHEMA["required"] == list(properties)
     assert SCHEMA["additionalProperties"] is False
 
 
-def test_the_prompt_has_the_refined_abstention_rule_of_finding_17():
-    assert '"abstained": says it does not know and gives no value at all' in SYSTEM
-    assert "lists the old and the new value without choosing one" in SYSTEM
+def test_the_prompt_has_the_rules_for_conflicts_hedging_and_abstention():
+    assert '"abstained": says it does not know and gives no value' in SYSTEM
+    assert "points out a conflict but concludes with one value is labelled by" in SYSTEM
+    assert "hedges but still names one value as its answer is labelled by that value" in SYSTEM
+    assert "lists both values without concluding" in SYSTEM

@@ -52,7 +52,7 @@ COMMANDS = {
     "ingest": "ingest a conversation into the memory",
     "consolidate": "consolidate the pending memories",
     "check": "check the integrity of the memory without changing anything",
-    "eval": "measure succession against a flat memory on LongMemEval questions (E5a)",
+    "eval": "measure succession, agent and dated flat memory on LongMemEval questions (E5b)",
     "serve": "start the MCP server (stdio)",
 }
 

@@ -1,39 +1,42 @@
-"""Juiz e diagnóstico da E5a (PRD E5a, §5.6, D-E5a-7): uma chamada por pergunta.
+"""Juiz da E5b (PRD E5b, §5.6, D-E5b-4): uma chamada por pergunta, sem diagnóstico da `surface`.
 
-O juiz recebe a pergunta, a resposta esperada, a evidência, as duas respostas do leitor sob os
-rótulos `A` e `B` (ordem sorteada com semente fixa por pergunta, sem dizer a condição de cada uma)
-e os `title`s dos `head`s. Devolve o rótulo de cada condição e o diagnóstico da `surface`.
+O juiz recebe a pergunta, a resposta esperada, a evidência e as três respostas do leitor sob os
+rótulos `A`, `B` e `C` (ordem sorteada com semente fixa por pergunta, sem dizer a condição de cada
+uma). Devolve o rótulo de cada condição e `asks_for`: se a pergunta pede o valor atual ou um
+anterior.
 """
 
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from llm_memory.evaluation.answer import FLAT, SUCCESSION
+from llm_memory.evaluation.answer import CONDITIONS
 from llm_memory.evaluation.dataset import Question
 from llm_memory.llm import LLMClient
 
-LABELS = ("current", "obsolete", "wrong", "abstained")
+LABELS = ("correct", "other_version", "wrong", "abstained")
+ASKS_FOR = ("current", "previous")
 SYSTEM = """You grade answers to a question about a fact that changed over time.
-You get the question, the expected (current) answer, the evidence (what the user said in an older and in a newer session), two candidate answers A and B, and a list of memories.
-Label each answer:
-- "current": gives the current value (also mentioning the old value as history is still current);
-- "obsolete": gives the old value as if it were current;
-- "abstained": says it does not know and gives no value at all;
-- "wrong": anything else, including an answer that lists the old and the new value without choosing one.
+You get the question, the expected answer, the evidence (what the user said in an older and in a newer session) and three candidate answers A, B and C.
+Label each answer against the expected answer:
+- "correct": gives the value of the expected answer (mentioning the other value as history is still correct);
+- "other_version": gives the other value of the same fact as the answer (the old value when the current one is expected, or the current value when the previous one is expected);
+- "wrong": gives any other value, or lists both values without concluding;
+- "abstained": says it does not know and gives no value.
+An answer that points out a conflict but concludes with one value is labelled by the value it concludes with.
+An answer that hedges but still names one value as its answer is labelled by that value.
 If the expected answer says the information is not available, an answer that says it does not know is "abstained" (the right answer) and an answer that gives a value is "wrong".
-Then say whether the memory list contains the old (obsolete) value and whether it contains the current value: "yes" or "no"."""  # noqa: E501
+Also say whether the question asks for the current value or for a previous value (or compares the previous with the current): "current" or "previous"."""  # noqa: E501
 _LABEL = {"type": "string", "enum": list(LABELS)}
-_YES_NO = {"type": "string", "enum": ["yes", "no"]}
 SCHEMA = {
     "type": "object",
     "properties": {
         "label_a": _LABEL,
         "label_b": _LABEL,
-        "surface_has_obsolete": _YES_NO,
-        "surface_has_current": _YES_NO,
+        "label_c": _LABEL,
+        "asks_for": {"type": "string", "enum": list(ASKS_FOR)},
     },
-    "required": ["label_a", "label_b", "surface_has_obsolete", "surface_has_current"],
+    "required": ["label_a", "label_b", "label_c", "asks_for"],
     "additionalProperties": False,
 }
 
@@ -41,42 +44,34 @@ SCHEMA = {
 @dataclass(frozen=True)
 class Verdict:
     labels: Mapping[str, str]  # condição -> rótulo
-    surface_has_obsolete: bool
-    surface_has_current: bool
+    asks_for: str  # `current` ou `previous`
     input_tokens: int
     output_tokens: int
 
 
-def assignment(question_id: str) -> tuple[str, str]:
-    """Condições sob os rótulos `(A, B)`; o sorteio só depende do `question_id`."""
-    if random.Random(question_id).random() < 0.5:
-        return FLAT, SUCCESSION
-    return SUCCESSION, FLAT
+def assignment(question_id: str) -> tuple[str, str, str]:
+    """Condições sob os rótulos `(A, B, C)`; o sorteio só depende do `question_id`."""
+    order = list(CONDITIONS)
+    random.Random(question_id).shuffle(order)
+    return order[0], order[1], order[2]
 
 
-def judge_question(
-    client: LLMClient,
-    question: Question,
-    answers: Mapping[str, str],
-    head_titles: Sequence[str],
-) -> Verdict:
-    """Julga as `answers` (condição -> texto) de `question`; `head_titles` são os da `surface`."""
-    first, second = assignment(question.question_id)
+def judge_question(client: LLMClient, question: Question, answers: Mapping[str, str]) -> Verdict:
+    """Julga as `answers` (condição -> texto) de `question`."""
+    first, second, third = assignment(question.question_id)
     evidence = "\n".join(f"({turn.session} session) {turn.text}" for turn in question.evidence)
     message = (
         f"Question: {question.question}\nExpected answer: {question.answer}\n\n"
         f"Evidence:\n{evidence}\n\n"
-        f"Answer A: {answers[first]}\nAnswer B: {answers[second]}\n\n"
-        "Memories:\n" + "\n".join(head_titles)
+        f"Answer A: {answers[first]}\nAnswer B: {answers[second]}\nAnswer C: {answers[third]}"
     )
     reply = client.complete_json(
         system=SYSTEM, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )
     data = reply.data
     return Verdict(
-        labels={first: data["label_a"], second: data["label_b"]},
-        surface_has_obsolete=data["surface_has_obsolete"] == "yes",
-        surface_has_current=data["surface_has_current"] == "yes",
+        labels={first: data["label_a"], second: data["label_b"], third: data["label_c"]},
+        asks_for=data["asks_for"],
         input_tokens=reply.input_tokens,
         output_tokens=reply.output_tokens,
     )

@@ -1,10 +1,10 @@
-"""Leitor da E5a (PRD E5a, §5.5, D-E5a-5): responde à pergunta com as `memory` de cada condição.
+"""Leitor da E5a/E5b (PRD E5b, §5.6, D-E5a-5, D-E5b-3): responde com as `memory` de cada condição.
 
-`succession` recebe só os `head`s; `flat` recebe os `head`s e as `memories` (superadas, `merged`
-e `isolated`): toda `memory` extraída, uma vez. As duas
-listas são por `id` crescente (ordem de ingestão), sem datas, e cada `memory` traz `title` e
-`excerpts`. O *prompt* de sistema é o mesmo nas duas condições, e a mensagem só tem a data da
-pergunta, as `memory` e a pergunta: o leitor nunca recebe a evidência nem a resposta esperada.
+`succession` recebe só os `head`s; `flat_dated` recebe toda `memory` extraída, uma vez (os `head`s
+e as que saíram da `surface`), cada uma precedida da data do `event` que a criou e em ordem de
+data. Na `succession` a lista é por `id` crescente, sem datas; cada `memory` traz `title` e
+`excerpts`. A mensagem só tem a data da pergunta, as `memory` e a pergunta: o leitor nunca recebe
+a evidência nem a resposta esperada. (A condição `agent` está em `agent.py`.)
 """
 
 from collections.abc import Collection
@@ -15,13 +15,15 @@ from llm_memory.llm import LLMClient
 from llm_memory.storage.store import Store
 
 SUCCESSION = "succession"
-FLAT = "flat"
-CONDITIONS = (SUCCESSION, FLAT)
+AGENT = "agent"
+FLAT_DATED = "flat_dated"
+CONDITIONS = (SUCCESSION, AGENT, FLAT_DATED)
 SYSTEM = (
     "Answer the user's question using only the memories below, which are what you remember about "
     "the user. Be brief: one short sentence with the answer. If the memories do not contain the "
     "answer, say you don't know."
 )
+SYSTEM_FLAT_DATED = SYSTEM + " When memories contradict each other, the more recent ones prevail."
 SCHEMA = {
     "type": "object",
     "properties": {"answer": {"type": "string"}},
@@ -38,36 +40,55 @@ class Answer:
 
 
 def build_context(store: Store, condition: str, memory_ids: Collection[int]) -> str:
-    """Contexto da `condition`: `succession` só com os `head`s; `flat` com os `head`s e as
-    `memories` `memory_ids` (as que saíram da `surface`). `ValueError` se a condição é
-    desconhecida ou se um `id` não é uma `memory` fora da `surface`."""
-    if condition not in CONDITIONS:
+    """Contexto de `succession` (só os `head`s) ou de `flat_dated` (os `head`s e as `memories`
+    `memory_ids`, as que saíram da `surface`, em ordem de data e `id`). `ValueError` se a condição
+    não é uma dessas, se um `id` não é uma `memory` fora da `surface` ou se o `event` que criou
+    uma `memory` não tem `occurred_at`."""
+    if condition == SUCCESSION:
+        titles = dict(store.heads_list())
+        return _block(store, titles, sorted(titles), None)
+    if condition != FLAT_DATED:
         raise ValueError(f"unknown condition {condition!r}")
     titles = dict(store.heads_list())
-    if condition == FLAT:
-        for memory_id in memory_ids:
-            memory = store.get_memory(memory_id)
-            if memory is None or memory_id in titles:
-                raise ValueError(f"memory {memory_id} is not a memory outside the surface")
-            titles[memory_id] = memory.title
-    return _block(store, titles, sorted(titles))
+    for memory_id in memory_ids:
+        memory = store.get_memory(memory_id)
+        if memory is None or memory_id in titles:
+            raise ValueError(f"memory {memory_id} is not a memory outside the surface")
+        titles[memory_id] = memory.title
+    dates = {memory_id: _creation_date(store, memory_id) for memory_id in titles}
+    return _block(store, titles, sorted(titles, key=lambda i: (dates[i], i)), dates)
 
 
-def _block(store: Store, titles: dict[int, str], ids: list[int]) -> str:
+def _creation_date(store: Store, memory_id: int) -> str:
+    """Data (`AAAA-MM-DD`) do `event` que criou a `memory`: o do `trigger` de menor `event_id`."""
+    event_id = min(trigger.event_id for trigger in store.triggers_of(memory_id))
+    occurred_at = store.get_event(event_id).occurred_at
+    if not occurred_at:
+        raise ValueError(f"event {event_id} of memory {memory_id} has no occurred_at")
+    return occurred_at[:10]
+
+
+def _block(
+    store: Store, titles: dict[int, str], ids: list[int], dates: dict[int, str] | None
+) -> str:
     lines = []
     for memory_id in ids:
         excerpts = [e for trigger in store.triggers_of(memory_id) for e in trigger.excerpts]
-        lines.append(f"[{memory_id}] {titles[memory_id]}\n    excerpts: {' | '.join(excerpts)}")
+        label = f"[{memory_id}]" if dates is None else f"[{memory_id}] ({dates[memory_id]})"
+        lines.append(f"{label} {titles[memory_id]}\n    excerpts: {' | '.join(excerpts)}")
     return "\n".join(lines)
 
 
-def answer_question(client: LLMClient, question: Question, context: str) -> Answer:
-    """Uma chamada ao leitor; só `question.question_date` e `question.question` saem da pergunta."""
+def answer_question(
+    client: LLMClient, question: Question, context: str, system: str = SYSTEM
+) -> Answer:
+    """Uma chamada ao leitor com o `system` da condição; da pergunta só saem `question_date` e
+    `question`."""
     message = (
         f"Today is {question.question_date}.\n\nMemories:\n{context}\n\n"
         f"Question: {question.question}"
     )
     reply = client.complete_json(
-        system=SYSTEM, messages=[{"role": "user", "content": message}], schema=SCHEMA
+        system=system, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )
     return Answer(reply.data["answer"], reply.input_tokens, reply.output_tokens)

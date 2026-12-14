@@ -11,7 +11,7 @@ from mcp.client.client import Client
 from llm_memory import __version__
 from llm_memory.config import Config, ConfigError
 from llm_memory.llm import NO_CREDENTIALS, FakeClient, LLMError, LLMReply
-from llm_memory.mcp_server import MISSING_DATABASE, build_server
+from llm_memory.mcp_server import MISSING_DATABASE, READ_TOOL_DESCRIPTIONS, build_server
 from llm_memory.storage import Layout, Store
 
 pytestmark = pytest.mark.usefixtures("block_network")
@@ -116,6 +116,30 @@ def test_the_server_lists_the_four_tools_with_input_and_output_schemas(config):
         "source",
     }
     assert all(tool.output_schema for tool in tools)
+
+
+def test_the_read_tool_descriptions_are_the_exported_ones_and_the_same_as_before(config):
+    server = build_server(config, clients())
+
+    async def go():
+        async with Client(server) as client:
+            return (await client.list_tools()).tools
+
+    listed = {tool.name: tool.description for tool in anyio.run(go)}
+
+    assert {name: listed[name] for name in READ_TOOL_DESCRIPTIONS} == READ_TOOL_DESCRIPTIONS
+    assert READ_TOOL_DESCRIPTIONS == {
+        "list_heads": (
+            "List every head memory as {id, title}, including those not consolidated yet."
+        ),
+        "open_memory": (
+            "Open one memory: title, state, `previous` (id of the memory it superseded or\n"
+            "branched from) and its triggers (event ids with excerpts)."
+        ),
+        "open_event": (
+            "Open one event: its full text, metadata and the readable memories it triggered."
+        ),
+    }
 
 
 # ------------------------------------------------------------------------ leitura
