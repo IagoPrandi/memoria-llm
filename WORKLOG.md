@@ -4,6 +4,57 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E5b: M5b.4 aprovada; Definition of Done assinada
+
+**Branch:** `e5b/avaliacao`. Commit de aprovação a seguir; merge e tag autorizados.
+
+**Documentos abertos antes da tarefa:** PRD da E5b (Status, M5b.4, §8, D-E5b-5 a D-E5b-7); PRD mãe (cabeçalho, §13.4, D17, D22, D25); WORKLOG (entrada da M5b.4); skill prd-etapas (§7, modelo do WORKLOG §5).
+
+O responsável: “aprovado, assino a DoD da E5b, pode fazer merge e tag”.
+
+| Item | Registro |
+|---|---|
+| M5b.4 | Aprovada com a meta (b) do O1 não atingida (`agent` 19 × `flat_dated` 22); desvio aceito (achados 20 e 21) |
+| Definition of Done | Assinada; itens marcados com evidência (achados 18 a 25) |
+| Decisões fechadas | D17 (D-E5b-6): sem filtro, limite ≈ 120 a 220 `event`s; D22 (D-E5b-5): resultado registrado; D25 (D-E5b-7): sem ferramenta |
+| PRD mãe | v1.42: resultado, lições e desvios da E5b (§13.4); D17, D22 e D25 (§15) |
+| Conferência final | Lint, formatação e suíte inteira com os `slow` (saída no commit de aprovação) |
+
+---
+
+## 14/12/2026 — E5b: M5b.4 (Ensaio real e encerramento) — entregue
+
+**Branch:** `e5b/avaliacao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E5b (M5b.4, §8, D-E5b-1 a D-E5b-7, achados 1 a 17); `cli.py` (`check`, `eval`); `config.py`; `evaluation/agent.py`; `read/reader.py`; `mcp_server.py` (`INSTRUCTIONS`).
+
+**Custo real autorizado: D-E5b-1** (responsável, 14/12/2026): US$ 0,85 na etapa, ensaio com as 26 perguntas e `--max-cost-usd 0.70`; uma única execução, sem outra chamada à API.
+
+| Item | Resultado |
+|---|---|
+| Ensaio (M5b.4.1) | Código 0, 433 s, 26 de 26 `result.json`; 1.ª tentativa falhou em 5 s por falta de `USERPROFILE` no *shell* (sem chamada, US$ 0) |
+| Gasto e chamadas | Ensaio US$ 0,5576 e 229; com o piloto **US$ 0,7070 e 284** (teto US$ 0,85 e 300) |
+| Juiz → conferido (nas 22 respondíveis) | `succession` 15 `correct`, `agent` 19, `flat_dated` 22; valor atual (12) 11 / 11 / 12; valor anterior (10) 4 / 8 / 10; abstenção (4) acertos do juiz 3 / 3 / 3, conferido 4 / 4 / 4 |
+| Conferência à mão | 22 respostas não `correct` e 33 `correct` lidas: 0 divergências em `correct`; 5 nas demais (3 `abstained` em `2133c1b5_abs`, 2 limítrofes em `10e09553`) |
+| Meta do O1 (D-E5b-5) | (a) **atingida**: `agent` com 1 `other_version` em 12 (limite 1); (b) **não atingida**: `agent` 19 contra `flat_dated` 22 |
+| Causas dos 3 erros do `agent` | `10e09553` e `e66b632c`: leitura (não seguiu o `previous`, que estava certo); `e61a7584`: memória (`consolidation` não ligou "6 meses" a "9 meses") |
+| O5 | `event` US$ 0,00044; `consolidation` 0,00464 por chamada; pergunta 0,02145; resposta `succession` 0,00269, `agent` 0,00534, `flat_dated` 0,00313; *tokens* de entrada 1.150 / 2.314 / 1.380 |
+| D17 e D25 | D17: média 14,4 e máximo 26 `head`s por pergunta, 7,2 por `event`; limite ≈ 120 a 220 `event`s; proposta: não filtrar. D25: 0 `isolated`, 0 `ReadError`; proposta: fechar sem ferramenta |
+| Suíte | 965 passaram, cobertura 100%: 3.13 em 59 s, 3.12 em 94 s; `ruff` limpo |
+| `check` | 26 de 26 com código 0 |
+| Credencial | 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, `ensaio/` (com os `memory.db`), `m5b4/` e `git log --all -p` |
+
+Documentos alterados: só o PRD da E5b (§2.4, achados 18 a 25, notas de evidência, status) e este WORKLOG. Nenhum código, teste ou configuração.
+
+### Pendente
+
+- Aprovação da M5b.4 pelo responsável (meta (b) do O1 não atingida: aceitar o desvio do achado 21).
+- Assinatura da Definition of Done (§8).
+- Merge `--no-ff` em `feat/memoria-llm` e tag `e5b-avaliacao`.
+- PRD mãe: resultado e lições da E5b, desvios, D17, D22 e D25 (propostas nos achados 20 e 24).
+
+---
+
 ## 14/12/2026 — E5b: M5b.3 (Conjunto reservado, `flat_dated`, juiz novo, relatório e CLI) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodadas de correção do subagente).
