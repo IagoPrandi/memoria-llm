@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.3 concluída e aprovada por critérios** (14/12/2026): extração com `description` conferida contra paráfrase, com nova tentativa e recusa. Antes: M8.2 aprovada por critérios (14/12/2026). |
+| Status | **M8.4 concluída e aprovada por critérios** (14/12/2026): `list_heads` com a síntese dos `trigger`s e instruções novas no MCP e no *harness*. Antes: M8.3 aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -129,6 +129,7 @@ src/llm_memory/
 - `list_heads`: `{"id", "title", "triggers": [description, ...], "previous"?}`, as `description`s em ordem de `event_id` (D-E8-4).
 - `open_memory`: cada `trigger` como `{"event_id", "description", "excerpts"}` (D-E8-5).
 - `INSTRUCTIONS`: “list_heads gives the current memories (heads) by title and, for each, `triggers`: a terse synthesis of each passage the memory came from; titles and triggers help you choose, they are not the memory. Pick every memory whose title or triggers relate to the question …” (resto igual); descrição de `list_heads`: “{id, title, triggers}”.
+- *M8.4:* `list_heads(store, *, with_triggers=True)` monta os `triggers` com uma consulta em lote nova, `head_descriptions()` (`storage/`: `Database` e `Store`; a consulta por `head` estourava 1 s com 5000 `head`s); `with_triggers=False` devolve o formato sem a chave, para a condição `agent_plain` da M8.5. `harness.answer` recebe `with_triggers=True` e repassa ao `list_heads`; o servidor MCP não expõe a opção. A chave `triggers` sai entre `title` e `previous`. A descrição de `open_memory` passou a citar “event id, description and excerpts”. O *harness* continua importando `INSTRUCTIONS` e `READ_TOOL_DESCRIPTIONS` do servidor.
 
 ### 5.5 Avaliação (`evaluation/`) — D-E8-7, D-E8-8
 
@@ -219,19 +220,19 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 ### M8.4 — Síntese no `list_heads` e instruções
 
-- [ ] **M8.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.4 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M8.4.1** — `list_heads` com `triggers` e `open_memory` com a `description` em cada `trigger` (§5.4)
-- [ ] **M8.4.2** — `INSTRUCTIONS` e descrições de ferramenta atualizadas (servidor MCP e *harness*)
-- [ ] **M8.4.3** — Testes de leitura, servidor MCP e *harness*
+- [x] **M8.4.1** — `list_heads` com `triggers` e `open_memory` com a `description` em cada `trigger` (§5.4) *`test_list_heads_returns_every_head_by_id_pending_included`, `test_open_memory_of_a_consolidated_head`*
+- [x] **M8.4.2** — `INSTRUCTIONS` e descrições de ferramenta atualizadas (servidor MCP e *harness*) *`test_a_client_receives_the_new_instructions_and_read_tool_descriptions`, `test_the_harness_reads_the_same_instructions_text_as_the_mcp_server`*
+- [x] **M8.4.3** — Testes de leitura, servidor MCP e *harness* *`tests/read/test_reader.py`, `tests/test_mcp_server.py`, `tests/test_harness.py`*
 
 **Critérios de aprovação**
 
-- [ ] `list_heads` traz as `description`s de cada `head` em ordem de `event_id`; `open_memory` continua sem os outros sucessores (D6).
-- [ ] O *harness* e o servidor MCP usam o mesmo texto de instruções.
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] `list_heads` traz as `description`s de cada `head` em ordem de `event_id`; `open_memory` continua sem os outros sucessores (D6). *`test_list_heads_gives_the_descriptions_of_a_merged_head_by_event_id`, `test_list_heads_without_triggers_has_the_format_without_the_key`, `test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor`*
+- [x] O *harness* e o servidor MCP usam o mesmo texto de instruções.
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
 
 ### M8.5 — Avaliação com e sem síntese
 

@@ -4,6 +4,51 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.4 (Síntese no `list_heads` e instruções) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M8.4 é intermediário |
+| Subagente | `effort` medium: especificação fechada (§5.4, D-E8-4, D-E8-5) |
+| Tudo atendido | M8.4.1 a M8.4.3 e os 3 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1.093 passaram, 11 desmarcados, 69,7 s; cobertura 100%. Sem regra nova de integridade; a mutação do `ORDER BY` de `head_descriptions` (ordem de saída, que a §7 dispensa) sobreviveu porque o SQLite já varre por `event_id`; o `ORDER BY` fica como garantia |
+| Nada a decidir | Nenhuma D-E8 aberta. Refinos `*M8.4:*`: `head_descriptions()` em lote (o teste lento de 5.000 `head`s reprovava com uma consulta por `head`); `with_triggers=False` no `list_heads` e no `answer` para a M8.5 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.4`: sem `FALHA` |
+| Publicação | Commits `34ddfc9` (código) e `docs(e8): M8.4 aprovada por critérios` |
+
+**Documentos abertos antes da tarefa:** `read/reader.py`, `mcp_server.py`, `harness.py` e os testes de leitura, servidor MCP e *harness*; seção M8.4 e §5.4 do PRD-E8.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M8.4.1 | `list_heads(store, *, with_triggers=True)` com `triggers` (`description`s por `event_id`); `open_memory` com `description` em cada `trigger` |
+| M8.4.2 | `INSTRUCTIONS` e descrições de `list_heads` e `open_memory` conforme a §5.4; `harness.answer(..., with_triggers=True)` |
+| M8.4.3 | Testes de leitura, servidor MCP e *harness* ajustados e novos |
+
+### Evidências (critérios da M8.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| `description`s em ordem de `event_id`; sem sucessores (D6) | `test_list_heads_gives_the_descriptions_of_a_merged_head_by_event_id` (`head` com 2 `trigger`s após `merged`), `test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor`: passam |
+| Mesmo texto de instruções no *harness* e no MCP | `test_the_harness_reads_the_same_instructions_text_as_the_mcp_server`, `test_a_client_receives_the_new_instructions_and_read_tool_descriptions`: passam |
+| Lint, formatação, suíte e cobertura | ver abaixo |
+
+- **Suíte:** lint e formatação limpos; testes: 1093 passaram, 11 desmarcados, 64 s; cobertura total 100%; `read` 100%; teste lento de 5000 `head`s passa.
+
+### Decisões de implementação e desvios
+
+- Uma `triggers_of` por `head` levou 1,8 s com 5000 `head`s (o teste lento `test_list_heads_with_5000_heads_takes_under_one_second` pede menos de 1 s); criada a consulta em lote `head_descriptions` em `storage/` (`Database` e `Store`), com teste. Mutação: ordenar só por `memory_id` (sem `event_id`) sobrevive, pois o plano do SQLite varre `triggers` já por `event_id`; o `ORDER BY` fica como garantia explícita da ordem.
+- `with_triggers=False` no `list_heads` e em `harness.answer` (trivial) para a `agent_plain` da M8.5; o servidor MCP não expõe a opção.
+- Nenhum teste de `evaluation` quebrou.
+
+### Pendente
+
+
+---
+
 ## 14/12/2026 — E8: M8.3 (Extração com `description` conferida) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
