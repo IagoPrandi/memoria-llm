@@ -25,11 +25,13 @@ MAX_CHECK_TURNS = 4
 SYSTEM = READER_SYSTEM + "\n\n" + INSTRUCTIONS
 CHECK = (
     "Before I accept it, check your answer against the question. Does every part of it answer "
-    "exactly what was asked, as stated by the memories or events you opened, without inferring "
-    "anything? Check in particular any period, date, place, person or occurrence the question "
-    "names: the memories must state it, not just be compatible with it. If something is not "
-    "stated, use the tools to look further (for example, follow `previous` or open an event), or "
-    "say you don't know. Then give only your final answer."
+    "exactly what was asked, as stated by the memories or events you opened? Keep the ordinary "
+    "meaning of the user's own words (a solo project is one the user leads; a kit used in a "
+    'diorama is a kit; "last month" said recently is within the last month). If the '
+    "information asked is not in what you opened, search further as the instructions say (the "
+    "events, then `previous`, version after version). Change the answer only if an opened memory "
+    "or event contradicts it or the fact asked is not there at all; do not turn a definite count "
+    "into a range or a doubt. Then give only your final answer."
 )
 _ID_SCHEMA = {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}
 TOOLS = [
