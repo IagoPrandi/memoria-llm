@@ -1,12 +1,12 @@
-"""Conjunto da E5a/E5b/E6: perguntas *knowledge update* do LongMemEval (PRD E5a, §5.3, D-E5a-3,
-D-E5a-4; PRD E5b, §5.3, D-E5b-2).
+"""Conjunto da E5a/E5b/E6/E7: perguntas do LongMemEval (PRD E5a, §5.3, D-E5a-3, D-E5a-4; PRD E5b,
+§5.3, D-E5b-2; PRD E7, D-E7-5).
 
-`load_knowledge_update` lê o arquivo, calcula o SHA-256 dele e devolve todas as perguntas na ordem
-do arquivo, com a seleção padrão da D-E5a-3 (`default_ids`). Cada pergunta vira um objeto
-imutável com os `event`s (só as falas do usuário, na ordem das datas) e a evidência que o juiz
-usa. `load_distractors` (E6, M6.4, §5.5, D-E6-8) lê o `_s` e sorteia, por pergunta, sessões
-distratoras (sem as de evidência e sem as que não têm fala do usuário). Nenhuma mensagem de
-erro traz conteúdo do arquivo: só posições, chaves e contagens.
+`load_dataset` lê o arquivo, calcula o SHA-256 dele e devolve as perguntas de qualquer tipo na
+ordem do arquivo, com a seleção padrão da D-E5a-3 (`default_ids`, só *knowledge update*). Cada
+pergunta vira um objeto imutável com os `event`s (só as falas do usuário, na ordem das datas) e
+a evidência que o juiz usa. `load_distractors` (E6, M6.4, §5.5, D-E6-8) lê o `_s` e sorteia,
+por pergunta, sessões distratoras (sem as de evidência e sem as que não têm fala do usuário).
+Nenhuma mensagem de erro traz conteúdo do arquivo: só posições, chaves e contagens.
 """
 
 import hashlib
@@ -71,8 +71,8 @@ class Question:
 @dataclass(frozen=True)
 class Dataset:
     sha256: str  # do arquivo lido, byte a byte
-    questions: tuple[Question, ...]  # todas as *knowledge update*, na ordem do arquivo
-    default_ids: tuple[str, ...]  # seleção da D-E5a-3: as respondíveis e depois as `_abs`
+    questions: tuple[Question, ...]  # de qualquer tipo aceito pelo *parser*, na ordem do arquivo
+    default_ids: tuple[str, ...]  # D-E5a-3, só *knowledge update*: respondíveis e depois `_abs`
 
 
 def session_text(turns: list[dict]) -> str:
@@ -91,16 +91,17 @@ def iso_date(value: object) -> str:
         raise DatasetError("a session date is not a valid calendar date") from error
 
 
-def load_knowledge_update(
+def load_dataset(
     path: Path,
     *,
     answerable: int = SELECTED_ANSWERABLE,
     abstention: int = SELECTED_ABSTENTION,
 ) -> Dataset:
-    """Lê `path` e devolve todas as perguntas *knowledge update* (na ordem do arquivo), o SHA-256
-    do arquivo e `default_ids`: as primeiras `answerable` sem abstenção e as `abstention` primeiras
-    de abstenção. `DatasetError` se o arquivo não serve ou não tem perguntas para o padrão. Os
-    padrões são os da D-E5a-3 (18 + 2); só os testes usam outros valores."""
+    """Lê `path` e devolve as perguntas de qualquer tipo (na ordem do arquivo), o SHA-256 do
+    arquivo e `default_ids`: as primeiras `answerable` *knowledge update* sem abstenção e as
+    `abstention` primeiras de abstenção. `DatasetError` se o arquivo não serve, se um registro,
+    de qualquer tipo, está fora do formato (com a posição) ou se faltam perguntas para o padrão.
+    Os padrões são os da D-E5a-3 (18 + 2); só os testes usam outros valores."""
     raw = Path(path).read_bytes()
     try:
         records = json.loads(raw.decode("utf-8"))
@@ -110,14 +111,16 @@ def load_knowledge_update(
         raise DatasetError("the dataset file must hold a JSON list of questions")
 
     questions: list[Question] = []
+    knowledge_update: list[Question] = []
     for position, record in enumerate(records, start=1):
         if not isinstance(record, dict) or "question_type" not in record:
             raise DatasetError(f"record {position} has no question_type")
-        if record["question_type"] != KNOWLEDGE_UPDATE:
-            continue
-        questions.append(_question(record, position))
-    plain = [q for q in questions if not q.abstention]
-    abstained = [q for q in questions if q.abstention]
+        question = _question(record, position)
+        questions.append(question)
+        if record["question_type"] == KNOWLEDGE_UPDATE:
+            knowledge_update.append(question)
+    plain = [q for q in knowledge_update if not q.abstention]
+    abstained = [q for q in knowledge_update if q.abstention]
     if len(plain) < answerable or len(abstained) < abstention:
         raise DatasetError(
             f"the file has {len(plain)} {KNOWLEDGE_UPDATE} questions without abstention and "

@@ -22,7 +22,7 @@ from llm_memory.config import (
     within_repository,
 )
 from llm_memory.consolidation.run import PendingResult, consolidate_pending
-from llm_memory.evaluation.dataset import DatasetError, load_knowledge_update
+from llm_memory.evaluation.dataset import DatasetError, load_dataset
 from llm_memory.evaluation.pricing import PricingError
 from llm_memory.evaluation.run import (
     DEFAULT_ANSWER_MODEL,
@@ -351,7 +351,7 @@ def run_eval_command(
             "answer": args.answer_model,
             "judge": args.judge_model,
         }
-        dataset = load_knowledge_update(Path(args.dataset))
+        dataset = load_dataset(Path(args.dataset))
         load_api_key_from_dotenv(root, os.environ)
         summary = run_eval(
             dataset,

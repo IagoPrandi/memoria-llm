@@ -6,6 +6,7 @@ import pytest
 
 from llm_memory.evaluation.answer import (
     AGENT,
+    AGENT_CHECKED,
     CONDITIONS,
     FLAT_DATED,
     SCHEMA,
@@ -99,7 +100,8 @@ def test_flat_dated_without_superseded_memories_is_the_heads(succession_store):
     assert ids_of(build_context(succession_store, FLAT_DATED, [])) == [2, 4, 3]
 
 
-@pytest.mark.parametrize("condition", ["dated", AGENT])  # o `agent` não tem contexto de texto
+# as condições do `agent` não têm contexto de texto
+@pytest.mark.parametrize("condition", ["dated", AGENT, AGENT_CHECKED])
 def test_an_unknown_condition_is_refused(succession_store, condition):
     with pytest.raises(ValueError, match=f"unknown condition '{condition}'"):
         build_context(succession_store, condition, [])
@@ -148,7 +150,7 @@ def test_the_reader_asks_for_a_short_answer_in_the_json_schema(succession_store)
     assert client.calls[0]["schema"] == SCHEMA
     assert SCHEMA["properties"] == {"answer": {"type": "string"}}
     assert SCHEMA["required"] == ["answer"]
-    assert CONDITIONS == (SUCCESSION, AGENT, FLAT_DATED)
+    assert CONDITIONS == (SUCCESSION, AGENT, AGENT_CHECKED, FLAT_DATED)
 
 
 def test_the_flat_dated_system_prompt_adds_that_recent_memories_prevail(succession_store):

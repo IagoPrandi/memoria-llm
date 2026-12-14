@@ -1,9 +1,10 @@
-"""Execução e relatório da E5a/E5b/E6 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4): uma pergunta
+"""Execução e relatório da E5a/E5b/E6/E7 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4; PRD E7,
+§5.4): uma pergunta
 por vez, sem paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
 consolidação da E3 depois de cada um; com `--distractors`, junto das sessões distratoras do `_s`,
-em ordem de data), as respostas das três condições e o julgamento, tudo
+em ordem de data), as respostas das quatro condições e o julgamento, tudo
 gravado em `result.json` por último e de uma vez. Pergunta com `result.json` completo é pulada;
 sem ele, a pasta é apagada e a pergunta é refeita do zero. O teto de custo é conferido antes de cada
 pergunta, pelos *tokens* devolvidos pela API (`pricing.py`). Nenhuma mensagem traz conteúdo de
@@ -24,6 +25,7 @@ from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
 from llm_memory.evaluation.answer import (
     AGENT,
+    AGENT_CHECKED,
     CONDITIONS,
     FLAT_DATED,
     SUCCESSION,
@@ -35,12 +37,18 @@ from llm_memory.evaluation.answer import (
 from llm_memory.evaluation.dataset import Dataset, Question, SessionEvent, load_distractors
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
+from llm_memory.harness import Phase
 from llm_memory.harness import answer as answer_with_harness
 from llm_memory.ingestion.errors import IngestionError
 from llm_memory.ingestion.ingest import ingest
 from llm_memory.llm import LLMClient, LLMError
 from llm_memory.storage import Layout, StorageError, Store
 
+# Custo por resposta no resumo (`cost.per_answer`): `agent` e `agent_checked` vêm da mesma chamada
+# ao *harness*. O custo e os *tokens* da chamada inteira (leitura e conferência) estão em
+# `agent_checked`, e só ele entra em `stages["answer"]`, no custo da pergunta e no teto. O `agent`
+# registra o uso da fase de leitura apenas para mostrar quanto da chamada foi a leitura: somar os
+# dois custos por resposta conta a leitura duas vezes.
 STAGES = ("extraction", "consolidation", "answer", "judge")
 DEFAULT_ANSWER_MODEL = "claude-sonnet-5-5"  # D-E5a-6
 DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5"  # D-E6-7 (na E5a/E5b era o Haiku, D-E5a-6)
@@ -64,11 +72,7 @@ RESULT_KEYS = frozenset(
     }
 )
 GROUPS = ("current", "previous", "abstention")
-# D-E6-9, meta do O1, nas perguntas respondíveis: (a) o `agent` com no máximo 1 `other_version`;
-# (b) o `agent` com pelo menos tantos `correct` quanto a `flat_dated`; (c) o `agent` com `correct`
-# em todas as de valor anterior, menos 1.
-MAX_AGENT_OTHER_VERSION = 1
-PREVIOUS_MISSES_ALLOWED = 1
+CORRECT = "correct"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
 
 
@@ -195,15 +199,25 @@ def _in_date_order(
 
 
 def _read_complete(path: Path, question_id: str) -> dict | None:
-    """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido."""
+    """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido. `EvalError`
+    se é de antes da `agent_checked` (M7.3): o formato não se mistura nem se migra."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):  # ausente, ilegível, truncado ou fora de UTF-8: a refazer
         return None
     if not isinstance(data, dict) or not data.keys() >= RESULT_KEYS:
         return None
-    if data["question_id"] != question_id or not isinstance(data["cost_usd"], int | float):
+    if (
+        data["question_id"] != question_id
+        or not isinstance(data["cost_usd"], int | float)
+        or not isinstance(data["conditions"], dict)
+    ):
         return None
+    if AGENT_CHECKED not in data["conditions"]:
+        raise EvalError(
+            f"question {question_id} in --out has a {RESULT_NAME} from before the "
+            f"{AGENT_CHECKED} condition: use another --out"
+        )
     return data
 
 
@@ -294,18 +308,31 @@ def _run_question(
             answer_model = models["answer"]
             conditions: dict[str, dict] = {}
             for condition in CONDITIONS:
+                if condition == AGENT_CHECKED:
+                    continue  # já registrada com a `agent`, da mesma chamada ao *harness*
                 if condition == AGENT:
-                    # A conferência acontece aqui; o registro dela é da `agent_checked` (M7.3).
+                    # Uma só chamada ao *harness* dá as duas condições (§5.4): `agent` é a
+                    # resposta inicial, com o uso só da fase de leitura (informativo, ver o
+                    # comentário de `STAGES`); `agent_checked` é a conferida, com as duas fases.
                     harness = answer_with_harness(
                         clients["answer"], store, question.question, question.question_date
                     )
-                    read = harness.read
-                    conditions[condition] = {
+                    read, check = harness.read, harness.check
+                    conditions[AGENT] = {
                         "answer": harness.initial,
                         **_usage(read.turns, read.input_tokens, read.output_tokens, answer_model),
-                        "turns": read.turns,
-                        "tool_calls": [list(call) for call in read.tool_calls],
-                        "turn_limit": harness.limit == "read",
+                    }
+                    conditions[AGENT_CHECKED] = {
+                        "answer": harness.final,
+                        **_usage(
+                            read.turns + check.turns,
+                            harness.input_tokens,
+                            harness.output_tokens,
+                            answer_model,
+                        ),
+                        "limit": harness.limit,
+                        "read": _phase(read),
+                        "check": _phase(check),
                     }
                     continue
                 system = SYSTEM if condition == SUCCESSION else SYSTEM_FLAT_DATED
@@ -324,12 +351,13 @@ def _run_question(
 
     for condition in CONDITIONS:
         conditions[condition]["label"] = verdict.labels[condition]
-        _count(
-            stages["answer"],
-            conditions[condition]["calls"],
-            conditions[condition]["input_tokens"],
-            conditions[condition]["output_tokens"],
-        )
+        if condition != AGENT:  # a leitura do `agent` já está em `agent_checked`: conta uma vez
+            _count(
+                stages["answer"],
+                conditions[condition]["calls"],
+                conditions[condition]["input_tokens"],
+                conditions[condition]["output_tokens"],
+            )
     for stage, usage in stages.items():
         usage["cost_usd"] = cost_usd(models[stage], usage["input_tokens"], usage["output_tokens"])
     result = {
@@ -349,6 +377,10 @@ def _run_question(
     }
     _write_json(folder / RESULT_NAME, result)
     return result
+
+
+def _phase(phase: Phase) -> dict:
+    return {"turns": phase.turns, "tool_calls": [list(call) for call in phase.tool_calls]}
 
 
 def _group(result: dict) -> str:
@@ -390,17 +422,12 @@ def _summarize(
         stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
     }
     total = sum(by_stage.values())
-    answerable = ("current", "previous")
-    agent_other_version = sum(labels[AGENT][group]["other_version"] for group in answerable)
-    agent_correct = sum(labels[AGENT][group]["correct"] for group in answerable)
-    flat_dated_correct = sum(labels[FLAT_DATED][group]["correct"] for group in answerable)
-    previous_questions = sum(_group(result) == "previous" for result in results)
-    agent_previous_correct = labels[AGENT]["previous"]["correct"]
-    min_previous_correct = max(previous_questions - PREVIOUS_MISSES_ALLOWED, 0)
+    changes = _changes(results)
+    agent_checked_correct = sum(labels[AGENT_CHECKED][g][CORRECT] for g in GROUPS)
+    flat_dated_correct = sum(labels[FLAT_DATED][g][CORRECT] for g in GROUPS)
     parts = {
-        "other_version": agent_other_version <= MAX_AGENT_OTHER_VERSION,
-        "flat_dated": agent_correct >= flat_dated_correct,
-        "previous": agent_previous_correct >= min_previous_correct,
+        "no_regression": changes["worsened"] == 0,
+        "flat_dated": agent_checked_correct >= flat_dated_correct,
     }
     return {
         "dataset_sha256": sha256,
@@ -413,11 +440,15 @@ def _summarize(
             "answerable": sum(not result["is_abstention"] for result in results),
             "abstention": sum(result["is_abstention"] for result in results),
             "current": sum(_group(result) == "current" for result in results),
-            "previous": previous_questions,
+            "previous": sum(_group(result) == "previous" for result in results),
         },
         "heads_per_question": _mean(sum(result["heads"] for result in results), len(results)),
         "labels": labels,
-        "turn_limit": sum(result["conditions"][AGENT]["turn_limit"] for result in results),
+        "limit": {
+            phase: sum(result["conditions"][AGENT_CHECKED]["limit"] == phase for result in results)
+            for phase in ("read", "check")
+        },
+        "changes": changes,
         "input_tokens_per_answer": {
             condition: _mean(
                 sum(result["conditions"][condition]["input_tokens"] for result in results),
@@ -445,16 +476,32 @@ def _summarize(
             },
         },
         "objective": {
-            "agent_other_version": agent_other_version,
-            "max_other_version": MAX_AGENT_OTHER_VERSION,
-            "agent_correct": agent_correct,
+            "worsened": changes["worsened"],
+            "agent_checked_correct": agent_checked_correct,
             "flat_dated_correct": flat_dated_correct,
-            "agent_previous_correct": agent_previous_correct,
-            "min_previous_correct": min_previous_correct,
             "parts": parts,
             "met": all(parts.values()),
         },
     }
+
+
+def _changes(results: list[dict]) -> dict[str, int]:
+    """Rótulos que mudaram entre `agent` e `agent_checked`, em todas as perguntas: `worsened` era
+    `correct` e deixou de ser; `improved` não era e passou a ser; `same` mesmo rótulo; `other`
+    mudou entre dois rótulos que não são `correct` (por exemplo `wrong` para `abstained`)."""
+    changes = dict.fromkeys(("improved", "worsened", "same", "other"), 0)
+    for result in results:
+        before = result["conditions"][AGENT]["label"]
+        after = result["conditions"][AGENT_CHECKED]["label"]
+        if before == after:
+            changes["same"] += 1
+        elif before == CORRECT:
+            changes["worsened"] += 1
+        elif after == CORRECT:
+            changes["improved"] += 1
+        else:
+            changes["other"] += 1
+    return changes
 
 
 def format_summary(summary: dict) -> str:
@@ -477,10 +524,15 @@ def format_summary(summary: dict) -> str:
         ]
     cost = summary["cost"]
     objective = summary["objective"]
+    changes = summary["changes"]
     lines += [
         "",
         f"Mean heads per question: {_decimal(summary['heads_per_question'])}",
-        f"Agent turn limit reached: {summary['turn_limit']} of {questions['total']} questions",
+        f"Harness limit reached: {summary['limit']['read']} in the read phase, "
+        f"{summary['limit']['check']} in the check phase, of {questions['total']} questions",
+        f"Agent to agent_checked: {changes['improved']} improved, {changes['worsened']} worsened, "
+        f"{changes['same']} same, {changes['other']} other change (between two labels that are "
+        "not correct)",
         "Mean input tokens per answer: "
         + ", ".join(f"{c} {_number(v)}" for c, v in summary["input_tokens_per_answer"].items()),
         "Outcomes: "
@@ -494,13 +546,14 @@ def format_summary(summary: dict) -> str:
         f"Cost per event (extraction): {_money(cost['extraction_per_event'])}; "
         f"per consolidation call: {_money(cost['consolidation_per_call'])}; "
         f"per question: {_money(cost['per_question'])}",
-        "Cost per answer: " + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items()),
+        "Cost per answer: "
+        + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items())
+        + f" (agent is the read phase, already inside {AGENT_CHECKED}: do not add them)",
         f"Objective O1: {'met' if objective['met'] else 'not met'} "
-        f"(a: agent other_version {objective['agent_other_version']}, limit "
-        f"{objective['max_other_version']}; b: agent correct {objective['agent_correct']} vs "
-        f"flat_dated correct {objective['flat_dated_correct']}; c: agent correct on "
-        f"previous-value questions {objective['agent_previous_correct']}, minimum "
-        f"{objective['min_previous_correct']})",
+        f"(a: correct in agent that stopped being correct in agent_checked "
+        f"{objective['worsened']}, limit 0; b: agent_checked correct "
+        f"{objective['agent_checked_correct']} vs flat_dated correct "
+        f"{objective['flat_dated_correct']})",
     ]
     return "\n".join(lines)
 
