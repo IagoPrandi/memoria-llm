@@ -1,0 +1,141 @@
+"""Servidor MCP (PRD E4, §5.5): `list_heads`, `open_memory`, `open_event` e `ingest_event`.
+
+`build_server` monta um `MCPServer` por processo (D15). Cada ferramenta abre o `Store` ao ser
+chamada e o fecha ao terminar: o SDK roda ferramenta síncrona numa *thread* de trabalho, e a
+conexão SQLite não atravessa *threads* (achado 10). Leitura abre em `mode=ro` e nunca cria o
+banco; `ingest_event` abre para gravar, como o `ingest`, e é serializado por uma trava. Os erros
+esperados chegam ao cliente como `ToolError` com a mensagem original (achado 11); nada vai a
+`stdout` nem a `stderr`, porque em stdio `stdout` é o canal do protocolo (achado 13).
+"""
+
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import TypedDict
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from llm_memory import __version__
+from llm_memory.config import Config, ConfigError
+from llm_memory.consolidation.run import consolidate_pending
+from llm_memory.ingestion.errors import IngestionError
+from llm_memory.ingestion.ingest import ingest, prepare_event
+from llm_memory.llm import LLMClient, LLMError
+from llm_memory.read import ReadError, list_heads, open_event, open_memory
+from llm_memory.read.reader import EventView, HeadList, MemoryView
+from llm_memory.storage import Database, Layout, StorageError, Store
+
+INSTRUCTIONS = (
+    "Long-term memory. To recall: call list_heads, pick memories by their titles, and open each "
+    "with open_memory. Follow `previous` one hop at a time (open_memory on that id) to read the "
+    "history of a memory. When an excerpt is not enough, call open_event with the event_id of a "
+    "trigger to read the whole conversation. To remember a conversation, call ingest_event with "
+    "its text."
+)
+MISSING_DATABASE = "no memory database yet: call ingest_event to record an event first"
+
+
+class RefusalView(TypedDict):
+    memory_id: int
+    rule: str
+
+
+class IngestView(TypedDict):
+    event_id: int
+    memory_ids: list[int]
+    discarded: int
+    outcomes: dict[str, int]
+    refusals: list[RefusalView]
+    llm_error: str | None
+    pending: int
+
+
+@contextmanager
+def _tool_errors() -> Iterator[None]:
+    """Os erros esperados (§5.5) viram `ToolError` com a mensagem original; o resto sobe."""
+    try:
+        yield
+    except (ReadError, IngestionError, LLMError, StorageError, ConfigError) as error:
+        raise ToolError(str(error)) from error
+
+
+def _open_to_read(config: Config) -> Store:
+    layout = Layout(config.home)
+    if not layout.db_path.is_file():
+        raise ToolError(MISSING_DATABASE)
+    return Store(Database.open(layout, write=False))
+
+
+def _count_pending(store: Store) -> int:
+    return sum(len(store.pending_heads_of(event_id)) for event_id in store.pending_events())
+
+
+def build_server(config: Config, client_factory: Callable[[str], LLMClient]) -> MCPServer:
+    """`client_factory(model)` devolve o cliente do LLM (em produção, o `AnthropicClient`)."""
+    server = MCPServer("llm-memory", instructions=INSTRUCTIONS, version=__version__)
+    write_lock = threading.Lock()  # um processo só (D15): a trava basta para serializar
+
+    @server.tool(name="list_heads")
+    def list_heads_tool() -> HeadList:
+        """List every head memory as {id, title}, including those not consolidated yet."""
+        with _tool_errors(), _open_to_read(config) as store:
+            return list_heads(store)
+
+    @server.tool(name="open_memory")
+    def open_memory_tool(id: int) -> MemoryView:
+        """Open one memory: title, state, `previous` (id of the memory it superseded or
+        branched from) and its triggers (event ids with excerpts)."""
+        with _tool_errors(), _open_to_read(config) as store:
+            return open_memory(store, id)
+
+    @server.tool(name="open_event")
+    def open_event_tool(id: int) -> EventView:
+        """Open one event: its full text, metadata and the readable memories it triggered."""
+        with _tool_errors(), _open_to_read(config) as store:
+            return open_event(store, id)
+
+    @server.tool()
+    def ingest_event(
+        text: str, occurred_at: str | None = None, source: str | None = None
+    ) -> IngestView:
+        """Record a conversation: save the event, extract memories and consolidate them.
+
+        A refusal or LLM failure during consolidation is not an error: the event is saved and
+        the result lists `refusals`, `llm_error` and how many memories are still `pending`.
+        """
+        with _tool_errors():
+            prepared = prepare_event(text, source=source, occurred_at=occurred_at)
+            with write_lock:
+                extraction_client = client_factory(config.extraction_model)
+                consolidation_client = client_factory(config.consolidation_model)
+                with Store.open(Layout(config.home)) as store:
+                    saved = ingest(
+                        store,
+                        extraction_client,
+                        prepared.text,
+                        source=prepared.source,
+                        occurred_at=prepared.occurred_at,
+                    )
+                    consolidated = consolidate_pending(
+                        store,
+                        consolidation_client,
+                        linked_by="ingestion",
+                        model=config.consolidation_model,
+                    )
+                    pending = _count_pending(store)
+        stopped = consolidated.stopped_event
+        return {
+            "event_id": saved.event_id,
+            "memory_ids": list(saved.memory_ids),
+            "discarded": saved.discarded,
+            "outcomes": consolidated.outcomes,
+            "refusals": [
+                {"memory_id": refusal.memory_id, "rule": refusal.rule}
+                for refusal in consolidated.refusals
+            ],
+            "llm_error": stopped.llm_error if stopped else None,
+            "pending": pending,
+        }
+
+    return server
