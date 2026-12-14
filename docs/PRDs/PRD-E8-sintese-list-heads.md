@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.3 entregue, aguardando aprovação** (14/12/2026): *prompt* com a `description` e conferência em `verify.py` (palavras e não vazia) com nova tentativa e recusa. Antes: M8.2 aprovada por critérios (14/12/2026). |
+| Status | **M8.3 concluída e aprovada por critérios** (14/12/2026): extração com `description` conferida contra paráfrase, com nova tentativa e recusa. Antes: M8.2 aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -202,20 +202,20 @@ Objetivo: fixar as perguntas do ensaio e medir a regra de D-E8-3 e o tamanho do 
 
 ### M8.3 — Extração com `description` conferida
 
-- [ ] **M8.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.3 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M8.3.1** — Esquema e *prompt* da extração com `description` (§5.2) *`test_the_system_prompt_has_the_description_rule_of_m8_3`, `test_the_output_schema_requires_a_string_description`*
-- [ ] **M8.3.2** — Conferência da `description` em `verify.py`; falha entra na nova tentativa com índice e regra, sem o texto *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_empty_description_is_refused`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
-- [ ] **M8.3.3** — Testes com `FakeClient` *`tests/ingestion/test_extract.py`, `test_ingest.py`, `test_verify.py`*
+- [x] **M8.3.1** — Esquema e *prompt* da extração com `description` (§5.2) *`test_the_system_prompt_has_the_description_rule_of_m8_3`, `test_the_output_schema_requires_a_string_description`*
+- [x] **M8.3.2** — Conferência da `description` em `verify.py`; falha entra na nova tentativa com índice e regra, sem o texto *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_empty_description_is_refused`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
+- [x] **M8.3.3** — Testes com `FakeClient` *`tests/ingestion/test_extract.py`, `test_ingest.py`, `test_verify.py`*
 
 **Critérios de aprovação**
 
-- [ ] Palavra fora dos `excerpts` e do `title` reprova; artigo ou verbo de ligação presente nos `excerpts` passa (D-E8-10); abreviatura de mês com o mês por extenso passa. *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_article_and_a_linking_verb_present_in_the_excerpts_are_accepted`, `test_a_month_abbreviation_passes_when_the_month_is_written_in_full`, `test_a_month_abbreviation_is_refused_without_the_month_in_full`*
-- [ ] Nova tentativa corrige; falha persistente vira recusa, nunca gravação (mutação). *`test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`, `test_an_empty_description_is_retried_and_a_persistent_one_is_discarded_not_saved`, `test_a_persistent_foreign_word_in_the_description_discards_the_memory_and_saves_the_rest`, `test_an_empty_description_never_reaches_the_storage`*
-- [ ] Mensagens não repetem o texto do `event`, do `title` nem da `description`. *`test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. *1088 passaram, cobertura total 100%*
+- [x] Palavra fora dos `excerpts` e do `title` reprova; artigo ou verbo de ligação presente nos `excerpts` passa (D-E8-10); abreviatura de mês com o mês por extenso passa. *`test_a_word_outside_the_excerpts_and_the_title_is_refused`, `test_an_article_and_a_linking_verb_present_in_the_excerpts_are_accepted`, `test_a_month_abbreviation_passes_when_the_month_is_written_in_full`, `test_a_month_abbreviation_is_refused_without_the_month_in_full`*
+- [x] Nova tentativa corrige; falha persistente vira recusa, nunca gravação (mutação). *`test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`, `test_an_empty_description_is_retried_and_a_persistent_one_is_discarded_not_saved`, `test_a_persistent_foreign_word_in_the_description_discards_the_memory_and_saves_the_rest`, `test_an_empty_description_never_reaches_the_storage`*
+- [x] Mensagens não repetem o texto do `event`, do `title` nem da `description`. *`test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text`, `test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeating_text`*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. *1088 passaram, cobertura total 100%*
 
 ### M8.4 — Síntese no `list_heads` e instruções
 

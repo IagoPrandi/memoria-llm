@@ -4,9 +4,19 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
-## 14/12/2026 — E8: M8.3 (Extração com `description` conferida) — entregue
+## 14/12/2026 — E8: M8.3 (Extração com `description` conferida) — entregue e aprovada por critérios
 
-**Branch:** `e8/sintese-list-heads`. Sem commit: aguarda aprovação.
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M8.3 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.2, D-E8-3, D-E8-10) |
+| Tudo atendido | M8.3.1 a M8.3.3 e os 4 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1.088 passaram, 11 desmarcados, 55,8 s; cobertura 100%; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E8 aberta. Refinos `*M8.3:*`: palavras por `[^\W_]+` após NFC; mensagem de nova tentativa lista todas as regras violadas por `memory`; `description` gravada como veio (só a comparação normaliza) |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.3`: sem `FALHA` |
+| Publicação | Commits `19d6d5a` (código) e `docs(e8): M8.3 aprovada por critérios` |
 
 **Documentos abertos antes da tarefa:** M8.3, §5.2, D-E8-3 e D-E8-10 do PRD da E8; `verify.py`, `extract.py`, `ingest.py` e testes de `tests/ingestion/`.
 
@@ -37,13 +47,12 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ### Pendente
 
-- Aprovação da M8.3.
 
 ---
 
 ## 14/12/2026 — E8: M8.2 (Esquema v3 e `trigger` com `description`) — entregue e aprovada por critérios
 
-**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente). Branch `e8/sintese-list-heads`; commits de código e de documentação, sem push (não pedido).
 
 | Condição (SKILL.md §3) | Conferência do orquestrador |
 |---|---|
@@ -55,7 +64,6 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 | Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M8.2`: sem `FALHA` |
 | Publicação | Commits `988e6d9` (código) e o de documentação `docs(e8): M8.2 aprovada por critérios` |
 
-**Branch:** `e8/sintese-list-heads`. Commits de código e de documentação, sem push (não pedido).
 
 **Documentos abertos antes da tarefa:** M8.2, §5.3 e D-E8-2 do PRD da E8; `db.py`, `surface.py`, `check.py`, `extract.py`, `verify.py` e `ingest.py`.
 
