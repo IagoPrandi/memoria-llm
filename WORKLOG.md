@@ -4,6 +4,53 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E4: M4.2 (Leitura e siblings) — entregue e aprovada por critérios
+
+**Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `docs/PRDs/PRD-E4-leitura-mcp.md` (§5.1, §5.3, §5.4, §5.7 e a M4.2), `storage/db.py`, `storage/store.py`, testes de partida da `consolidation`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M4.2.1 | `Database.readable_siblings` e `Store.readable_siblings`: `heads` e `memories` com `isolated = 0` e `merged_into` nulo que têm `trigger` do `event`, por `id` (`UNION`, sem duplicata) |
+| M4.2.2 | `read/reader.py`: `ReadError`, `list_heads`, `open_memory`, `open_event` (retornos tipados com `TypedDict`); reexportados em `read/__init__.py` |
+| Testes | `tests/read/test_reader.py` (12 testes, 1 `slow`) |
+
+### Evidências (critérios da M4.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Regras da §5.3 | `test_open_memory_*` (`head`, `depths`, `pending`, `merged`, `isolated`, inexistente), `test_open_event_lists_readable_siblings_without_duplicates_after_a_merge`, `test_open_event_does_not_expose_received_at`: passam |
+| `list_heads` 5.000 `head`s | `test_list_heads_with_5000_heads_takes_under_one_second` (`slow`): passa, < 1 s |
+| Mutação | 6/6 mortas |
+| Qualidade | lint, formatação e suíte rápida limpos |
+
+- **Mutações:** 6/6 mortas (`<rascunho>/e4/mutacoes_m4_2.json`, saída em `<rascunho>/e4/mutacoes_m4_2.txt`): `isolated` e `merged` na `open_memory`, `isolated` e `merged` nas `siblings`, `consolidated` do `head` e das `depths`. Mutação do "sem sucessor" omitida: o retorno só tem campos fixos, sem ponto de mutação significativo.
+- **Suíte:** lint e formatação limpos; 898 passaram, 10 desmarcados, 44 s; cobertura total 100%; `read/reader.py` 100%.
+
+### Decisões de implementação e desvios
+
+- `ReadError` fica em `read/reader.py` (não em `storage/errors.py`); mensagens em inglês, como no PRD.
+- `open_memory` consulta primeiro `heads` e depois `memories`; `consolidated` do `head` vem do banco e das `depths` é sempre `true`.
+- Sem desvio da especificação.
+
+### Conferência do orquestrador (aprovação por critérios)
+
+| Condição | Conferido |
+|---|---|
+| Elegível | M4.2 é intermediária |
+| Escopo | `git diff --stat`: só `storage/db.py`, `storage/store.py`, `read/`, `tests/read/`, PRD e WORKLOG; `pyproject.toml`, `uv.lock` e esquema intocados |
+| Suíte | `ruff check` e `ruff format --check` limpos; 898 aprovados, 10 desmarcados, 43,4 s; cobertura 100%; `slow` de `tests/read`: 1 aprovado em 0,55 s |
+| Mutações | 6/6 mortas, relatado pelo subagente (`<rascunho>/e4/mutacoes_m4_2.txt`); a regra “sem sucessor” não tem ponto de mutação (campos fixos), coberta por teste |
+| Nada a decidir | Nenhum desvio; nenhuma decisão aberta; nenhum custo real |
+| Documentos | `verificar_prd.py` sem FALHA (o AVISO de 83 linhas é de uma entrada antiga da E0); `verificar_portao.py --milestone M4.2`: OK |
+
+Esforço do subagente: medium (especificação fechada na §5.3 e §5.4).
+
+---
+
 ## 13/12/2026 — E4: PRD v1.0 e M4.1 (reconhecimento) aprovados
 
 **Branch:** `e4/leitura-mcp`. Commit `docs(e4)` do PRD e da M4.1, sem push (sem remoto, D23).

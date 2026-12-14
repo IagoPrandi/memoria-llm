@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E4** (§13.1), requisitos RF-22 a RF-26 (§7.4), RF-27 (só `serve`, §7.5), RNF-01 a RNF-03, RNF-05, RNF-07, RNF-08, risco R3, decisões D6, D7, D15, D17, D19, D21, D25 |
 | Pré-requisitos | E0, E1, E2, E5a e E3 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`) |
 | Branch | `e4/leitura-mcp`, criada a partir de `feat/memoria-llm` (tag `e4-leitura-mcp` no commit de merge) |
-| Status | **PRD v1.0 e M4.1 aprovados** (13/12/2026): D-E4-1 a D-E4-5 decididas como propostas; próximo: M4.2. Antes: **Rascunho** (13/12/2026). |
+| Status | **M4.2 concluída e aprovada por critérios** (13/12/2026): leitura em `read/reader.py` e `readable_siblings`; próximo: M4.3. Antes: **PRD v1.0 e M4.1 aprovados** (13/12/2026). |
 
 ---
 
@@ -314,19 +314,19 @@ produção da etapa começa depois dela (Portão do SKILL.md; `verificar_portao.
 
 Objetivo: as três funções de leitura sobre o `Store` (§5.3, §5.4).
 
-- [ ] **M4.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M4.2 aprovado** (13/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M4.2.1** — `readable_siblings` no `Database` e no `Store` (§5.4)
-- [ ] **M4.2.2** — `list_heads`, `open_memory`, `open_event` e `ReadError` em `read/reader.py` (§5.3)
+- [x] **M4.2.1** — `readable_siblings` no `Database` e no `Store` (§5.4) — *`test_readable_siblings_leaves_out_merged_and_isolated`*
+- [x] **M4.2.2** — `list_heads`, `open_memory`, `open_event` e `ReadError` em `read/reader.py` (§5.3) — *`uv run --no-sync pytest -q tests/read`*
 
 **Critérios de aprovação**
 
-- [ ] Testes nomeados para cada regra da §5.3: `head`, `depths`, `pending` com `consolidated: false`, `merged`, `isolated` e inexistente recusados com o motivo; `siblings` sem duplicata depois de `merge`; nenhum sucessor exposto.
-- [ ] `list_heads` com 5.000 `head`s em menos de 1 s (teste `slow`, RNF-05).
-- [ ] Mutação registrada para cada regra de integridade nova (alcance de `isolated` e `merged`; `consolidated` na leitura), todas mortas.
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes nomeados para cada regra da §5.3: `head`, `depths`, `pending` com `consolidated: false`, `merged`, `isolated` e inexistente recusados com o motivo; `siblings` sem duplicata depois de `merge`; nenhum sucessor exposto. — *`test_open_memory_of_a_consolidated_head`, `test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor`, `test_open_memory_of_a_pending_head_is_not_consolidated_and_stays_pending`, `test_open_memory_refuses_a_merged_memory_with_the_reason`, `test_open_memory_refuses_an_isolated_memory_with_the_reason`, `test_open_memory_refuses_a_missing_id`, `test_open_event_lists_readable_siblings_without_duplicates_after_a_merge`*
+- [x] `list_heads` com 5.000 `head`s em menos de 1 s (teste `slow`, RNF-05). — *`test_list_heads_with_5000_heads_takes_under_one_second`*
+- [x] Mutação registrada para cada regra de integridade nova (alcance de `isolated` e `merged`; `consolidated` na leitura), todas mortas. — *`mutacoes_m4_2.json`: 6/6 mortas*
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. — *`uv run --no-sync ruff check && uv run --no-sync ruff format --check && uv run --no-sync pytest -q -m "not slow"`*
 
 ### M4.3 — Servidor MCP (`mcp_server.py`)
 
