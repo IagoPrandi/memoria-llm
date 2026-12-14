@@ -30,8 +30,34 @@ class LLMReply:
     output_tokens: int
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    input: dict
+
+
+@dataclass(frozen=True)
+class ToolTurn:
+    """Um turno do modelo com ferramentas; `content` são os blocos da resposta no formato da API,
+    todos (inclusive `thinking` com assinatura), para voltarem como mensagem `assistant`."""
+
+    text: str
+    tool_calls: tuple[ToolCall, ...]
+    stop_reason: str  # `end_turn` ou `tool_use`
+    content: list[dict]
+    input_tokens: int
+    output_tokens: int
+
+
 class LLMClient(Protocol):
     def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply: ...
+
+
+class ToolLLMClient(Protocol):
+    def complete_with_tools(
+        self, *, system: str, messages: list[dict], tools: list[dict]
+    ) -> ToolTurn: ...
 
 
 def _matches(value: Any, schema: dict) -> bool:
@@ -67,18 +93,10 @@ class AnthropicClient:
         self.effort = effort
         self._client = client or anthropic.Anthropic(max_retries=SDK_MAX_RETRIES)
 
-    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
+    def _create(self, **request: Any) -> Any:
+        """Uma chamada a `messages.create` com os erros do SDK traduzidos em `LLMError`."""
         try:
-            response = self._client.messages.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                system=system,
-                messages=messages,
-                output_config={
-                    "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": schema},
-                },
-            )
+            return self._client.messages.create(model=self.model, max_tokens=MAX_TOKENS, **request)
         except anthropic.AuthenticationError as error:
             raise LLMError(NO_CREDENTIALS) from error
         except TypeError as error:
@@ -93,6 +111,16 @@ class AnthropicClient:
             raise LLMError(f"Anthropic API returned HTTP status {error.status_code}") from error
         except anthropic.APIConnectionError as error:
             raise LLMError("could not reach the Anthropic API (connection error)") from error
+
+    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
+        response = self._create(
+            system=system,
+            messages=messages,
+            output_config={
+                "effort": self.effort,
+                "format": {"type": "json_schema", "schema": schema},
+            },
+        )
         if response.stop_reason != "end_turn":
             raise LLMError(f"model stopped before finishing: stop_reason is {response.stop_reason}")
         text = next((block.text for block in response.content if block.type == "text"), None)
@@ -106,17 +134,64 @@ class AnthropicClient:
             raise LLMError("model reply does not match the requested schema")
         return LLMReply(data, response.usage.input_tokens, response.usage.output_tokens)
 
+    def complete_with_tools(
+        self, *, system: str, messages: list[dict], tools: list[dict]
+    ) -> ToolTurn:
+        """Um turno com ferramentas (PRD E5b, §5.4); só `end_turn` e `tool_use` são aceitos."""
+        response = self._create(
+            system=system,
+            messages=messages,
+            tools=tools,
+            output_config={"effort": self.effort},
+        )
+        if response.stop_reason not in ("end_turn", "tool_use"):
+            raise LLMError(f"model stopped before finishing: stop_reason is {response.stop_reason}")
+        tool_calls = tuple(
+            ToolCall(block.id, block.name, block.input)
+            for block in response.content
+            if block.type == "tool_use"
+        )
+        if response.stop_reason == "tool_use" and not tool_calls:
+            raise LLMError("model asked for a tool but the reply has no tool request")
+        return ToolTurn(
+            text="".join(block.text for block in response.content if block.type == "text"),
+            tool_calls=tool_calls,
+            stop_reason=response.stop_reason,
+            content=[block.model_dump(exclude_none=True) for block in response.content],
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+        )
+
+
+def scripted_turn(
+    text: str = "",
+    *,
+    tool_calls: Sequence[tuple[str, dict]] = (),
+    tokens: tuple[int, int] = (100, 10),
+) -> ToolTurn:
+    """`ToolTurn` roteirizado com `content` coerente: o texto e um bloco `tool_use` por pedido
+    (`tool_calls` são pares nome e entrada; os `id`s são `toolu_1`, `toolu_2`, …)."""
+    calls = tuple(
+        ToolCall(f"toolu_{number}", name, arguments)
+        for number, (name, arguments) in enumerate(tool_calls, start=1)
+    )
+    content: list[dict] = [{"type": "text", "text": text}] if text else []
+    content += [
+        {"type": "tool_use", "id": call.id, "name": call.name, "input": call.input}
+        for call in calls
+    ]
+    return ToolTurn(text, calls, "tool_use" if calls else "end_turn", content, tokens[0], tokens[1])
+
 
 class FakeClient:
-    """Respostas roteirizadas em ordem (dict ou exceção); registra cada chamada recebida."""
+    """Respostas roteirizadas em ordem (`dict`, `ToolTurn` ou exceção); registra cada chamada."""
 
-    def __init__(self, replies: Sequence[dict | BaseException]):
+    def __init__(self, replies: Sequence[dict | ToolTurn | BaseException]):
         self._replies = list(replies)
         self.calls: list[dict] = []
 
-    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
-        # `messages` é copiada: a conversa cresce depois da chamada e o registro não pode mudar.
-        self.calls.append({"system": system, "messages": list(messages), "schema": schema})
+    def _next(self, call: dict) -> dict | ToolTurn:
+        self.calls.append(call)
         if len(self.calls) > len(self._replies):
             raise AssertionError(
                 f"FakeClient called {len(self.calls)} times; script has {len(self._replies)}"
@@ -124,4 +199,21 @@ class FakeClient:
         reply = self._replies[len(self.calls) - 1]
         if isinstance(reply, BaseException):
             raise reply
+        return reply
+
+    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
+        # `messages` é copiada: a conversa cresce depois da chamada e o registro não pode mudar.
+        reply = self._next({"system": system, "messages": list(messages), "schema": schema})
+        if isinstance(reply, ToolTurn):
+            raise AssertionError("FakeClient script has a ToolTurn where complete_json was called")
         return LLMReply(reply, input_tokens=100, output_tokens=10)
+
+    def complete_with_tools(
+        self, *, system: str, messages: list[dict], tools: list[dict]
+    ) -> ToolTurn:
+        reply = self._next({"system": system, "messages": list(messages), "tools": tools})
+        if not isinstance(reply, ToolTurn):
+            raise AssertionError(
+                "FakeClient script has a dict where complete_with_tools was called"
+            )
+        return reply

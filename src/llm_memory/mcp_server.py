@@ -33,6 +33,17 @@ INSTRUCTIONS = (
     "trigger to read the whole conversation. To remember a conversation, call ingest_event with "
     "its text."
 )
+# Descrições das ferramentas de leitura: o servidor e o agente da avaliação (E5b) usam este texto.
+READ_TOOL_DESCRIPTIONS = {
+    "list_heads": "List every head memory as {id, title}, including those not consolidated yet.",
+    "open_memory": (
+        "Open one memory: title, state, `previous` (id of the memory it superseded or\n"
+        "branched from) and its triggers (event ids with excerpts)."
+    ),
+    "open_event": (
+        "Open one event: its full text, metadata and the readable memories it triggered."
+    ),
+}
 MISSING_DATABASE = "no memory database yet: call ingest_event to record an event first"
 
 
@@ -76,22 +87,18 @@ def build_server(config: Config, client_factory: Callable[[str], LLMClient]) -> 
     server = MCPServer("llm-memory", instructions=INSTRUCTIONS, version=__version__)
     write_lock = threading.Lock()  # um processo só (D15): a trava basta para serializar
 
-    @server.tool(name="list_heads")
+    @server.tool(name="list_heads", description=READ_TOOL_DESCRIPTIONS["list_heads"])
     def list_heads_tool() -> HeadList:
-        """List every head memory as {id, title}, including those not consolidated yet."""
         with _tool_errors(), _open_to_read(config) as store:
             return list_heads(store)
 
-    @server.tool(name="open_memory")
+    @server.tool(name="open_memory", description=READ_TOOL_DESCRIPTIONS["open_memory"])
     def open_memory_tool(id: int) -> MemoryView:
-        """Open one memory: title, state, `previous` (id of the memory it superseded or
-        branched from) and its triggers (event ids with excerpts)."""
         with _tool_errors(), _open_to_read(config) as store:
             return open_memory(store, id)
 
-    @server.tool(name="open_event")
+    @server.tool(name="open_event", description=READ_TOOL_DESCRIPTIONS["open_event"])
     def open_event_tool(id: int) -> EventView:
-        """Open one event: its full text, metadata and the readable memories it triggered."""
         with _tool_errors(), _open_to_read(config) as store:
             return open_event(store, id)
 

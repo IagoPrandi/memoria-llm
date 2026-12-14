@@ -10,10 +10,14 @@ import pytest
 from llm_memory.llm import (
     DEFAULT_EFFORT,
     MAX_TOKENS,
+    NO_CREDENTIALS,
     AnthropicClient,
     FakeClient,
     LLMError,
     LLMReply,
+    ToolCall,
+    ToolTurn,
+    scripted_turn,
 )
 
 pytestmark = pytest.mark.usefixtures("block_network")
@@ -313,3 +317,115 @@ def test_a_type_error_from_another_cause_is_not_hidden():
         AnthropicClient("m", client=Broken()).complete_json(
             system="s", messages=MESSAGES, schema=SCHEMA
         )
+
+
+# ------------------------------------------------------------------ complete_with_tools
+
+TOOLS = [
+    {
+        "name": "open_memory",
+        "description": "d",
+        "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}}},
+    }
+]
+TOOL_USE = {"type": "tool_use", "id": "toolu_1", "name": "open_memory", "input": {"id": 4}}
+THINKING = {"type": "thinking", "thinking": "hmm", "signature": "sig-abc"}
+
+
+def test_a_tool_request_carries_tools_and_effort_without_a_format():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=message_body("done"))
+
+    turn = make_client(handler, effort="high").complete_with_tools(
+        system="sys", messages=MESSAGES, tools=TOOLS
+    )
+
+    body = seen[0]
+    assert (body["model"], body["max_tokens"], body["system"]) == ("the-model", MAX_TOKENS, "sys")
+    assert body["messages"] == MESSAGES
+    assert body["tools"] == TOOLS
+    assert body["output_config"] == {"effort": "high"}
+    assert turn == ToolTurn(
+        "done", (), "end_turn", [{"type": "text", "text": "done"}], input_tokens=7, output_tokens=3
+    )
+
+
+def test_a_tool_use_turn_lists_the_requests_and_keeps_every_block_for_the_next_message():
+    blocks = [THINKING, {"type": "text", "text": "let me look"}, TOOL_USE]
+    client = reply_with(message_body(stop_reason="tool_use", blocks=blocks))
+
+    turn = client.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+    assert turn.stop_reason == "tool_use"
+    assert turn.text == "let me look"
+    assert turn.tool_calls == (ToolCall("toolu_1", "open_memory", {"id": 4}),)
+    assert turn.content == blocks  # o `thinking` com a assinatura volta intacto
+
+
+@pytest.mark.parametrize("reason", ["refusal", "max_tokens", "pause_turn"])
+def test_with_tools_a_stop_reason_other_than_end_turn_or_tool_use_is_an_llm_error(reason):
+    client = reply_with(message_body("x", stop_reason=reason))
+
+    with pytest.raises(LLMError, match=f"stop_reason is {reason}"):
+        client.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+
+def test_a_tool_use_stop_without_a_tool_request_is_an_llm_error():
+    client = reply_with(message_body("x", stop_reason="tool_use"))
+
+    with pytest.raises(LLMError, match="no tool request"):
+        client.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, NO_CREDENTIALS),
+        (429, "Anthropic API rate limit reached; try again later"),
+        (500, "Anthropic API returned HTTP status 500"),
+    ],
+)
+def test_with_tools_sdk_errors_are_translated_like_complete_json(status, message):
+    client = reply_with({"type": "error", "error": {"type": "x", "message": "m"}}, status=status)
+
+    with pytest.raises(LLMError) as error:
+        client.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+    assert str(error.value) == message
+
+
+def test_with_tools_a_connection_error_is_an_llm_error():
+    def handler(request):
+        raise httpx2.ConnectError("boom", request=request)
+
+    with pytest.raises(LLMError, match="could not reach"):
+        make_client(handler).complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+
+def test_fake_client_serves_tool_turns_and_records_the_calls():
+    first = scripted_turn("", tool_calls=[("open_memory", {"id": 1})])
+    fake = FakeClient([first, scripted_turn("ok"), LLMError("scripted")])
+    messages = [{"role": "user", "content": "q"}]
+
+    assert fake.complete_with_tools(system="s", messages=messages, tools=TOOLS) is first
+    messages.append({"role": "assistant", "content": first.content})
+    assert fake.complete_with_tools(system="s", messages=messages, tools=TOOLS).text == "ok"
+    with pytest.raises(LLMError, match="scripted"):
+        fake.complete_with_tools(system="s", messages=messages, tools=TOOLS)
+
+    assert first.stop_reason == "tool_use" and first.tool_calls[0].id == "toolu_1"
+    assert first.content == [TOOL_USE | {"input": {"id": 1}}]
+    assert fake.calls[0] == {"system": "s", "messages": [messages[0]], "tools": TOOLS}
+    assert len(fake.calls[1]["messages"]) == 2
+
+
+def test_fake_client_refuses_the_wrong_kind_of_scripted_item():
+    fake = FakeClient([{"a": 1}, scripted_turn("x")])
+
+    with pytest.raises(AssertionError, match="complete_with_tools"):
+        fake.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+    with pytest.raises(AssertionError, match="complete_json"):
+        fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
