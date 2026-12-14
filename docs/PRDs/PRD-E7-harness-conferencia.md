@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **M7.3 concluída e aprovada por critérios** (14/12/2026): o `eval` compara `agent` e `agent_checked` da mesma chamada ao *harness*, com juiz de 4 rótulos e a meta de D-E7-6. Antes: M7.2 concluída e aprovada por critérios (14/12/2026). |
+| Status | **M7.4 concluída e aprovada por critérios** (14/12/2026): `llm-memory ask` devolve só a resposta conferida, com código 7 no limite. Antes: M7.3 concluída e aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -123,6 +123,8 @@ src/llm_memory/
 - Códigos: 0 com resposta; 7 (`EXIT_TURN_LIMIT`) quando o *harness* para no limite, com a fase em `stderr`; erro de credencial ou do modelo, como os outros comandos.
 - Ajuda do comando em inglês (D-E0-7), dizendo que a resposta passa pela conferência.
 
+*M7.4:* o banco abre com `Database.open(layout, write=False)` (`mode=ro`), sem alterar `storage/`; `--date` vira `AAAA-MM-DDT00:00:00` para o *harness* (o `eval` passa data e hora); só `AAAA-MM-DD` com 10 caracteres é aceito; banco ausente ou LLM com erro dão código 1, como os outros comandos; o `eval` não lê `LLM_MEMORY_ANSWER_MODEL`.
+
 ### 5.4 Avaliação (`evaluation/`) — D-E7-5, D-E7-6
 
 - `CONDITIONS = ("succession", "agent", "agent_checked", "flat_dated")`; `agent` é `HarnessAnswer.initial` e `agent_checked` é `final`, da mesma chamada ao *harness*. Custo e *tokens* da chamada contam uma vez, em `agent_checked`; `agent` registra os *tokens* da fase de leitura.
@@ -217,20 +219,20 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ### M7.4 — Comando `ask` e documentação
 
-- [ ] **M7.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M7.4 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M7.4.1** — `llm-memory ask` com `--date` e códigos de saída (§5.3)
-- [ ] **M7.4.2** — `LLM_MEMORY_ANSWER_MODEL` em `config.py`
-- [ ] **M7.4.3** — Ajuda dos comandos `ask` e `eval` atualizada
+- [x] **M7.4.1** — `llm-memory ask` com `--date` e códigos de saída (§5.3) — *`test_ask_prints_only_the_checked_answer_and_a_usage_line`*
+- [x] **M7.4.2** — `LLM_MEMORY_ANSWER_MODEL` em `config.py` — *`test_answer_model_defaults_to_sonnet_and_comes_from_its_variable`*
+- [x] **M7.4.3** — Ajuda dos comandos `ask` e `eval` atualizada — *`test_ask_help_says_the_answer_is_checked`*, *`test_eval_help_names_the_four_conditions`*
 
 **Critérios de aprovação**
 
-- [ ] `ask` escreve só a resposta conferida em `stdout`; limite dá código 7 com a fase em `stderr`.
-- [ ] `--date` inválida é erro de uso; sem `--date`, a data local de hoje.
-- [ ] `ask` não grava no banco (teste com o arquivo antes e depois).
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] `ask` escreve só a resposta conferida em `stdout`; limite dá código 7 com a fase em `stderr`. — *`test_ask_prints_only_the_checked_answer_and_a_usage_line`*, *`test_ask_at_the_turn_limit_exits_7_with_the_phase_and_no_answer`*
+- [x] `--date` inválida é erro de uso; sem `--date`, a data local de hoje. — *`test_ask_with_an_invalid_date_is_a_usage_error`*, *`test_ask_without_a_date_gives_the_harness_todays_local_date`*
+- [x] `ask` não grava no banco (teste com o arquivo antes e depois). — *`test_ask_does_not_change_the_database`*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. — *suíte completa: 1065 passaram, cobertura 100%*
 
 ### M7.5 — Ensaio real e encerramento
 

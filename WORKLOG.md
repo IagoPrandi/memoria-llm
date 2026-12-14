@@ -4,6 +4,56 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E7: M7.4 (Comando `ask` e documentação) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M7.4 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.3) |
+| Tudo atendido | M7.4.1 a M7.4.3 e os 4 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: `ruff` limpo; 1065 passaram, 64 s; cobertura 100%; mutações 3/3 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E7 aberta. Data como `AAAA-MM-DDT00:00:00` e banco aberto com `Database.open(..., write=False)`: refinos `*M7.4:*` |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M7.4`: sem `FALHA` |
+| Publicação | Commits `1a5c0b3` (código) e o de documentação desta aprovação |
+
+**Branch:** `e7/harness-conferencia`. Sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, PRD da E7 (§5.3, M7.4, D-E7-4/8/9), `cli.py`, `config.py`, `harness.py`, `storage/db.py`, testes de `serve`, `consolidate` e `config`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M7.4.1 | `ask QUESTION [--date]` em `cli.py`: `run_ask`, `EXIT_TURN_LIMIT = 7`, `today` injetável em `main` |
+| M7.4.2 | `ANSWER_MODEL_VAR`, `DEFAULT_ANSWER_MODEL` e `load_answer_model` em `config.py`; o `eval` importa o padrão de lá |
+| M7.4.3 | Ajuda de `ask` e `eval` (4 condições), epílogo com a variável nova, docstring do módulo |
+
+### Evidências (critérios da M7.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Só a resposta conferida em `stdout`; limite dá 7 com a fase | `test_ask_prints_only_the_checked_answer_and_a_usage_line`, `test_ask_at_the_turn_limit_exits_7_with_the_phase_and_no_answer`: passam |
+| `--date` inválida é erro de uso; padrão é hoje | `test_ask_with_an_invalid_date_is_a_usage_error`, `test_ask_without_a_date_gives_the_harness_todays_local_date`: passam |
+| Não grava no banco | `test_ask_does_not_change_the_database`: bytes e lista de arquivos iguais |
+| Modelo de `LLM_MEMORY_ANSWER_MODEL` | `test_ask_uses_the_answer_model_variable_with_sonnet_as_default`: passa |
+
+- **Mutações:** 3/3 mortas; lista `C:/Users/iagoo/AppData/Local/Temp/claude/s/935828897746/scratchpad/m7_4/mutacoes_m7_4.json`.
+- **Suíte:** lint e formatação limpos; 1065 passaram, 71,8 s; cobertura total 100%.
+
+### Decisões de implementação e desvios
+
+- `Store` só leitura: `Database.open(..., write=False)` já existia; `storage/` intocado.
+- `--date` vira `AAAA-MM-DDT00:00:00` (anotado em §5.3); `load_models` ficou como era (devolve dois modelos), com `load_answer_model` à parte.
+- A ajuda do `serve` cita `LLM_MEMORY_ANSWER_MODEL` (pedido do orquestrador), embora o `serve` não a use.
+
+### Pendente
+
+- M7.5 (ensaio real e encerramento): aguarda o responsável (juiz nas perguntas de outros tipos).
+
+---
+
 ## 14/12/2026 — E7: M7.3 (Avaliação com a resposta conferida) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente: `suppress` de `DatasetError` removido).
