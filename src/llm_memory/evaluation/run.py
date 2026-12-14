@@ -70,6 +70,9 @@ RESULT_KEYS = frozenset(
         "cost_usd",
     }
 )
+# M8.9 (D-E8-15): `trigger`s gravados com `paraphrase = 1` e `memory` descartadas na extração.
+# Um `result.json` sem eles é de antes da M8.9: não se mistura nem se migra.
+PARAPHRASE_KEYS = ("paraphrase_triggers", "discarded_memories")
 GROUPS = ("current", "previous", "abstention")
 CORRECT = "correct"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
@@ -218,6 +221,11 @@ def _read_complete(path: Path, question_id: str) -> dict | None:
             f"question {question_id} in --out has a {RESULT_NAME} in the E7 format (without the "
             f"{AGENT_PLAIN} condition or with succession): use another --out"
         )
+    if not data.keys() >= set(PARAPHRASE_KEYS):
+        raise EvalError(
+            f"question {question_id} in --out has a {RESULT_NAME} from before the paraphrase "
+            f"marks (without {' and '.join(PARAPHRASE_KEYS)}): use another --out"
+        )
     return data
 
 
@@ -260,6 +268,7 @@ def _run_question(
     memory_ids: list[list[int]] = []
     outcomes = dict.fromkeys(OUTCOMES, 0)
     refusals: list[list] = []
+    paraphrase_triggers = discarded_memories = 0
     try:
         with Store.open(Layout(folder)) as store:
             for event in question.events:
@@ -292,6 +301,12 @@ def _run_question(
                 if consolidated.llm_error is not None:
                     raise LLMError(consolidated.llm_error)
                 event_ids.append(ingested.event_id)
+                discarded_memories += ingested.discarded
+                paraphrase_triggers += sum(
+                    trigger.paraphrase
+                    for memory_id in ingested.memory_ids
+                    for trigger in store.triggers_of(memory_id)
+                )
                 memory_ids.append(list(ingested.memory_ids))
                 for outcome, count in consolidated.outcomes.items():
                     outcomes[outcome] += count
@@ -369,6 +384,8 @@ def _run_question(
         "decisions": decisions,
         "outcomes": outcomes,
         "refusals": refusals,
+        "paraphrase_triggers": paraphrase_triggers,
+        "discarded_memories": discarded_memories,
         "conditions": conditions,
         "asks_for": verdict.asks_for,
         "stages": stages,
@@ -475,6 +492,8 @@ def _summarize(
             outcome: sum(result["outcomes"][outcome] for result in results) for outcome in OUTCOMES
         },
         "refusals": sum(len(result["refusals"]) for result in results),
+        "paraphrase_triggers": sum(result["paraphrase_triggers"] for result in results),
+        "discarded_memories": sum(result["discarded_memories"] for result in results),
         "calls": {"total": sum(calls_by_stage.values()), "by_stage": calls_by_stage},
         "cost": {
             "total": total,
@@ -559,6 +578,8 @@ def format_summary(summary: dict) -> str:
         "Outcomes: "
         + ", ".join(f"{outcome} {count}" for outcome, count in summary["outcomes"].items())
         + f" (refusals: {summary['refusals']})",
+        f"Extraction: {summary['paraphrase_triggers']} triggers marked as paraphrase, "
+        f"{summary['discarded_memories']} memories discarded",
         f"Calls: total {summary['calls']['total']}, "
         + ", ".join(f"{stage} {count}" for stage, count in summary["calls"]["by_stage"].items()),
         "Cost (US$): "

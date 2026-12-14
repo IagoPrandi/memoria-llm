@@ -66,7 +66,7 @@ class Store:
         occurred_at: str | None,
         source: str | None,
         received_at: str,
-        memories: Sequence[tuple[str, str, Sequence[str]]],
+        memories: Sequence[tuple[str, str, Sequence[str], bool]],
         *,
         hook: Hook | None = None,
     ) -> tuple[int, list[int]]:
@@ -180,8 +180,9 @@ class Store:
         """`(id, title, previous_id)` dos `head`s, por `id`: a base do `list_heads` (M6.3)."""
         return self.db.heads_with_previous()
 
-    def head_descriptions(self) -> dict[int, list[str]]:
-        """`description`s dos `trigger`s de cada `head`, por `event_id`: a base do `list_heads`."""
+    def head_descriptions(self) -> dict[int, list[tuple[str, bool]]]:
+        """`(description, paraphrase)` dos `trigger`s de cada `head`, por `event_id`: a base do
+        `list_heads`."""
         return self.db.head_descriptions()
 
     def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:

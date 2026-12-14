@@ -45,8 +45,8 @@ def add_orphan_trigger(home: Path) -> None:
     with closing(sqlite3.connect(home / "memory.db", isolation_level=None)) as conn:
         orphan = conn.execute("INSERT INTO memory_ids DEFAULT VALUES").lastrowid
         conn.execute(
-            "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
-            "VALUES (?, ?, '[]', 'd')",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+            "VALUES (?, ?, '[]', 'd', 0)",
             (event_id, orphan),
         )
 
@@ -313,7 +313,7 @@ def test_check_with_several_problems_prints_one_per_line_in_order_and_returns_3(
 ):
     with Store.open(Layout(initialized_home)) as store:
         event_id = store.add_event("e", None, None, "2026-12-13T00:00:00Z")
-        head = store.create_head("t", triggers=[Trigger(event_id, ("x",), "d")])
+        head = store.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)])
     with closing(sqlite3.connect(initialized_home / "memory.db")) as conn:
         conn.execute("INSERT INTO memories (id, title, isolated) VALUES (?, 't', 1)", (head,))
         conn.commit()

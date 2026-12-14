@@ -79,7 +79,7 @@ def ingest(
         )
     warnings = tuple(
         TitleWarning(position, tuple(ids))
-        for position, (title, _, _) in enumerate(extraction.memories, start=1)
+        for position, (title, _, _, _) in enumerate(extraction.memories, start=1)
         if (ids := store.ids_for_title(title))
     )
     event_id, memory_ids = store.add_event_with_heads(

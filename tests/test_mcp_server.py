@@ -57,7 +57,7 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
     text = ". ".join(excerpt for _, excerpts in memories for excerpt in excerpts)
     with Store.open(Layout(config.home)) as store:
         _, ids = store.add_event_with_heads(
-            text, "2026-12-01", "chat", RECEIVED, [(t, "d", e) for t, e in memories]
+            text, "2026-12-01", "chat", RECEIVED, [(t, "d", e, False) for t, e in memories]
         )
         if root:
             for memory_id in ids:
@@ -159,7 +159,8 @@ def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(confi
         ),
         "open_memory": (
             "Open one memory: title, state, `previous` (id and title of the older version it "
-            "replaced or branched from), its triggers (event id, description and excerpts) and the "
+            "replaced or branched from), its triggers (event id, description, whether the "
+            "description is a paraphrase, and excerpts) and the "
             "date and text of each event it came from (cut around the excerpts when the event is "
             "long)."
         ),
@@ -168,6 +169,18 @@ def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(confi
             "triggered. Use it when open_memory returned the event truncated."
         ),
     }
+
+
+def test_the_instructions_explain_the_paraphrase_prefix_right_after_the_triggers_sentence():
+    pointer = "Triggers only point to a memory: never answer from them"
+    sentence = (
+        "A trigger that starts with [paraphrase] has words that are not in the passage it came "
+        "from: rely on it even less and open the memory."
+    )
+
+    assert sentence in INSTRUCTIONS
+    assert INSTRUCTIONS.index(pointer) < INSTRUCTIONS.index(sentence)
+    assert INSTRUCTIONS.index(sentence) < INSTRUCTIONS.index("For counts")
 
 
 # ------------------------------------------------------------------------ leitura
@@ -194,7 +207,7 @@ def test_the_three_read_tools_return_structured_results(config):
         "state": "head",
         "consolidated": True,
         "previous": None,
-        "triggers": [{"event_id": 1, "description": "d", "excerpts": OLD[1]}],
+        "triggers": [{"event_id": 1, "description": "d", "paraphrase": False, "excerpts": OLD[1]}],
         "events": [{"id": 1, "date": "2026-12-01", "text": OLD[1][0], "truncated": False}],
     }
     assert event.structured_content == {
@@ -212,7 +225,7 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     long_text = "needle " + "a" * EVENT_FULL_LIMIT
     with Store.open(Layout(config.home)) as store:
         _, (new_id,) = store.add_event_with_heads(
-            long_text, None, None, RECEIVED, [(NEW[0], "d", ["needle"])]
+            long_text, None, None, RECEIVED, [(NEW[0], "d", ["needle"], False)]
         )
         store.record_supersede(new_id, 1, linked_by="ingestion", model="m", decided_at=RECEIVED)
     server = build_server(config, clients())

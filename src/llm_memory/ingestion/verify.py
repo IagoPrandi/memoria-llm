@@ -36,10 +36,10 @@ _MONTHS = [
     "december",
 ]
 
-# `(title, description, excerpts)` como a saída estruturada do LLM, e como a gravação (§5.6) os
-# recebe.
+# `Draft` é `(title, description, excerpts)` como a saída estruturada do LLM; `Memory` acrescenta
+# `paraphrase` (D-E8-15) e é como a gravação (§5.6) a recebe.
 Draft = tuple[str, str, Sequence[str]]
-Memory = tuple[str, str, tuple[str, ...]]
+Memory = tuple[str, str, tuple[str, ...], bool]
 
 
 @dataclass(frozen=True)
@@ -51,12 +51,16 @@ class Refusal:
     no_excerpts: bool  # lista de `excerpts` vazia
     bad_excerpts: tuple[int, ...]  # índices (a partir de 1) de `excerpt` vazio ou não literal
     description_error: str | None  # regra da `description` violada (sem o texto), ou `None`
+    # Só `DESCRIPTION_EMPTY` recusa sozinha; `DESCRIPTION_FOREIGN_WORDS` acompanha outro defeito.
 
 
 @dataclass(frozen=True)
 class Verification:
     memories: tuple[Memory, ...]  # `memory` aceitas, com `title`s iguais já unidos
     refusals: tuple[Refusal, ...]  # por posição crescente
+    # Posições (a partir de 1) das `memory` aceitas cuja `description` ficou marcada como
+    # paráfrase: pedem nova tentativa, mas não são recusadas (D-E8-15).
+    paraphrased: tuple[int, ...]
 
 
 def _check_title(title: str) -> tuple[str, str | None]:
@@ -77,8 +81,10 @@ def _words(text: str) -> list[str]:
 def _check_description(description: str, title: str, excerpts: Sequence[str]) -> str | None:
     """Regra violada pela `description` (D-E8-3, D-E8-10) ou `None`.
 
-    Não vazia; toda palavra está nos `excerpts` ou no `title`, salvo a abreviatura de mês (`jan`)
-    cujo mês aparece por extenso (`january`). Artigos e verbos de ligação não são conferidos.
+    Vazia é `DESCRIPTION_EMPTY` (recusa); palavra fora é `DESCRIPTION_FOREIGN_WORDS` (marca,
+    D-E8-15). Não vazia; toda palavra está nos `excerpts` ou no `title`, salvo a abreviatura de mês
+    (`jan`) cujo mês aparece por extenso (`january`). Artigos e verbos de ligação não são
+    conferidos.
     """
     words = _words(description)
     if not words:
@@ -98,10 +104,12 @@ def verify_memories(text: str, drafts: Sequence[Draft]) -> Verification:
     Uma `memory` é aceita se o `title` passa por `normalize_title` e tem até 300 caracteres, se
     há `excerpts` e se cada um é não vazio e, em NFC, substring exata de `text`. `excerpts`
     repetidos na mesma `memory` viram um. `title`s iguais entre as aceitas viram uma `memory` só,
-    na posição da primeira, com a `description` da primeira e a união dos `excerpts` na ordem em
-    que apareceram. A `memory` recusada não entra na união.
+    na posição da primeira, com a `description` da primeira (e a marca de paráfrase dela) e a
+    união dos `excerpts` na ordem em que apareceram. A `memory` recusada não entra na união.
+    `description` vazia recusa; `description` com palavra fora aceita a `memory` marcada
+    (`paraphrase`, D-E8-15) e lista a posição em `paraphrased`.
     """
-    accepted: dict[str, tuple[str, list[str]]] = {}
+    accepted: dict[str, tuple[str, bool, int, list[str]]] = {}
     refusals: list[Refusal] = []
     for position, (title, description, excerpts) in enumerate(drafts, start=1):
         normalized_title, title_error = _check_title(title)
@@ -113,17 +121,21 @@ def verify_memories(text: str, drafts: Sequence[Draft]) -> Verification:
         )
         no_excerpts = not normalized
         description_error = _check_description(description, title, normalized)
-        if title_error is not None or no_excerpts or bad or description_error is not None:
+        paraphrase = description_error == DESCRIPTION_FOREIGN_WORDS
+        if title_error is not None or no_excerpts or bad or description_error == DESCRIPTION_EMPTY:
             refusals.append(Refusal(position, title_error, no_excerpts, bad, description_error))
             continue
-        _, merged = accepted.setdefault(normalized_title, (description, []))
+        _, _, _, merged = accepted.setdefault(
+            normalized_title, (description, paraphrase, position, [])
+        )
         for excerpt in normalized:
             if excerpt not in merged:
                 merged.append(excerpt)
     return Verification(
         tuple(
-            (title, description, tuple(excerpts))
-            for title, (description, excerpts) in accepted.items()
+            (title, description, tuple(excerpts), paraphrase)
+            for title, (description, paraphrase, _, excerpts) in accepted.items()
         ),
         tuple(refusals),
+        tuple(position for _, paraphrase, position, _ in accepted.values() if paraphrase),
     )

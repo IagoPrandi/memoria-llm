@@ -31,7 +31,12 @@ def test_a_literal_excerpt_is_accepted():
     result = verify(TEXT, [("Ana moved to Santos.", ["decidiu se mudar para Santos"])])
 
     assert result.memories == (
-        ("Ana moved to Santos.", "Ana moved to Santos.", ("decidiu se mudar para Santos",)),
+        (
+            "Ana moved to Santos.",
+            "Ana moved to Santos.",
+            ("decidiu se mudar para Santos",),
+            False,
+        ),
     )
     assert result.refusals == ()
 
@@ -75,7 +80,7 @@ def test_an_nfd_excerpt_against_an_nfc_text_is_accepted_after_the_normalization(
 
     result = verify(text, [("T.", [excerpt])])
 
-    assert result.memories == (("T.", "T.", ("Café",)),)  # devolvido em NFC
+    assert result.memories == (("T.", "T.", ("Café",), False),)  # devolvido em NFC
     assert result.refusals == ()
 
 
@@ -88,7 +93,7 @@ def test_the_title_is_returned_in_nfc():
 def test_repeated_excerpts_in_a_memory_are_reduced_to_one():
     result = verify(TEXT, [("T.", ["Ana", "Bia", "Ana", unicodedata.normalize("NFD", "Ana")])])
 
-    assert result.memories == (("T.", "T.", ("Ana", "Bia")),)
+    assert result.memories == (("T.", "T.", ("Ana", "Bia"), False),)
 
 
 def test_a_repeated_bad_excerpt_is_reported_at_each_index():
@@ -108,8 +113,8 @@ def test_equal_titles_become_one_memory_with_the_union_of_the_excerpts_in_order(
     )
 
     assert result.memories == (
-        ("Same.", "Same.", ("Ana", "Bia", "Santos")),
-        ("Other.", "Other.", ("Recife",)),
+        ("Same.", "Same.", ("Ana", "Bia", "Santos"), False),
+        ("Other.", "Other.", ("Recife",), False),
     )
     assert result.refusals == ()
 
@@ -117,7 +122,7 @@ def test_equal_titles_become_one_memory_with_the_union_of_the_excerpts_in_order(
 def test_equal_titles_keep_the_description_of_the_first():
     result = verify_memories(TEXT, [("Same.", "Ana", ["Ana"]), ("Same.", "Bia", ["Bia"])])
 
-    assert result.memories == (("Same.", "Ana", ("Ana", "Bia")),)
+    assert result.memories == (("Same.", "Ana", ("Ana", "Bia"), False),)
 
 
 def test_titles_equal_after_nfc_are_merged():
@@ -126,7 +131,7 @@ def test_titles_equal_after_nfc_are_merged():
         [("Caf\u00e9.", ["Ana"]), (unicodedata.normalize("NFD", "Café."), ["Bia"])],
     )
 
-    assert result.memories == (("Café.", "Café.", ("Ana", "Bia")),)
+    assert result.memories == (("Café.", "Café.", ("Ana", "Bia"), False),)
 
 
 def test_titles_that_differ_only_in_case_are_not_merged():
@@ -141,7 +146,7 @@ def test_a_refused_memory_does_not_enter_the_union_and_the_others_are_kept():
         [("Same.", ["Ana"]), ("Same.", ["not in the text"]), ("Same.", ["Bia"])],
     )
 
-    assert result.memories == (("Same.", "Same.", ("Ana", "Bia")),)
+    assert result.memories == (("Same.", "Same.", ("Ana", "Bia"), False),)
     assert result.refusals == (refused(2, bad=[1]),)
 
 
@@ -253,23 +258,41 @@ def test_an_article_and_a_linking_verb_present_in_the_excerpts_are_accepted():
     assert result.refusals == ()
 
 
-def test_an_article_absent_from_the_excerpts_and_the_title_is_refused_like_any_word():
+def test_an_article_absent_from_the_excerpts_and_the_title_marks_the_paraphrase_like_any_word():
     result = verify_memories(TEXT, [("Ana moved.", "the Ana moved", ["Ana decidiu"])])
 
-    assert result.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert result.refusals == ()
+    assert result.memories == (("Ana moved.", "the Ana moved", ("Ana decidiu",), True),)
+    assert result.paraphrased == (1,)
 
 
-def test_a_word_outside_the_excerpts_and_the_title_is_refused():
+def test_a_word_outside_the_excerpts_and_the_title_is_accepted_marked_as_paraphrase():
     result = described("Ana moved Santos will")
 
-    assert result.memories == ()
-    assert result.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert result.refusals == ()
+    assert result.memories == (
+        (
+            "Ana moved to Santos.",
+            "Ana moved Santos will",
+            ("decidiu se mudar para Santos",),
+            True,
+        ),
+    )
+    assert result.paraphrased == (1,)
 
 
-def test_a_word_from_the_rest_of_the_event_is_refused():
+def test_a_description_without_foreign_words_is_not_marked():
+    result = described("Ana decidiu mudar Santos")
+
+    assert result.memories[0][3] is False
+    assert result.paraphrased == ()
+
+
+def test_a_word_from_the_rest_of_the_event_marks_the_paraphrase():
     result = described("Ana Recife", excerpts=["decidiu se mudar para Santos"])
 
-    assert result.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert result.refusals == ()
+    assert result.paraphrased == (1,)
 
 
 def test_accented_words_are_compared_as_whole_words():
@@ -277,8 +300,9 @@ def test_accented_words_are_compared_as_whole_words():
     accepted = verify_memories(text, [("T.", "são Paulo", ["mora em São Paulo"])])
     refused_ = verify_memories(text, [("T.", "sao Paulo", ["mora em São Paulo"])])
 
-    assert accepted.refusals == ()
-    assert refused_.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert accepted.refusals == () and accepted.paraphrased == ()
+    assert refused_.refusals == ()
+    assert refused_.paraphrased == (1,)
 
 
 @pytest.mark.parametrize("description", ["", "   ", ";;", " ; "])
@@ -296,18 +320,20 @@ def test_a_month_abbreviation_passes_when_the_month_is_written_in_full():
     assert result.refusals == ()
 
 
-def test_a_month_abbreviation_is_refused_without_the_month_in_full():
+def test_a_month_abbreviation_without_the_month_in_full_marks_the_paraphrase():
     text = "Em January de 2020 Ana mudou."
     result = verify_memories(text, [("Ana moved.", "jan 2020;Ana moved", ["de 2020 Ana mudou"])])
 
-    assert result.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert result.refusals == ()
+    assert result.paraphrased == (1,)
 
 
-def test_an_abbreviation_of_another_month_is_refused():
+def test_an_abbreviation_of_another_month_marks_the_paraphrase():
     text = "Em January de 2020 Ana mudou."
     result = verify_memories(text, [("Ana moved.", "feb 2020", ["January de 2020"])])
 
-    assert result.refusals == (refused(1, description_error=DESCRIPTION_FOREIGN_WORDS),)
+    assert result.refusals == ()
+    assert result.paraphrased == (1,)
 
 
 def test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text():
@@ -317,8 +343,37 @@ def test_the_description_is_refused_together_with_the_excerpts_and_does_not_repe
     assert SENTINEL not in repr(result.refusals)
 
 
-def test_a_refused_description_does_not_enter_the_union():
-    result = verify_memories(TEXT, [("Same.", "Ana", ["Ana"]), ("Same.", "bad words", ["Bia"])])
+def test_equal_titles_keep_the_paraphrase_mark_of_the_description_that_stays():
+    first_clean = verify_memories(
+        TEXT, [("Same.", "Ana", ["Ana"]), ("Same.", "bad words", ["Bia"])]
+    )
+    first_marked = verify_memories(
+        TEXT, [("Same.", "bad words", ["Ana"]), ("Same.", "Bia", ["Bia"])]
+    )
 
-    assert result.memories == (("Same.", "Ana", ("Ana",)),)
-    assert len(result.refusals) == 1
+    assert first_clean.memories == (("Same.", "Ana", ("Ana", "Bia"), False),)
+    assert first_clean.paraphrased == ()
+    assert first_marked.memories == (("Same.", "bad words", ("Ana", "Bia"), True),)
+    assert first_marked.paraphrased == (1,)
+    assert first_marked.refusals == ()
+
+
+def test_paraphrased_lists_only_accepted_memories_by_their_position():
+    result = verify_memories(
+        TEXT,
+        [
+            ("A.", "Ana", ["Ana"]),
+            ("B.", "other words", ["Bia"]),
+            ("C.", "more words", ["nope"]),
+            ("D.", "", ["Santos"]),
+            ("E.", "more words", ["Santos"]),
+        ],
+    )
+
+    assert [title for title, *_ in result.memories] == ["A.", "B.", "E."]
+    assert [mark for *_, mark in result.memories] == [False, True, True]
+    assert result.paraphrased == (2, 5)
+    assert result.refusals == (
+        refused(3, bad=[1], description_error=DESCRIPTION_FOREIGN_WORDS),
+        refused(4, description_error=DESCRIPTION_EMPTY),
+    )

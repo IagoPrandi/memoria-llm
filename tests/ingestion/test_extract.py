@@ -41,8 +41,13 @@ def test_a_fully_literal_reply_needs_one_call():
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Ana moved to Santos.", "decidiu se mudar para Santos", ("decidiu se mudar para Santos",)),
-        ("Bia lives in Recife.", "Bia continua em Recife", ("Bia continua em Recife",)),
+        (
+            "Ana moved to Santos.",
+            "decidiu se mudar para Santos",
+            ("decidiu se mudar para Santos",),
+            False,
+        ),
+        ("Bia lives in Recife.", "Bia continua em Recife", ("Bia continua em Recife",), False),
     )
     assert (result.calls, result.discarded, result.discard_reasons) == (1, 0, ())
     assert (result.input_tokens, result.output_tokens) == (100, 10)
@@ -99,7 +104,12 @@ def test_a_paraphrase_is_fixed_by_the_second_retry():
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Ana moved to Santos.", "decidiu se mudar para Santos", ("decidiu se mudar para Santos",)),
+        (
+            "Ana moved to Santos.",
+            "decidiu se mudar para Santos",
+            ("decidiu se mudar para Santos",),
+            False,
+        ),
     )
     assert (result.calls, result.discarded) == (3, 0)
     assert len(client.calls[2]["messages"]) == 5
@@ -111,7 +121,7 @@ def test_a_paraphrase_after_two_retries_discards_only_that_memory():
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Bia lives in Recife.", "Bia continua em Recife", ("Bia continua em Recife",)),
+        ("Bia lives in Recife.", "Bia continua em Recife", ("Bia continua em Recife",), False),
     )
     assert (result.calls, result.discarded) == (MAX_RETRIES + 1, 1)
     assert result.discard_reasons == ("excerpts not literal",)
@@ -173,7 +183,7 @@ def test_a_foreign_word_in_the_description_is_fixed_by_the_retry_without_repeati
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Ana moved to Santos.", "Ana moved Santos", ("decidiu se mudar para Santos",)),
+        ("Ana moved to Santos.", "Ana moved Santos", ("decidiu se mudar para Santos",), False),
     )
     assert (result.calls, result.discarded) == (2, 0)
     retry = client.calls[1]["messages"][2]["content"]
@@ -230,10 +240,53 @@ def test_discard_reasons_are_distinct_and_sorted():
     assert result.discard_reasons == ("excerpts not literal", "invalid title", "no excerpts")
 
 
-def test_a_description_with_a_foreign_word_is_a_discard_reason_of_its_own():
+def test_a_persistent_foreign_word_in_the_description_is_saved_marked_as_paraphrase():
+    """D-E8-15: a paráfrase pede nova tentativa, mas persistindo a `memory` nunca é descartada."""
     client = FakeClient([reply_described("will")] * 3)
 
-    assert extract(client, TEXT).discard_reasons == ("invalid description",)
+    result = extract(client, TEXT)
+
+    assert result.memories == (
+        ("Ana moved to Santos.", "will", ("decidiu se mudar para Santos",), True),
+    )
+    assert (result.calls, result.discarded, result.discard_reasons) == (MAX_RETRIES + 1, 0, ())
+    for retry in (1, 2):
+        assert client.calls[retry]["messages"][-1]["content"] == (
+            "Some memories did not pass the checks:\n"
+            "memory 1: description has words that are not in the excerpts or the title" + RETRY_TAIL
+        )
+
+
+def test_a_paraphrase_fixed_by_the_second_retry_is_not_marked():
+    client = FakeClient(
+        [reply_described("will"), reply_described("will"), reply_described("Ana moved Santos")]
+    )
+
+    result = extract(client, TEXT)
+
+    assert result.memories[0][1:] == ("Ana moved Santos", ("decidiu se mudar para Santos",), False)
+    assert (result.calls, result.discarded) == (3, 0)
+
+
+def test_a_marked_memory_does_not_stop_the_discard_of_a_refused_one():
+    marked = {"title": GOOD_1[0], "description": "will", "excerpts": GOOD_1[1]}
+    bad = {"title": "Bad.", "description": "Bad inventado", "excerpts": ["inventado"]}
+    good = {"title": GOOD_2[0], "description": " ".join(GOOD_2[1]), "excerpts": GOOD_2[1]}
+    client = FakeClient([{"memories": [marked, bad, good]}] * 3)
+
+    result = extract(client, TEXT)
+
+    assert [(title, mark) for title, _, _, mark in result.memories] == [
+        (GOOD_1[0], True),
+        (GOOD_2[0], False),
+    ]
+    assert (result.calls, result.discarded) == (3, 1)
+    assert result.discard_reasons == ("excerpts not literal",)
+    assert client.calls[1]["messages"][2]["content"] == (
+        "Some memories did not pass the checks:\n"
+        "memory 1: description has words that are not in the excerpts or the title\n"
+        "memory 2: excerpts 1 are not exact copies" + RETRY_TAIL
+    )
 
 
 def test_equal_titles_become_one_memory():
@@ -246,6 +299,7 @@ def test_equal_titles_become_one_memory():
             "Ana moved to Santos.",
             "decidiu se mudar para Santos",
             ("decidiu se mudar para Santos", "Bia continua em Recife"),
+            False,
         ),
     )
 

@@ -53,11 +53,15 @@ def store(tmp_path):
 @pytest.fixture
 def world(store) -> World:
     event, (old,) = store.add_event_with_heads(
-        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", "d", ["I live in Rio"])]
+        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", "d", ["I live in Rio"], False)]
     )
     store.record_new_root(old, **DECISION)
     _, (home,) = store.add_event_with_heads(
-        "Now I live in Lisbon.", None, None, STAMP, [("Lives in Lisbon", "d", ["I live in Lisbon"])]
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "d", ["I live in Lisbon"], False)],
     )
     store.record_supersede(home, old, **DECISION)
     _, (merged, isolated) = store.add_event_with_heads(
@@ -65,7 +69,10 @@ def world(store) -> World:
         None,
         None,
         STAMP,
-        [("Likes sun", "d", ["Lisbon is sunny"]), ("Rio was hot", "d", ["Rio was hot"])],
+        [
+            ("Likes sun", "d", ["Lisbon is sunny"], False),
+            ("Rio was hot", "d", ["Rio was hot"], False),
+        ],
     )
     store.record_merge(merged, home, **DECISION)
     store.record_late_event(isolated, old, **DECISION)

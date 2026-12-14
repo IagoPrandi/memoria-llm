@@ -1,4 +1,4 @@
-"""SQLite do armazenamento (PRD E1, §5.0; PRD E3, §5.3): conexão, esquema v2, operações e consultas.
+"""SQLite do armazenamento (PRD E1, §5.0; PRD E3, §5.3): conexão, esquema v4, operações e consultas.
 
 O SQLite é a verdade (princípio 1) e o único lugar onde a memória mora: os `head`s são linhas da
 tabela `heads` (D-E1-16). Toda conexão liga `foreign_keys`, usa `journal_mode=DELETE` e
@@ -20,8 +20,9 @@ from llm_memory.storage.errors import StorageError
 from llm_memory.storage.layout import Layout
 
 # v2 (E3, D-E3-3): acrescenta `decisions`. v3 (E8, D-E8-2): acrescenta `triggers.description`.
+# v4 (E8, D-E8-15): acrescenta `triggers.paraphrase`.
 # Sem migração: um banco de outra versão é recusado e deve ser recriado.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Ponto de injeção de falha: chamado com o nome do ponto (`before_commit`); em produção é `None`.
 Hook = Callable[[str], None]
@@ -29,7 +30,7 @@ Hook = Callable[[str], None]
 # Quebras de linha de `str.splitlines()`; as duas últimas não são caracteres de controle (Zl, Zp).
 LINE_BREAKS = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
 
-# Esquema v3 (§5.0 da E1, §5.3 da E3 e §5.3 da E8), uma instrução por item (mesma transação).
+# Esquema v4 (§5.0 da E1, §5.3 da E3 e §5.3 da E8), uma instrução por item (mesma transação).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,6 +57,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
   memory_id INTEGER NOT NULL REFERENCES memory_ids(id),
   excerpts TEXT NOT NULL CHECK (json_valid(excerpts) AND json_type(excerpts) = 'array'),
   description TEXT NOT NULL CHECK (length(description) > 0),
+  paraphrase INTEGER NOT NULL CHECK (paraphrase IN (0, 1)),
   PRIMARY KEY (event_id, memory_id)
 ) STRICT""",
     """CREATE TABLE heads (
@@ -104,11 +106,13 @@ class Event:
 @dataclass(frozen=True)
 class Trigger:
     """Ligação de um `event` a uma `memory`, com os trechos (`excerpts`) que a motivaram e a
-    síntese deles (`description`, D-E8-2)."""
+    síntese deles (`description`, D-E8-2); `paraphrase` marca a `description` com palavras que não
+    estão nos `excerpts` nem no `title` (D-E8-15)."""
 
     event_id: int
     excerpts: tuple[str, ...]
     description: str
+    paraphrase: bool
 
 
 @dataclass(frozen=True)
@@ -317,13 +321,15 @@ class Database:
             (memory_id, title),
         )
         self.conn.executemany(
-            "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, ?, ?)",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+            "VALUES (?, ?, ?, ?, ?)",
             [
                 (
                     t.event_id,
                     memory_id,
                     json.dumps(list(t.excerpts), ensure_ascii=False),
                     t.description,
+                    int(t.paraphrase),
                 )
                 for t in triggers
             ],
@@ -358,24 +364,24 @@ class Database:
         occurred_at: str | None,
         source: str | None,
         received_at: str,
-        memories: Sequence[tuple[str, str, Sequence[str]]],
+        memories: Sequence[tuple[str, str, Sequence[str], bool]],
         *,
         hook: Hook | None = None,
     ) -> tuple[int, list[int]]:
         """Grava um `event` e os `head`s das suas `memory` numa única transação (D-E2-1).
 
-        `memories` é uma lista de `(title, description, excerpts)`. Recusa, antes da transação, a
-        lista vazia, `excerpts` vazio, `excerpt` vazio ou que não é substring de `text`,
-        `description` vazia e `title` inválido (`normalize_title`); as mensagens trazem posições
-        (a partir de 1), nunca o texto. Dentro
+        `memories` é uma lista de `(title, description, excerpts, paraphrase)`. Recusa, antes da
+        transação, a lista vazia, `excerpts` vazio, `excerpt` vazio ou que não é substring de
+        `text`, `description` vazia e `title` inválido (`normalize_title`); as mensagens trazem
+        posições (a partir de 1), nunca o texto. Dentro
         dela: o `event` e, por `memory`, o `id` em `memory_ids`, o `head` (`consolidated = 0`) e o
         `trigger`. Uma exceção (ou `hook`) antes do `COMMIT` não deixa `event`, `id`, `head` nem
         `trigger`. `hook("before_commit")` roda dentro. Devolve `(event_id, [memory_id, ...])`.
         """
         if not memories:
             raise StorageError(f"{self.path}: an event needs at least one memory")
-        prepared: list[tuple[str, str, tuple[str, ...]]] = []
-        for position, (title, description, excerpts) in enumerate(memories, start=1):
+        prepared: list[tuple[str, str, tuple[str, ...], bool]] = []
+        for position, (title, description, excerpts, paraphrase) in enumerate(memories, start=1):
             try:
                 normalized = normalize_title(title)
             except StorageError as error:
@@ -390,12 +396,12 @@ class Database:
                 )
             if not description:
                 raise StorageError(f"{self.path}: memory {position} has an empty description")
-            prepared.append((normalized, description, tuple(excerpts)))
+            prepared.append((normalized, description, tuple(excerpts), paraphrase))
         with self.transaction():
             event_id = self._insert_event(text, occurred_at, source, received_at)
             memory_ids = [
-                self._insert_head(title, [Trigger(event_id, excerpts, description)])
-                for title, description, excerpts in prepared
+                self._insert_head(title, [Trigger(event_id, excerpts, description, paraphrase)])
+                for title, description, excerpts, paraphrase in prepared
             ]
             if hook is not None:
                 hook("before_commit")
@@ -413,13 +419,13 @@ class Database:
     def triggers_of(self, memory_id: int) -> list[Trigger]:
         """`trigger`s de uma `memory` (`head` ou não), em ordem crescente de `event_id`."""
         rows = self._rows(
-            "SELECT event_id, excerpts, description FROM triggers WHERE memory_id = ? "
+            "SELECT event_id, excerpts, description, paraphrase FROM triggers WHERE memory_id = ? "
             "ORDER BY event_id",
             (memory_id,),
         )
         return [
-            Trigger(event_id, tuple(json.loads(excerpts)), description)
-            for event_id, excerpts, description in rows
+            Trigger(event_id, tuple(json.loads(excerpts)), description, bool(paraphrase))
+            for event_id, excerpts, description, paraphrase in rows
         ]
 
     def get_memory(self, memory_id: int) -> MemoryRow | None:
@@ -458,14 +464,16 @@ class Database:
             )
         ]
 
-    def head_descriptions(self) -> dict[int, list[str]]:
-        """`description`s dos `trigger`s de cada `head`, por `event_id`, numa consulta só."""
-        descriptions: dict[int, list[str]] = {}
-        for memory_id, description in self._rows(
-            "SELECT t.memory_id, t.description FROM triggers t JOIN heads h ON h.id = t.memory_id "
+    def head_descriptions(self) -> dict[int, list[tuple[str, bool]]]:
+        """`(description, paraphrase)` dos `trigger`s de cada `head`, por `event_id`, numa só
+        consulta."""
+        descriptions: dict[int, list[tuple[str, bool]]] = {}
+        for memory_id, description, paraphrase in self._rows(
+            "SELECT t.memory_id, t.description, t.paraphrase FROM triggers t "
+            "JOIN heads h ON h.id = t.memory_id "
             "ORDER BY t.memory_id, t.event_id"
         ):
-            descriptions.setdefault(memory_id, []).append(description)
+            descriptions.setdefault(memory_id, []).append((description, bool(paraphrase)))
         return descriptions
 
     def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:

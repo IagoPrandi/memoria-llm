@@ -481,6 +481,7 @@ def test_the_summary_separates_current_previous_and_abstention_by_the_judge(out)
     }
     assert summary["outcomes"] == {**NO_OUTCOMES, "supersede": 4, "new_root": 4}
     assert summary["refusals"] == 0
+    assert (summary["paraphrase_triggers"], summary["discarded_memories"]) == (0, 0)
     assert "diagnostic" not in summary
 
 
@@ -683,6 +684,7 @@ def test_the_table_shows_groups_conditions_tokens_calls_costs_objective_models_h
     assert (
         "Outcomes: merge 0, supersede 1, branch 0, late_event 0, new_root 1 (refusals: 0)" in table
     )
+    assert "Extraction: 0 triggers marked as paraphrase, 0 memories discarded" in table
     assert f"total {summary['cost']['total']:.4f}" in table
     assert "Cost per event (extraction): US$ " in table
     assert "per question: US$ " in table
@@ -832,6 +834,45 @@ def test_a_result_json_in_the_e7_format_is_an_error_and_is_not_migrated(out):
 
     assert total_calls(clients) == 0
     assert json.loads(path.read_text(encoding="utf-8")) == old  # a pasta fica como estava
+
+
+def test_a_result_json_without_the_paraphrase_counts_is_an_error_and_is_not_migrated(out):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    old = {
+        key: value
+        for key, value in read_result(out).items()
+        if key not in ("paraphrase_triggers", "discarded_memories")
+    }
+    path.write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="question q1 in --out has a result.json from before the"):
+        run(dataset, out, clients)
+
+    assert total_calls(clients) == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == old
+
+
+def test_marked_triggers_and_discarded_memories_are_counted_by_question_and_in_the_summary(out):
+    marked = {"title": OLD[0], "description": "invented words", "excerpts": OLD[1]}
+    discarded = {"title": "Other fact.", "description": "Other", "excerpts": ["not in the text"]}
+    script = scripts("q1")
+    script["extraction"] = [{"memories": [marked, discarded]}] * 3 + [extraction_reply(NEW)]
+    clients = clients_for(script)
+
+    summary = run(make_dataset(make_question()), out, clients)
+
+    result = read_result(out)
+    assert result["memory_ids"] == [[1], [2]]  # a marcada foi gravada; a recusada, não
+    assert (result["paraphrase_triggers"], result["discarded_memories"]) == (1, 1)
+    assert (summary["paraphrase_triggers"], summary["discarded_memories"]) == (1, 1)
+    assert "Extraction: 1 triggers marked as paraphrase, 1 memories discarded" in format_summary(
+        summary
+    )
+    with Store.open(Layout(out / "q1")) as store:
+        assert [store.triggers_of(i)[0].paraphrase for i in (1, 2)] == [True, False]
 
 
 def test_a_result_json_without_heads_is_redone(out):

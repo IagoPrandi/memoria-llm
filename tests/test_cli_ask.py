@@ -32,7 +32,7 @@ def home(tmp_path, monkeypatch) -> Path:
             None,
             None,
             "2026-12-13T00:00:00Z",
-            [("Ana lives in Rio.", "d", ["Ana"])],
+            [("Ana lives in Rio.", "d", ["Ana"], False)],
         )
     return path
 

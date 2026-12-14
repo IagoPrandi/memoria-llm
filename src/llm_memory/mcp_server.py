@@ -35,7 +35,9 @@ INSTRUCTIONS = (
     "it with "
     "open_memory before answering; it loads the memory, its excerpts and the full text and date "
     "of every event (conversation) it came from. Triggers only point to a memory: never answer "
-    "from them, or conclude that something is missing, without opening the memory. For counts, "
+    "from them, or conclude that something is missing, without opening the memory. "
+    "A trigger that starts with [paraphrase] has words that are not in the passage it came from: "
+    "rely on it even less and open the memory. For counts, "
     "totals, amounts or lists, open every candidate memory. When an opened memory, including the "
     "full text of its events (open_event when an event comes back truncated), does not state the "
     "information asked, go back: open its `previous` and repeat the same search there (the "
@@ -59,7 +61,8 @@ READ_TOOL_DESCRIPTIONS = {
     ),
     "open_memory": (
         "Open one memory: title, state, `previous` (id and title of the older version it "
-        "replaced or branched from), its triggers (event id, description and excerpts) and the "
+        "replaced or branched from), its triggers (event id, description, whether the description "
+        "is a paraphrase, and excerpts) and the "
         "date and text of each event it came from (cut around the excerpts when the event is long)."
     ),
     "open_event": (

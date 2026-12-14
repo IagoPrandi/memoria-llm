@@ -26,7 +26,7 @@ def new_event(store: Store, text: str = "e") -> int:
 def new_head(store: Store, title: str = "t", *events: int, excerpts=("x",)) -> int:
     if not events:
         events = (new_event(store),)
-    return store.create_head(title, triggers=[Trigger(e, excerpts, "d") for e in events])
+    return store.create_head(title, triggers=[Trigger(e, excerpts, "d", False) for e in events])
 
 
 def memory_columns(store: Store, memory_id: int) -> tuple:
@@ -191,7 +191,7 @@ def test_merged_with_an_event_in_common_with_the_successor_is_refused(store):
     shared, own = new_event(store), new_event(store)
     leaving = new_head(store, "a", shared)
     successor = store.create_head(
-        "b", triggers=[Trigger(shared, ("y",), "d"), Trigger(own, ("z",), "d")]
+        "b", triggers=[Trigger(shared, ("y",), "d", False), Trigger(own, ("z",), "d", False)]
     )
 
     refused(
@@ -254,12 +254,15 @@ def test_isolated_moves_leaving_to_memories_as_isolated_and_touches_no_other_hea
     assert check(store.db.path.parent) == []
 
 
-def test_merged_points_leaving_to_the_successor_and_copies_the_triggers(store):
+def test_merged_points_leaving_to_the_successor_and_copies_the_triggers_with_the_paraphrase_mark(
+    store,
+):
     first, second, third = new_event(store), new_event(store), new_event(store)
     leaving = store.create_head(
-        "a", triggers=[Trigger(first, ("a1", "a2"), "da1"), Trigger(second, (), "da2")]
+        "a",
+        triggers=[Trigger(first, ("a1", "a2"), "da1", False), Trigger(second, (), "da2", True)],
     )
-    successor = store.create_head("b", triggers=[Trigger(third, ("b1",), "db1")])
+    successor = store.create_head("b", triggers=[Trigger(third, ("b1",), "db1", False)])
     successor_before = store.get_head(successor)
 
     store.exit_surface(leaving, kind="merged", successor=successor, linked_by="periodic")
@@ -268,13 +271,13 @@ def test_merged_points_leaving_to_the_successor_and_copies_the_triggers(store):
     assert store.get_head(leaving) is None
     assert store.get_head(successor) == successor_before  # `consolidated` não muda em `merged`
     assert store.triggers_of(successor) == [
-        Trigger(first, ("a1", "a2"), "da1"),
-        Trigger(second, (), "da2"),
-        Trigger(third, ("b1",), "db1"),
+        Trigger(first, ("a1", "a2"), "da1", False),
+        Trigger(second, (), "da2", True),
+        Trigger(third, ("b1",), "db1", False),
     ]
     assert store.triggers_of(leaving) == [
-        Trigger(first, ("a1", "a2"), "da1"),
-        Trigger(second, (), "da2"),
+        Trigger(first, ("a1", "a2"), "da1", False),
+        Trigger(second, (), "da2", True),
     ]
     assert check(store.db.path.parent) == []
 

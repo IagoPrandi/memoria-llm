@@ -2,14 +2,21 @@
 
 O `prompt` é o da M2.1 com o `title` da M6.2 (D-E6-6); o JSON Schema é o da M2.1. A conferência é
 do código (`verify_memories`); uma `memory` recusada volta ao LLM na mesma conversa, no máximo
-`MAX_RETRIES` vezes (D-E2-5), e depois é descartada.
+`MAX_RETRIES` vezes (D-E2-5), e depois é descartada. Uma `description` com palavra fora do trecho
+também pede nova tentativa, mas persistindo a `memory` é gravada com `paraphrase` (D-E8-15).
 Nenhuma mensagem aqui repete texto de `event`, `title`, `description` ou `excerpt`.
 """
 
 import json
 from dataclasses import dataclass
 
-from llm_memory.ingestion.verify import Memory, Refusal, Verification, verify_memories
+from llm_memory.ingestion.verify import (
+    DESCRIPTION_FOREIGN_WORDS,
+    Memory,
+    Refusal,
+    Verification,
+    verify_memories,
+)
 from llm_memory.llm import LLMClient
 
 MAX_RETRIES = 2
@@ -82,8 +89,13 @@ def _retry_line(refusal: Refusal) -> str:
     return f"memory {refusal.position}: " + "; ".join(parts)
 
 
-def _retry_message(refusals: tuple[Refusal, ...]) -> str:
-    lines = "\n".join(_retry_line(refusal) for refusal in refusals)
+def _retry_message(verification: Verification) -> str:
+    lines_by_position = {
+        position: f"memory {position}: {DESCRIPTION_FOREIGN_WORDS}"
+        for position in verification.paraphrased
+    }
+    lines_by_position.update({r.position: _retry_line(r) for r in verification.refusals})
+    lines = "\n".join(lines_by_position[position] for position in sorted(lines_by_position))
     return (
         f"Some memories did not pass the checks:\n{lines}\n"
         "Return all memories again in the same order, copying each excerpt exactly from the "
@@ -96,8 +108,10 @@ def extract(client: LLMClient, text: str) -> ExtractionResult:
     """Extrai e confere as `memory` de `text` (já normalizado por `normalize_event_text`).
 
     1.ª chamada com `<event>`; se `verify_memories` recusar alguma, até `MAX_RETRIES` novas
-    tentativas na mesma conversa, sempre com a lista inteira de volta. O que continua recusado
-    depois delas é descartado (D-E2-5). Falha do cliente (`LLMError`) sobe sem tratamento.
+    tentativas na mesma conversa, sempre com a lista inteira de volta; `description` com palavra
+    fora (`paraphrased`) também pede nova tentativa. O que continua recusado depois delas é
+    descartado (D-E2-5); o que continua só com paráfrase é aceito marcado (D-E8-15). Falha do
+    cliente (`LLMError`) sobe sem tratamento.
     """
     messages: list[dict] = [{"role": "user", "content": f"<event>\n{text}\n</event>"}]
     input_tokens = output_tokens = calls = 0
@@ -112,12 +126,12 @@ def extract(client: LLMClient, text: str) -> ExtractionResult:
             for item in reply.data["memories"]
         ]
         verification = verify_memories(text, drafts)
-        if not verification.refusals or calls > MAX_RETRIES:
+        if not (verification.refusals or verification.paraphrased) or calls > MAX_RETRIES:
             break
         messages = [
             *messages,
             {"role": "assistant", "content": json.dumps(reply.data, ensure_ascii=False)},
-            {"role": "user", "content": _retry_message(verification.refusals)},
+            {"role": "user", "content": _retry_message(verification)},
         ]
     return ExtractionResult(
         memories=verification.memories,

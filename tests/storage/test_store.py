@@ -52,12 +52,12 @@ def test_the_facade_passes_each_operation_to_the_database(layout):
         second = store.add_event("other text", None, None, "2026-12-13T00:00:01Z")
         assert (first, second) == (1, 2)
 
-        old = store.create_head("Old", triggers=[Trigger(first, ("a",), "d")])
-        new = store.create_head("New", triggers=[Trigger(second, ("b",), "d")])
+        old = store.create_head("Old", triggers=[Trigger(first, ("a",), "d", False)])
+        new = store.create_head("New", triggers=[Trigger(second, ("b",), "d", False)])
         assert store.heads_list() == [(old, "Old"), (new, "New")]
         assert store.ids_for_title("Old") == [old]
         assert store.get_head(old).title == "Old"
-        assert store.triggers_of(old) == [Trigger(first, ("a",), "d")]
+        assert store.triggers_of(old) == [Trigger(first, ("a",), "d", False)]
 
         store.exit_surface(old, kind="superseded", successor=new, linked_by="ingestion")
 
@@ -71,7 +71,9 @@ def test_the_facade_passes_the_hook_to_create_head_and_exit_surface(layout):
     calls = []
     with Store.open(layout) as store:
         event = store.add_event("e", None, None, "2026-12-13T00:00:00Z")
-        head = store.create_head("T", triggers=[Trigger(event, ("x",), "d")], hook=calls.append)
+        head = store.create_head(
+            "T", triggers=[Trigger(event, ("x",), "d", False)], hook=calls.append
+        )
         store.exit_surface(head, kind="isolated", hook=calls.append)
 
     assert calls == ["before_commit", "before_commit"]
@@ -85,18 +87,18 @@ def test_the_facade_writes_an_event_with_its_heads_in_one_transaction(layout):
             None,
             "chat",
             "2026-12-13T00:00:00Z",
-            [("Ana lives in Santos.", "d", ["Ana mora"])],
+            [("Ana lives in Santos.", "d", ["Ana mora"], False)],
             hook=calls.append,
         )
 
         assert calls == ["before_commit"]
         assert (event, memory_ids) == (1, [1])
         assert store.get_head(1).title == "Ana lives in Santos."
-        assert store.triggers_of(1) == [Trigger(1, ("Ana mora",), "d")]
+        assert store.triggers_of(1) == [Trigger(1, ("Ana mora",), "d", False)]
 
 
 def _pending_head(store, event_id, title):
-    return store.create_head(title, triggers=[Trigger(event_id, ("e",), "d")])
+    return store.create_head(title, triggers=[Trigger(event_id, ("e",), "d", False)])
 
 
 def test_pending_queries_return_events_and_heads_by_ascending_id(layout):

@@ -23,7 +23,7 @@ TABLES = {
     "events": ["id", "text", "occurred_at", "source", "received_at"],
     "memory_ids": ["id"],
     "memories": ["id", "title", "previous_id", "isolated", "merged_into", "linked_by"],
-    "triggers": ["event_id", "memory_id", "excerpts", "description"],
+    "triggers": ["event_id", "memory_id", "excerpts", "description", "paraphrase"],
     "heads": ["id", "title", "previous_id", "linked_by", "consolidated"],
     "decisions": ["id", "memory_id", "outcome", "target_id", "linked_by", "model", "decided_at"],
 }
@@ -67,7 +67,7 @@ def new_event(db: Database, text: str = "e") -> int:
 def new_head(db: Database, *events: int, title: str = "t", excerpts=("x",)) -> int:
     if not events:
         events = (new_event(db),)
-    return db.create_head(title, triggers=[Trigger(e, excerpts, "d") for e in events])
+    return db.create_head(title, triggers=[Trigger(e, excerpts, "d", False) for e in events])
 
 
 def alloc(db: Database) -> int:
@@ -173,7 +173,7 @@ def test_read_connection_refuses_writes(layout):
         with pytest.raises(StorageError, match="read only"):
             database.add_event("e", None, None, "2026-12-13T00:00:00Z")
         with pytest.raises(StorageError, match="read only"):
-            database.create_head("t", triggers=[Trigger(1, ("x",), "d")])
+            database.create_head("t", triggers=[Trigger(1, ("x",), "d", False)])
 
 
 def test_open_for_write_fails_with_storage_error_when_home_is_a_file(tmp_path):
@@ -231,8 +231,8 @@ def test_foreign_keys_refuse_a_row_that_points_to_an_unallocated_id(db):
 
     message = refuses(
         db,
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
-        "VALUES (?, 999, '[]', 'd')",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, 999, '[]', 'd', 0)",
         (event_id,),
     )
 
@@ -342,9 +342,9 @@ def test_schema_has_only_the_eight_immutability_triggers(db):
     }
 
 
-def test_new_database_has_user_version_3(db):
-    assert SCHEMA_VERSION == 3
-    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == 3
+def test_new_database_has_user_version_4(db):
+    assert SCHEMA_VERSION == 4
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_reopening_keeps_the_data_and_does_not_recreate_the_schema(layout):
@@ -360,22 +360,23 @@ def test_reopening_keeps_the_data_and_does_not_recreate_the_schema(layout):
 def test_unknown_newer_schema_version_is_a_storage_error(layout, write):
     with Database.open(layout, write=True):
         pass
-    set_user_version(layout.db_path, 4)
+    set_user_version(layout.db_path, 5)
     before = digest(layout.db_path)
 
-    with pytest.raises(StorageError, match="unsupported schema version 4") as error:
+    with pytest.raises(StorageError, match="unsupported schema version 5") as error:
         Database.open(layout, write=write)
 
     assert str(layout.db_path) in str(error.value)
     assert digest(layout.db_path) == before
 
 
-@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("version", [1, 2, 3])
 @pytest.mark.parametrize("write", [True, False], ids=["write", "read"])
 def test_an_older_database_is_refused_with_a_message_that_says_to_recreate_it(
     layout, write, version
 ):
-    """D-E3-3 e D-E8-2: sem migração; o banco v1 ou v2 não é tocado e a mensagem manda recriá-lo."""
+    """D-E3-3, D-E8-2 e D-E8-15: sem migração; o banco v1, v2 ou v3 não é tocado e a mensagem manda
+    recriá-lo."""
     with Database.open(layout, write=True):
         pass
     set_user_version(layout.db_path, version)
@@ -386,7 +387,7 @@ def test_an_older_database_is_refused_with_a_message_that_says_to_recreate_it(
 
     message = str(error.value)
     assert f"unsupported schema version {version}" in message
-    assert "supports only version 3" in message
+    assert "supports only version 4" in message
     assert "recreate the database" in message
     assert digest(layout.db_path) == before
 
@@ -509,7 +510,7 @@ def test_schema_creation_sets_user_version_in_its_own_transaction(layout):
 def test_failed_open_does_not_leave_the_connection_open(layout):
     with Database.open(layout, write=True):
         pass
-    set_user_version(layout.db_path, 4)
+    set_user_version(layout.db_path, 5)
 
     with pytest.raises(StorageError):
         Database.open(layout, write=True)
@@ -524,8 +525,8 @@ def test_failed_open_does_not_leave_the_connection_open(layout):
 def populated(db):
     """Uma linha em `events`, `memory_ids`, `triggers`, `heads` e `memories`."""
     event_id = new_event(db, "e1")
-    leaving = db.create_head("saindo", triggers=[Trigger(event_id, ("x",), "d")])
-    successor = db.create_head("novo", triggers=[Trigger(event_id, ("y",), "d")])
+    leaving = db.create_head("saindo", triggers=[Trigger(event_id, ("x",), "d", False)])
+    successor = db.create_head("novo", triggers=[Trigger(event_id, ("y",), "d", False)])
     insert_memory(db, id=leaving)  # `leaving` já em `memories` (sem passar por `exit_surface`)
     db.conn.execute("DELETE FROM heads WHERE id = ?", (leaving,))
     db.conn.execute(
@@ -559,6 +560,13 @@ def test_the_description_of_a_stored_trigger_cannot_be_changed(populated):
 
     assert "triggers is immutable" in message
     assert {row[0] for row in populated.conn.execute("SELECT description FROM triggers")} == {"d"}
+
+
+def test_the_paraphrase_mark_of_a_stored_trigger_cannot_be_changed(populated):
+    message = refuses(populated, "UPDATE triggers SET paraphrase = 1")
+
+    assert "triggers is immutable" in message
+    assert {row[0] for row in populated.conn.execute("SELECT paraphrase FROM triggers")} == {0}
 
 
 def test_update_with_a_real_change_is_refused_and_the_row_is_unchanged(populated):
@@ -738,7 +746,8 @@ def test_triggers_accepts_excerpts_that_are_a_json_array(db, excerpts):
     event_id = new_event(db)
 
     db.conn.execute(
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, ?, 'd')",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, ?, 'd', 0)",
         (event_id, alloc(db), excerpts),
     )
 
@@ -755,7 +764,8 @@ def test_triggers_refuses_excerpts_that_are_not_a_json_array(db, excerpts):
 
     message = refuses(
         db,
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, ?, 'd')",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, ?, 'd', 0)",
         (event_id, alloc(db), excerpts),
     )
 
@@ -770,12 +780,61 @@ def test_triggers_refuses_an_absent_or_empty_description(db, columns):
 
     message = refuses(
         db,
-        f"INSERT INTO triggers (event_id, memory_id, excerpts{columns}) "
-        f"VALUES (?, ?, '[]'{values})",
+        f"INSERT INTO triggers (event_id, memory_id, excerpts{columns}, paraphrase) "
+        f"VALUES (?, ?, '[]'{values}, 0)",
         (event_id, alloc(db)),
     )
 
     assert ("CHECK" if columns else "NOT NULL") in message
+    assert count(db, "triggers") == 0
+
+
+@pytest.mark.parametrize("value", [0, 1])
+def test_triggers_accepts_paraphrase_zero_and_one(db, value):
+    event_id = new_event(db)
+
+    db.conn.execute(
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, '[]', 'd', ?)",
+        (event_id, alloc(db), value),
+    )
+
+    assert count(db, "triggers") == 1
+
+
+@pytest.mark.parametrize("value", [2, -1], ids=["two", "negative"])
+def test_triggers_refuses_a_paraphrase_that_is_not_zero_or_one(db, value):
+    event_id = new_event(db)
+
+    message = refuses(
+        db,
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        f"VALUES (?, ?, '[]', 'd', {value})",
+        (event_id, alloc(db)),
+    )
+
+    assert "CHECK" in message
+    assert count(db, "triggers") == 0
+
+
+def test_triggers_refuses_an_absent_or_null_paraphrase(db):
+    event_id = new_event(db)
+
+    absent = refuses(
+        db,
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
+        "VALUES (?, ?, '[]', 'd')",
+        (event_id, alloc(db)),
+    )
+    null = refuses(
+        db,
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, '[]', 'd', NULL)",
+        (event_id, alloc(db)),
+    )
+
+    assert "NOT NULL" in absent and "paraphrase" in absent
+    assert "NOT NULL" in null and "paraphrase" in null
     assert count(db, "triggers") == 0
 
 
@@ -785,14 +844,14 @@ def test_triggers_refuses_unknown_event_and_unallocated_memory(db):
 
     assert "FOREIGN KEY" in refuses(
         db,
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
-        "VALUES (999, ?, '[]', 'd')",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (999, ?, '[]', 'd', 0)",
         (memory_id,),
     )
     assert "FOREIGN KEY" in refuses(
         db,
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
-        "VALUES (?, 999, '[]', 'd')",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, 999, '[]', 'd', 0)",
         (event_id,),
     )
 
@@ -801,7 +860,8 @@ def test_triggers_refuses_the_same_event_and_memory_twice(db):
     event_id = new_event(db)
     memory_id = alloc(db)
     sql = (
-        "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, '[]', 'd')"
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, '[]', 'd', 0)"
     )
     db.conn.execute(sql, (event_id, memory_id))
 
@@ -814,11 +874,11 @@ def test_triggers_refuses_the_same_event_and_memory_twice(db):
 def test_memory_id_is_never_reused_after_a_simulated_crash(layout):
     first = Database.open(layout, write=True)
     event_id = new_event(first)
-    confirmed = first.create_head("t", triggers=[Trigger(event_id, ("x",), "d")])
+    confirmed = first.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)])
     first.conn.close()  # "queda": transação confirmada, conexão fechada sem mais nada
 
     with Database.open(layout, write=True) as second:
-        after_crash = second.create_head("t", triggers=[Trigger(event_id, ("y",), "d")])
+        after_crash = second.create_head("t", triggers=[Trigger(event_id, ("y",), "d", False)])
 
     assert after_crash > confirmed
 
@@ -833,7 +893,7 @@ def test_memory_id_is_not_reused_even_if_the_last_allocation_row_disappears(layo
 
     with Database.open(layout, write=True) as second:
         event_id = new_event(second)
-        allocated = second.create_head("t", triggers=[Trigger(event_id, ("x",), "d")])
+        allocated = second.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)])
 
     assert allocated > last
 
@@ -841,7 +901,7 @@ def test_memory_id_is_not_reused_even_if_the_last_allocation_row_disappears(layo
 def test_memory_ids_grow_with_each_creation(db):
     event_id = new_event(db)
 
-    ids = [db.create_head("t", triggers=[Trigger(event_id, ("x",), "d")]) for _ in range(3)]
+    ids = [db.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)]) for _ in range(3)]
 
     assert ids == sorted(set(ids))
 
@@ -926,14 +986,15 @@ def test_create_head_allocates_id_head_and_triggers_together(db):
     first, second = new_event(db), new_event(db)
 
     memory_id = db.create_head(
-        "título sintético", triggers=[Trigger(first, ("a", "b"), "d"), Trigger(second, ("c",), "d")]
+        "título sintético",
+        triggers=[Trigger(first, ("a", "b"), "d", False), Trigger(second, ("c",), "d", False)],
     )
 
     assert db.conn.execute("SELECT id FROM memory_ids").fetchall() == [(memory_id,)]
     assert db.get_head(memory_id) == HeadRow(memory_id, "título sintético", None, None, False)
     assert db.triggers_of(memory_id) == [
-        Trigger(first, ("a", "b"), "d"),
-        Trigger(second, ("c",), "d"),
+        Trigger(first, ("a", "b"), "d", False),
+        Trigger(second, ("c",), "d", False),
     ]
     assert db.get_memory(memory_id) is None  # ainda é um `head`: nada em `memories`
     assert not db.conn.in_transaction
@@ -942,7 +1003,7 @@ def test_create_head_allocates_id_head_and_triggers_together(db):
 def test_create_head_stores_the_title_in_nfc_and_excerpts_as_utf8_json(db):
     event_id = new_event(db)
 
-    memory_id = db.create_head("ão", triggers=[Trigger(event_id, ("não", "ação"), "d")])
+    memory_id = db.create_head("ão", triggers=[Trigger(event_id, ("não", "ação"), "d", False)])
 
     assert db.get_head(memory_id).title == "ão"
     assert db.conn.execute("SELECT excerpts FROM triggers").fetchone()[0] == '["não", "ação"]'
@@ -973,7 +1034,7 @@ def test_create_head_refuses_an_invalid_title_before_the_transaction(db, title):
     before = counts(db)
 
     with pytest.raises(StorageError) as error:
-        db.create_head(title, triggers=[Trigger(event_id, ("x",), "d")])
+        db.create_head(title, triggers=[Trigger(event_id, ("x",), "d", False)])
 
     assert str(db.path) in str(error.value)
     assert counts(db) == before
@@ -984,7 +1045,7 @@ def test_create_head_undone_by_an_exception_leaves_nothing(db):
     before = counts(db)
 
     with pytest.raises(InjectedFailure):
-        db.create_head("t", triggers=[Trigger(event_id, ("x",), "d")], hook=fail_at_commit)
+        db.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)], hook=fail_at_commit)
 
     assert counts(db) == before
     assert not db.conn.in_transaction
@@ -995,7 +1056,9 @@ def test_create_head_with_an_invalid_second_trigger_leaves_nothing(db):
     before = counts(db)
 
     with pytest.raises(StorageError):
-        db.create_head("t", triggers=[Trigger(event_id, ("x",), "d"), Trigger(999, ("y",), "d")])
+        db.create_head(
+            "t", triggers=[Trigger(event_id, ("x",), "d", False), Trigger(999, ("y",), "d", False)]
+        )
 
     assert counts(db) == before
 
@@ -1006,7 +1069,8 @@ def test_create_head_refuses_the_same_event_twice_and_leaves_nothing(db):
 
     with pytest.raises(StorageError, match="UNIQUE"):
         db.create_head(
-            "t", triggers=[Trigger(event_id, ("x",), "d"), Trigger(event_id, ("y",), "d")]
+            "t",
+            triggers=[Trigger(event_id, ("x",), "d", False), Trigger(event_id, ("y",), "d", False)],
         )
 
     assert counts(db) == before
@@ -1015,9 +1079,9 @@ def test_create_head_refuses_the_same_event_twice_and_leaves_nothing(db):
 def test_create_head_after_a_failure_works_and_reuses_nothing_confirmed(db):
     event_id = new_event(db)
     with pytest.raises(InjectedFailure):
-        db.create_head("t", triggers=[Trigger(event_id, ("x",), "d")], hook=fail_at_commit)
+        db.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)], hook=fail_at_commit)
 
-    memory_id = db.create_head("t", triggers=[Trigger(event_id, ("x",), "d")])
+    memory_id = db.create_head("t", triggers=[Trigger(event_id, ("x",), "d", False)])
 
     assert db.get_head(memory_id) is not None
 
@@ -1036,8 +1100,8 @@ def test_add_event_with_heads_creates_the_event_the_pending_heads_and_the_trigge
     event_id, memory_ids = joint(
         db,
         [
-            ("Ana moved to Santos.", "d", ["decidiu se mudar", "Santos"]),
-            ("Bia lives in Recife.", "d", ["Bia continua em Recife"]),
+            ("Ana moved to Santos.", "d", ["decidiu se mudar", "Santos"], False),
+            ("Bia lives in Recife.", "d", ["Bia continua em Recife"], False),
         ],
     )
 
@@ -1056,28 +1120,51 @@ def test_add_event_with_heads_creates_the_event_the_pending_heads_and_the_trigge
     assert db.get_head(memory_ids[1]) == HeadRow(
         memory_ids[1], "Bia lives in Recife.", None, None, False
     )
-    assert db.triggers_of(memory_ids[0]) == [Trigger(event_id, ("decidiu se mudar", "Santos"), "d")]
-    assert db.triggers_of(memory_ids[1]) == [Trigger(event_id, ("Bia continua em Recife",), "d")]
+    assert db.triggers_of(memory_ids[0]) == [
+        Trigger(event_id, ("decidiu se mudar", "Santos"), "d", False)
+    ]
+    assert db.triggers_of(memory_ids[1]) == [
+        Trigger(event_id, ("Bia continua em Recife",), "d", False)
+    ]
     assert count(db, "memories") == 0
     assert not db.conn.in_transaction
 
 
+def test_add_event_with_heads_stores_the_paraphrase_mark_of_each_memory(db):
+    event_id, memory_ids = joint(
+        db,
+        [
+            ("Ana moved to Santos.", "d", ["decidiu se mudar"], True),
+            ("Bia lives in Recife.", "d", ["Bia continua em Recife"], False),
+        ],
+    )
+
+    assert db.triggers_of(memory_ids[0]) == [Trigger(event_id, ("decidiu se mudar",), "d", True)]
+    assert db.triggers_of(memory_ids[1]) == [
+        Trigger(event_id, ("Bia continua em Recife",), "d", False)
+    ]
+    assert db.conn.execute("SELECT paraphrase FROM triggers ORDER BY memory_id").fetchall() == [
+        (1,),
+        (0,),
+    ]
+
+
 def test_add_event_with_heads_accepts_a_repeated_title_as_two_heads(db):
-    _, memory_ids = joint(db, [("Igual.", "d", ["Ana"]), ("Igual.", "d", ["Bia"])])
+    _, memory_ids = joint(db, [("Igual.", "d", ["Ana"], False), ("Igual.", "d", ["Bia"], False)])
 
     assert db.ids_for_title("Igual.") == memory_ids
 
 
 def test_add_event_with_heads_stores_the_title_in_nfc(db):
-    _, memory_ids = joint(db, [("Cafe\u0301.", "d", ["Ana"])])
+    _, memory_ids = joint(db, [("Cafe\u0301.", "d", ["Ana"], False)])
 
     assert db.get_head(memory_ids[0]).title == "Caf\u00e9."
 
 
 def test_add_event_with_heads_leaves_the_schema_version_alone(db):
-    joint(db, [("T.", "d", ["Ana"])])
+    joint(db, [("T.", "d", ["Ana"], False)])
 
-    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
 
 
 def test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_nothing(db):
@@ -1094,7 +1181,7 @@ def test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_not
         fail_at_commit(name)
 
     with pytest.raises(InjectedFailure):
-        joint(db, [("A.", "d", ["Ana"]), ("B.", "d", ["Bia"])], hook=hook)
+        joint(db, [("A.", "d", ["Ana"], False), ("B.", "d", ["Bia"], False)], hook=hook)
 
     assert calls == ["before_commit"]
     assert counts(db) == before  # nem `event`, nem `id`, nem `head`, nem `trigger`
@@ -1104,9 +1191,9 @@ def test_add_event_with_heads_undone_by_an_exception_in_before_commit_leaves_not
 
 def test_add_event_with_heads_after_a_failure_reuses_the_first_ids(db):
     with pytest.raises(InjectedFailure):
-        joint(db, [("A.", "d", ["Ana"])], hook=fail_at_commit)
+        joint(db, [("A.", "d", ["Ana"], False)], hook=fail_at_commit)
 
-    event_id, memory_ids = joint(db, [("A.", "d", ["Ana"])])
+    event_id, memory_ids = joint(db, [("A.", "d", ["Ana"], False)])
 
     assert (event_id, memory_ids) == (1, [1])
 
@@ -1115,7 +1202,9 @@ def test_add_event_with_heads_calls_the_hook_once_inside_the_transaction(db):
     inside = []
 
     joint(
-        db, [("A.", "d", ["Ana"])], hook=lambda name: inside.append((name, db.conn.in_transaction))
+        db,
+        [("A.", "d", ["Ana"], False)],
+        hook=lambda name: inside.append((name, db.conn.in_transaction)),
     )
 
     assert inside == [("before_commit", True)]
@@ -1125,22 +1214,28 @@ def test_add_event_with_heads_calls_the_hook_once_inside_the_transaction(db):
     ("memories", "message"),
     [
         ([], "at least one memory"),
-        ([("A.", "d", [])], "memory 1 has no excerpts"),
-        ([("A.", "d", ["Ana"]), ("B.", "d", [])], "memory 2 has no excerpts"),
-        ([("A.", "d", ["Ana", ""])], "memory 1 has an empty excerpt"),
+        ([("A.", "d", [], False)], "memory 1 has no excerpts"),
+        ([("A.", "d", ["Ana"], False), ("B.", "d", [], False)], "memory 2 has no excerpts"),
+        ([("A.", "d", ["Ana", ""], False)], "memory 1 has an empty excerpt"),
         (
-            [("A.", "d", ["não está no texto"])],
+            [("A.", "d", ["não está no texto"], False)],
             "memory 1 has an excerpt that is not in the event text",
         ),
         (
-            [("A.", "d", ["Ana"]), ("B.", "d", ["Bia", "paráfrase"])],
+            [("A.", "d", ["Ana"], False), ("B.", "d", ["Bia", "paráfrase"], False)],
             "memory 2 has an excerpt that is not",
         ),
-        ([("A.", "d", ["Ana"]), ("B.", "", ["Ana"])], "memory 2 has an empty description"),
-        ([("", "d", ["Ana"])], "memory 1: title is empty"),
-        ([("A.", "d", ["Ana"]), ("a\nb", "d", ["Ana"])], "memory 2: title contains a line break"),
-        ([("a\x00b", "d", ["Ana"])], "memory 1: title contains a control character"),
-        ([("A\ud800", "d", ["Ana"])], "memory 1: title contains a lone surrogate"),
+        (
+            [("A.", "d", ["Ana"], False), ("B.", "", ["Ana"], False)],
+            "memory 2 has an empty description",
+        ),
+        ([("", "d", ["Ana"], False)], "memory 1: title is empty"),
+        (
+            [("A.", "d", ["Ana"], False), ("a\nb", "d", ["Ana"], False)],
+            "memory 2: title contains a line break",
+        ),
+        ([("a\x00b", "d", ["Ana"], False)], "memory 1: title contains a control character"),
+        ([("A\ud800", "d", ["Ana"], False)], "memory 1: title contains a lone surrogate"),
     ],
 )
 def test_add_event_with_heads_refuses_before_the_transaction_and_writes_nothing(
@@ -1163,17 +1258,17 @@ def test_add_event_with_heads_compares_excerpts_exactly_with_no_normalization(db
     nfd_excerpt = unicodedata.normalize("NFD", "Café")
 
     with pytest.raises(StorageError, match="not in the event text"):
-        joint(db, [("A.", "d", [nfd_excerpt])], text=nfc_text)
+        joint(db, [("A.", "d", [nfd_excerpt], False)], text=nfc_text)
 
-    _, memory_ids = joint(db, [("A.", "d", ["Café"])], text=nfc_text)
+    _, memory_ids = joint(db, [("A.", "d", ["Café"], False)], text=nfc_text)
     assert db.triggers_of(memory_ids[0])[0].excerpts == ("Café",)
 
 
 def test_add_event_with_heads_messages_do_not_repeat_event_or_title_text(db):
     for memories in (
-        [(SENTINEL, "d", ["não está no texto"])],
-        [(SENTINEL + "\n", "d", ["Ana"])],
-        [(SENTINEL, "d", [""])],
+        [(SENTINEL, "d", ["não está no texto"], False)],
+        [(SENTINEL + "\n", "d", ["Ana"], False)],
+        [(SENTINEL, "d", [""], False)],
     ):
         with pytest.raises(StorageError) as error:
             joint(db, memories, text=SENTINEL + " event")
@@ -1183,13 +1278,13 @@ def test_add_event_with_heads_messages_do_not_repeat_event_or_title_text(db):
 
 def test_add_event_with_heads_on_a_read_only_database_is_refused(layout):
     with Database.open(layout, write=True) as writable:
-        joint(writable, [("A.", "d", ["Ana"])])
+        joint(writable, [("A.", "d", ["Ana"], False)])
 
     with (
         Database.open(layout, write=False) as read_only,
         pytest.raises(StorageError, match="read only"),
     ):
-        joint(read_only, [("B.", "d", ["Ana"])])
+        joint(read_only, [("B.", "d", ["Ana"], False)])
 
 
 # ---------------------------------------------------------------- consultas
@@ -1226,12 +1321,15 @@ def test_heads_with_previous_returns_id_title_and_previous_by_id_in_one_query(db
 def test_head_descriptions_are_by_head_in_event_order_and_leave_out_non_heads(db):
     low, high = new_event(db), new_event(db)
     first = db.create_head(
-        "a", triggers=[Trigger(high, ("b",), "late"), Trigger(low, ("a",), "early")]
+        "a", triggers=[Trigger(high, ("b",), "late", True), Trigger(low, ("a",), "early", False)]
     )
-    second = db.create_head("b", triggers=[Trigger(low, ("a",), "other")])
+    second = db.create_head("b", triggers=[Trigger(low, ("a",), "other", False)])
     insert_memory(db)
 
-    assert db.head_descriptions() == {first: ["early", "late"], second: ["other"]}
+    assert db.head_descriptions() == {
+        first: [("early", False), ("late", True)],
+        second: [("other", False)],
+    }
 
 
 def test_ids_for_title_is_nfc_case_sensitive_and_empty_when_unknown(db):
@@ -1246,7 +1344,7 @@ def test_ids_for_title_is_nfc_case_sensitive_and_empty_when_unknown(db):
 def test_triggers_of_is_ordered_by_event_and_empty_for_an_unknown_id(db):
     low, high = new_event(db), new_event(db)
     memory_id = db.create_head(
-        "t", triggers=[Trigger(high, ("b",), "d"), Trigger(low, ("a",), "d")]
+        "t", triggers=[Trigger(high, ("b",), "d", False), Trigger(low, ("a",), "d", False)]
     )
 
     assert [t.event_id for t in db.triggers_of(memory_id)] == [low, high]

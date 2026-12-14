@@ -46,7 +46,7 @@ def seed(home: Path, *memories: tuple[str, list[str]], root: bool = False) -> No
     text = ". ".join(excerpt for _, excerpts in memories for excerpt in excerpts)
     with Store.open(Layout(home)) as store:
         _, ids = store.add_event_with_heads(
-            text, None, None, RECEIVED, [(t, "d", e) for t, e in memories]
+            text, None, None, RECEIVED, [(t, "d", e, False) for t, e in memories]
         )
         if root:
             for memory_id in ids:

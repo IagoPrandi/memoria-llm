@@ -61,7 +61,7 @@ def new_event(store: Store, text: str = "e") -> int:
 
 
 def new_head(store: Store, title: str = "t", text: str = "e") -> int:
-    return store.create_head(title, triggers=[Trigger(new_event(store, text), ("e",), "d")])
+    return store.create_head(title, triggers=[Trigger(new_event(store, text), ("e",), "d", False)])
 
 
 def apply(store: Store, outcome: str, new: int, target: int | None, **overrides) -> None:
@@ -419,9 +419,9 @@ def test_merge_and_supersede_refuse_the_new_memory_as_its_own_target(store, worl
 
 def test_merge_still_refuses_an_event_in_common(store):
     event = new_event(store, SECRET_TEXT)
-    head = store.create_head("a", triggers=[Trigger(event, ("e",), "d")])
+    head = store.create_head("a", triggers=[Trigger(event, ("e",), "d", False)])
     store.record_new_root(head, **META)
-    new = store.create_head(SECRET_TITLE, triggers=[Trigger(event, ("e",), "d")])
+    new = store.create_head(SECRET_TITLE, triggers=[Trigger(event, ("e",), "d", False)])
 
     refused(store, "shares events", "merge", new, head)
 
