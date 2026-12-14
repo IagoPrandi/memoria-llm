@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.9 em implementação** (14/12/2026): D-E8-15 decidida pelo responsável (paráfrase marca o `trigger` em vez de bloquear). Antes: M8.8 interrompida por `description` recusada (14/12/2026). |
+| Status | **M8.9 aprovada por critérios** (14/12/2026); M8.10 aguarda orçamento. Antes: M8.8 interrompida (14/12/2026). |
 
 ---
 
@@ -318,21 +318,23 @@ Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da 
 
 *Pedido do responsável (14/12/2026): “ao invés de bloquear, marque que o trigger com um tag que indique se houve parafrase ou não”.*
 
-- [ ] **M8.9 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.9 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M8.9.1** — `triggers.paraphrase` (INTEGER NOT NULL, 0 ou 1); `SCHEMA_VERSION = 4`; `Trigger` com `paraphrase`; `merged` copia; `check` e imutabilidade cobrem a coluna
-- [ ] **M8.9.2** — Extração: paráfrase pede nova tentativa como hoje; persistente, grava com `paraphrase = 1`; `description` vazia continua recusada
-- [ ] **M8.9.3** — Leitura: `list_heads` com o prefixo `[paraphrase] ` nas `description`s marcadas; `open_memory` com `paraphrase`; frase nas `INSTRUCTIONS`
-- [ ] **M8.9.4** — `eval`: `trigger`s marcados e `memory`s descartadas por pergunta e no `summary.json`
+- [x] **M8.9.1** — `triggers.paraphrase` (INTEGER NOT NULL, 0 ou 1); `SCHEMA_VERSION = 4`; `Trigger` com `paraphrase`; `merged` copia; `check` e imutabilidade cobrem a coluna — *`test_triggers_refuses_a_paraphrase_that_is_not_zero_or_one`, `test_merged_points_leaving_to_the_successor_and_copies_the_triggers_with_the_paraphrase_mark`, `test_broken_merge_reports_a_trigger_with_a_different_paraphrase_mark_at_the_destination`, `test_the_paraphrase_mark_of_a_stored_trigger_cannot_be_changed`*
+- [x] **M8.9.2** — Extração: paráfrase pede nova tentativa como hoje; persistente, grava com `paraphrase = 1`; `description` vazia continua recusada — *`test_a_persistent_foreign_word_in_the_description_is_saved_marked_as_paraphrase`, `test_a_persistent_foreign_word_in_the_description_saves_the_memory_marked_as_paraphrase`, `test_an_empty_description_is_retried_and_a_persistent_one_is_discarded_not_saved`*
+- [x] **M8.9.3** — Leitura: `list_heads` com o prefixo `[paraphrase] ` nas `description`s marcadas; `open_memory` com `paraphrase`; frase nas `INSTRUCTIONS` — *`test_list_heads_prefixes_the_marked_descriptions_and_keeps_triggers_as_strings`, `test_open_memory_of_a_consolidated_head`, `test_the_instructions_explain_the_paraphrase_prefix_right_after_the_triggers_sentence`*
+- [x] **M8.9.4** — `eval`: `trigger`s marcados e `memory`s descartadas por pergunta e no `summary.json` — *`test_marked_triggers_and_discarded_memories_are_counted_by_question_and_in_the_summary`, `test_a_result_json_without_the_paraphrase_counts_is_an_error_and_is_not_migrated`*
 
 **Critérios de aprovação**
 
-- [ ] Paráfrase persistente grava a `memory` com `paraphrase = 1`, nunca a descarta (mutação).
-- [ ] O banco recusa `paraphrase` fora de 0 e 1 e ausente; banco v3 recusado com a mensagem de recriar (mutação).
-- [ ] `merged` leva `paraphrase` ao destino (mutação).
-- [ ] `ruff`, formatação e suíte inteira limpos; cobertura na meta do projeto.
+- [x] Paráfrase persistente grava a `memory` com `paraphrase = 1`, nunca a descarta (mutação). — *`test_a_persistent_foreign_word_in_the_description_saves_the_memory_marked_as_paraphrase`; mutação 4 morta*
+- [x] O banco recusa `paraphrase` fora de 0 e 1 e ausente; banco v3 recusado com a mensagem de recriar (mutação). — *`test_triggers_refuses_a_paraphrase_that_is_not_zero_or_one`, `test_triggers_refuses_an_absent_or_null_paraphrase`, `test_an_older_database_is_refused_with_a_message_that_says_to_recreate_it` (versões 1 a 3); mutações 1 e 2 mortas*
+- [x] `merged` leva `paraphrase` ao destino (mutação). — *`test_merged_points_leaving_to_the_successor_and_copies_the_triggers_with_the_paraphrase_mark`; mutações 3 e 5 (`broken_merge`) mortas*
+- [x] `ruff`, formatação e suíte inteira limpos; cobertura na meta do projeto. — *1.128 passam em 68 s, cobertura 100%*
+
+*M8.9:* `add_event_with_heads` recebe `(title, description, excerpts, paraphrase)`; a paráfrase só pede nova tentativa (`Verification.paraphrased`) e não vira recusa; `title`s iguais ficam com a marca da `description` da primeira. `result.json` sem as contagens novas é `EvalError` (“use another --out”). Mutações em `scratchpad/m89/`: 5 de 5 mortas.
 
 ### M8.10 — Ensaio real e encerramento (proposta)
 

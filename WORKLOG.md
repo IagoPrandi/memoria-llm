@@ -4,6 +4,38 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.9 (Paráfrase marcada no trigger) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; sem correção). Commits `ede46ab` (código) e `docs(e8): M8.9 aprovada por critérios`, sem push. Conferência: M8.9 intermediário; `effort` high (esquema e dados persistidos); M8.9.1–M8.9.4 e 4 critérios com teste; suíte inteira reexecutada: 1.128 passaram, 79,7 s, cobertura 100%; mutações 5/5 (relatado pelo subagente); nada a decidir (refinos: API `(title, description, excerpts, paraphrase)`; contagem no `eval` só das `memory`s recém-gravadas); verificadores sem `FALHA`.
+
+**Branch:** `e8/sintese-list-heads`. Sem commit. Nenhuma chamada à API real. Mutações no rascunho (`scratchpad/m89/`).
+
+**Documentos abertos antes da tarefa:** M8.9 e D-E8-15 do PRD da E8; `db.py`, `surface.py`, `check.py`, `store.py`, `verify.py`, `extract.py`, `ingest.py`, `reader.py`, `mcp_server.py` e `evaluation/run.py`.
+
+Implementação por subagente Sonnet, esforço high (esquema e integridade de dados persistidos).
+
+| Submilestone | Entrega |
+|---|---|
+| M8.9.1 | `triggers.paraphrase` (INTEGER NOT NULL, CHECK 0/1), `SCHEMA_VERSION = 4`, `Trigger.paraphrase`, `merged` copia, `broken_merge` compara; imutabilidade já cobria a tabela inteira (teste novo do `UPDATE`) |
+| M8.9.2 | `verify_memories` aceita a `memory` com palavra fora marcada e lista a posição em `paraphrased`; `extract` pede nova tentativa por recusa ou paráfrase; depois de 2, grava marcada; `description` vazia segue recusada e o motivo `invalid description` vale só para ela |
+| M8.9.3 | `list_heads` com o prefixo `[paraphrase] `; `open_memory` com `paraphrase` booleano; frase nas `INSTRUCTIONS` e campo na descrição de `open_memory` |
+| M8.9.4 | `result.json` com `paraphrase_triggers` e `discarded_memories`; totais no `summary.json` e uma linha em `format_summary` |
+
+| Critério | Evidência |
+|---|---|
+| Paráfrase persistente grava marcada | `test_a_persistent_foreign_word_in_the_description_saves_the_memory_marked_as_paraphrase`; mutação 4 morta |
+| Banco recusa valor fora de 0 e 1 e ausente; v3 recusado | `test_triggers_refuses_a_paraphrase_that_is_not_zero_or_one`, `..._an_absent_or_null_paraphrase`, banco v1 a v3; mutações 1 e 2 mortas |
+| `merged` leva a marca | `test_merged_points_leaving_..._with_the_paraphrase_mark`; mutações 3 e 5 mortas |
+| Suíte | `ruff` e formatação limpos; 1.128 passam em 68 s; cobertura 100% |
+
+Mutações: 5 de 5 mortas (CHECK; NOT NULL; `merged` sem copiar; paráfrase descartada; `broken_merge` sem a marca).
+
+**Decisões e desvios:** `add_event_with_heads` recebe tuplas de 4 (`title`, `description`, `excerpts`, `paraphrase`), sem valor padrão; `head_descriptions()` devolve `(description, paraphrase)`; no `eval`, os `trigger`s marcados são contados logo depois de cada ingestão (sem duplicar as cópias do `merged`); `result.json` sem as contagens novas é `EvalError` (“use another --out”). Sem desvio da especificação.
+
+Pendente: aprovação da M8.9 e orçamento da M8.10.
+
+---
+
 ## 14/12/2026 — E8: D-E8-15 decidida; M8.9 e M8.10 incluídas
 
 **Branch:** `e8/sintese-list-heads`. Sem commit.
