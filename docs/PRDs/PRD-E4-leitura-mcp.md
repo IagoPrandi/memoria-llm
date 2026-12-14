@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E4** (§13.1), requisitos RF-22 a RF-26 (§7.4), RF-27 (só `serve`, §7.5), RNF-01 a RNF-03, RNF-05, RNF-07, RNF-08, risco R3, decisões D6, D7, D15, D17, D19, D21, D25 |
 | Pré-requisitos | E0, E1, E2, E5a e E3 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`) |
 | Branch | `e4/leitura-mcp`, criada a partir de `feat/memoria-llm` (tag `e4-leitura-mcp` no commit de merge) |
-| Status | **M4.4 concluída e aprovada por critérios** (13/12/2026): `llm-memory serve` por stdio; próximo: M4.5 (ensaio real). Antes: **M4.3 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M4.5 aprovada e Definition of Done assinada** (13/12/2026) pelo responsável (“aprovado, DoD assinada, pode fazer merge e tag”); merge e tag a seguir. Antes: **M4.5 entregue** (13/12/2026). |
 
 ---
 
@@ -96,6 +96,18 @@ Protótipo descartável `<rascunho>/e4/proto_srv.py` (as três ferramentas de le
 |---|---|---|---|
 | 14 | **Leitura completa por stdio** | 275 `head`s abertos, toda `previous` seguida até a raiz (profundidade máxima 1), 40 `event`s abertos: **375 chamadas, 0,96 s, 2,6 ms por chamada**; maior resposta 4.849 caracteres; **0** `siblings` duplicadas; `id` inexistente chega como erro com a mensagem | A §5.3 e a §5.5 se sustentam com dados reais |
 | 15 | **Resultado sem tipo vira só texto** | Ferramenta anotada `-> dict`: o SDK não gera esquema de saída nem `structuredContent`, só texto JSON indentado; 228.951 caracteres contra 191.564 em JSON compacto (**+19,5%**) | *M4.1:* resultados tipados (§5.5) |
+
+### 2.4 Medições da M4.5 (13/12/2026)
+
+Ensaio real com a API real: `llm-memory serve` por `stdio_client` do SDK `mcp` 2.3.0, pasta nova, 2 `ingest_event`.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 16 | **Ensaio real passa** | Rodada 1 de 3 (teto): *handshake* 3,9 s; `ingest_event` 1,74 s (`new_root` 2) e 5,31 s (`supersede` 1, `merge` 1, `pending` 2, `llm_error` nulo); `list_heads` 0,0 s; 4 `head`s; nenhuma ferramenta com erro | Critério de saída da E4 atendido na 1.ª rodada |
+| 17 | **Histórico lido pelo cliente** | `open_memory` 3 (*Marina moved from Curitiba to Florianópolis.*, `head`) → `previous` 1; `open_memory` 1: `state: "depths"`, *Marina lives in Curitiba.*, `previous` nulo; `open_event` 2 devolve o texto e 4 `siblings` | O valor antigo é lido sem escrita |
+| 18 | **`ingest_event` devolve `memory_ids` na ordem de criação, não o `head` novo** | `memory_ids` do 2.º `event` = [3, 4, 5, 6]; o último (6) foi fundido na 2 (`open_memory` recusa com *merged into 2*); o `head` com `previous` foi o 3. Duas recusas da regra 4 da `consolidation` (o `head` 1 já recebeu `merge` ou `supersede` no lote; não é a trava do servidor) deixaram 2 memórias `pending`, como na E3 (D-E3-8): o próximo `consolidate` as decide | Cliente deve achar o `head` por `list_heads` e `previous`, não pelo último id; o script do ensaio passou a percorrer os `head`s |
+| 19 | **Custo ≤ US$ 0,0103** | 4 chamadas inferidas (3 requisições HTTP no 2.º `event`, 1 no 1.º): 2 extrações × US$ 0,00045 + 2 `consolidation` × US$ 0,0047 (limite superior; 4 decisões no banco, todas com `claude-sonnet-5-5`) | 4,1% do orçamento de US$ 0,25 (D-E4-2); painel de uso do responsável pode conferir |
+| 20 | **`check`, suíte e credencial** | `check` código 0, *no problems found*; `ruff` limpo; suíte inteira (com `slow`) 927 aprovados, cobertura 100%: 55,4 s em 3.13 e 65,9 s em 3.12; ocorrências da credencial: 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, rascunho do ensaio e `git log --all -p` | Critérios de suíte e credencial atendidos |
 
 ## 3. Escopo
 
@@ -370,21 +382,21 @@ Objetivo: o servidor no fluxo principal (RF-27), testado por stdio real.
 Objetivo: um cliente MCP real conecta ao `llm-memory serve` com a API real, registra `event`s e lê
 o histórico de um `head` (critério de saída da E4).
 
-- [ ] **M4.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M4.5 aprovado** (13/12/2026, pelo responsável) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M4.5.1** — Script no rascunho com o `stdio_client` do SDK: `uv run llm-memory serve` sobre uma pasta nova; 2 `ingest_event` em que o 2.º muda um valor do 1.º; `list_heads`; `open_memory` do `head` novo, da `previous` e `open_event`
-- [ ] **M4.5.2** — Custo real medido e somado (D-E4-2); `check` sem problemas na pasta do ensaio
-- [ ] **M4.5.3** — Suíte inteira (com `slow`) em 3.13 e 3.12; busca da credencial; PRD mãe atualizado
+- [x] **M4.5.1** — Script no rascunho com o `stdio_client` do SDK: `uv run llm-memory serve` sobre uma pasta nova; 2 `ingest_event` em que o 2.º muda um valor do 1.º; `list_heads`; `open_memory` do `head` novo, da `previous` e `open_event` *`m4_5/ensaio.py`, `saida_1_*.json`; achados 16 a 18*
+- [x] **M4.5.2** — Custo real medido e somado (D-E4-2); `check` sem problemas na pasta do ensaio *achados 19 e 20; `llm-memory check` na `m4_5/dados_1`*
+- [x] **M4.5.3** — Suíte inteira (com `slow`) em 3.13 e 3.12; busca da credencial; PRD mãe atualizado *`m4_5/suite313.txt`, `m4_5/credencial.py`; PRD mãe: ***Pendente de autorização do responsável****
 
 **Critérios de aprovação**
 
-- [ ] O histórico do `head` é lido pelo cliente MCP: `open_memory` do `head` aponta a `previous`, e `open_memory` dela devolve o valor antigo.
-- [ ] Gasto real dentro de D-E4-2.
-- [ ] Suíte inteira verde em 3.13 e 3.12; cobertura ≥ 90%.
-- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saídas do ensaio e `git log --all -p`.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [x] O histórico do `head` é lido pelo cliente MCP: `open_memory` do `head` aponta a `previous`, e `open_memory` dela devolve o valor antigo. *`m4_5/saida_1_memory_head_3.json`, `saida_1_memory_previous.json`*
+- [x] Gasto real dentro de D-E4-2. *achado 19: ≤ US$ 0,0103 de US$ 0,25 (limite superior)*
+- [x] Suíte inteira verde em 3.13 e 3.12; cobertura ≥ 90%. *`uv run --no-sync pytest -q` (927 aprovados, 100%); `UV_PROJECT_ENVIRONMENT=<rascunho>/venv312 uv run --python 3.12 pytest -q` (927 aprovados, 100%)*
+- [x] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saídas do ensaio e `git log --all -p`. *`m4_5/credencial.py`: 0 em todos*
+- [x] Checklist da §8 completo e assinado pelo responsável. *assinada em 13/12/2026 (“aprovado, DoD assinada, pode fazer merge e tag”)*
 
 ### Resumo e sequência
 
@@ -399,13 +411,13 @@ o histórico de um `head` (critério de saída da E4).
 
 ## 8. Definition of Done da E4
 
-- [ ] Todos os critérios de M4.1–M4.5 marcados, com evidência.
-- [ ] Um cliente MCP conecta, registra um `event` e lê o histórico de um `head` (ensaio real).
-- [ ] Leitura sem escrita e sem consolidação; `merged` e `isolated` fora de alcance (D-E4-4).
-- [ ] Nenhuma chamada real à API na suíte; gasto real dentro de D-E4-2.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
-- [ ] Documentação suficiente para iniciar a E5b sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado (incluindo D17 com o limite medido).
+- [x] Todos os critérios de M4.1–M4.5 marcados, com evidência. *M4.1 a M4.4 marcados; M4.5 aprovada pelo responsável*
+- [x] Um cliente MCP conecta, registra um `event` e lê o histórico de um `head` (ensaio real). *`m4_5/ensaio.py`, `saida_1_*.json`*
+- [x] Leitura sem escrita e sem consolidação; `merged` e `isolated` fora de alcance (D-E4-4). *`test_reading_never_changes_the_database_file`, `test_open_memory_refuses_a_merged_memory_with_the_reason`, `test_open_memory_refuses_an_isolated_memory_with_the_reason`*
+- [x] Nenhuma chamada real à API na suíte; gasto real dentro de D-E4-2. *suíte com rede bloqueada e `FakeClient`; achado 19*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *`m4_5/credencial.py`*
+- [x] Documentação suficiente para iniciar a E5b sem contexto adicional (PRDs e WORKLOG; sem README). *PRDs e WORKLOG; PRD da E4 com §2.4*
+- [ ] Merge e tag realizados; PRD mãe atualizado (incluindo D17 com o limite medido). ***Pendente de autorização do responsável***
 
 ## 9. Decisões
 

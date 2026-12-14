@@ -4,6 +4,60 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E4: M4.5 aprovada; Definition of Done assinada
+
+**Branch:** `e4/leitura-mcp`. Commit `docs(e4)` de aprovação; merge e tag a seguir.
+
+**Documentos abertos antes da tarefa:** entrada “M4.5 — entregue”; §2.4, M4.5 e §8 do PRD da E4.
+
+O responsável: “aprovado, DoD assinada, pode fazer merge e tag”.
+
+| Item | Registro |
+|---|---|
+| M4.5 | Aprovada pelo responsável; revisão do orquestrador: suíte inteira com `slow` 927 aprovados em 60,3 s, cobertura 100%; `ruff` limpo |
+| Correção do orquestrador | Achado 18: as 2 recusas eram da regra 4 da `consolidation`, não da trava do servidor (texto corrigido no PRD) |
+| Definition of Done | Assinada; itens marcados com evidência, salvo “merge e tag”, marcado no encerramento |
+| Custo da E4 | ≤ US$ 0,0103 (limite superior) de US$ 0,25 (D-E4-2) |
+
+---
+
+## 13/12/2026 — E4: M4.5 (ensaio real e encerramento) — entregue
+
+**Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação da M4.5 e assinatura da DoD.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, a seção M4.5 e a §8 do `docs/PRDs/PRD-E4-leitura-mcp.md`, `tests/test_cli_serve.py`, `mcp_server.py`, o `proto_cli.py` do rascunho.
+
+**Custo real: ≤ US$ 0,0103 (limite superior) de US$ 0,25 (D-E4-2).** 2 extrações × US$ 0,00045 + 2 chamadas de `consolidation` × US$ 0,0047, contadas pelas 4 requisições HTTP e pela tabela `decisions`. O resultado do `ingest_event` não traz *tokens*; o painel de uso do responsável pode conferir o valor.
+
+**Implementação:** subagente Sonnet (esforço medium). Nenhuma alteração em código, testes, configuração, `pyproject.toml` ou `uv.lock`.
+
+| Submilestone | Entregue |
+|---|---|
+| M4.5.1 | `m4_5/ensaio.py`: `serve` por `stdio_client`, 2 `ingest_event`, `list_heads`, `open_memory` do `head` e da `previous`, `open_event` |
+| M4.5.2 | Custo somado (≤ US$ 0,0103); `check` código 0, *no problems found*, na pasta `dados_1` |
+| M4.5.3 | Suíte inteira em 3.13 e 3.12; busca da credencial; PRD da E4 atualizado (achados 16 a 20); PRD mãe pendente |
+
+### Evidências (critérios da M4.5)
+
+| Critério | Evidência |
+|---|---|
+| Histórico lido pelo cliente MCP | `open_memory` 3 tem `previous` 1; `open_memory` 1 é `depths` com *Marina lives in Curitiba.* (`saida_1_memory_head_3.json`, `saida_1_memory_previous.json`) |
+| Gasto dentro de D-E4-2 | ≤ US$ 0,0103 de US$ 0,25; 1 rodada de 3 |
+| Suíte verde em 3.13 e 3.12 | 927 aprovados nos dois; 55,4 s e 65,9 s; cobertura 100%; `ruff check` e `ruff format --check` limpos |
+| Credencial | 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, rascunho do ensaio e `git log --all -p` (`credencial.py`) |
+| Checklist da §8 | Notas de evidência escritas; assinatura pendente |
+
+### Decisões de implementação e desvios
+
+- Rodada 1: *handshake* 3,9 s; `ingest_event` 1,74 s (`new_root` 2) e 5,31 s (`supersede` 1, `merge` 1, `pending` 2, duas recusas da regra 4); leituras ≈ 0 s.
+- Desvio do script: o 1.º script abriu o último `memory_id` do 2.º `event` (6, fundido na 2; `open_memory` recusou com o motivo). O histórico existia (`head` 3 com `previous` 1). O script passou a percorrer os `head`s, e a leitura foi refeita sobre a mesma pasta, sem nova chamada à API (modo `ler`). `memory_ids` não indica o `head` novo (achado 18).
+- As 2 memórias `pending` do 2.º `event` ficaram para uma nova consolidação; `check` não as trata como problema.
+
+### Pendente
+
+- Aprovação da M4.5 e assinatura da DoD pelo responsável.
+- Merge `--no-ff`, tag e PRD mãe (incluindo D17 com o limite medido) pelo orquestrador e pelo responsável.
+
 ## 13/12/2026 — E4: M4.4 (`serve` na CLI) — entregue e aprovada por critérios
 
 **Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.
