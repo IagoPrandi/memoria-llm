@@ -66,7 +66,7 @@ class Store:
         occurred_at: str | None,
         source: str | None,
         received_at: str,
-        memories: Sequence[tuple[str, Sequence[str]]],
+        memories: Sequence[tuple[str, str, Sequence[str]]],
         *,
         hook: Hook | None = None,
     ) -> tuple[int, list[int]]:

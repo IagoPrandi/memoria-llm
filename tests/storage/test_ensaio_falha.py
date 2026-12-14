@@ -54,10 +54,10 @@ def case(tmp_path) -> tuple[Path, Ids]:
         first = store.add_event("evento a", None, None, RECEIVED_AT)
         second = store.add_event("evento b", None, None, RECEIVED_AT)
         spare = store.add_event("evento avulso", None, None, RECEIVED_AT)
-        leaving = store.create_head("Saindo", triggers=[Trigger(first, ("a",))])
-        successor = store.create_head("Sucessor", triggers=[Trigger(second, ("b",))])
+        leaving = store.create_head("Saindo", triggers=[Trigger(first, ("a",), "d")])
+        successor = store.create_head("Sucessor", triggers=[Trigger(second, ("b",), "d")])
         # sem um `trigger`, o `check` acusaria `event_without_trigger` (M2.2.4)
-        store.create_head("Avulso", triggers=[Trigger(spare, ("x",))])
+        store.create_head("Avulso", triggers=[Trigger(spare, ("x",), "d")])
     assert check(home) == []
     return home, Ids(leaving, successor, spare)
 
@@ -71,7 +71,7 @@ def snapshot(home: Path) -> list[str]:
 def run_operation(home: Path, ids: Ids, operation: str, hook) -> None:
     with Store.open(Layout(home)) as store:
         if operation == "create":
-            store.create_head("Novo", triggers=[Trigger(ids.spare_event, ("n",))], hook=hook)
+            store.create_head("Novo", triggers=[Trigger(ids.spare_event, ("n",), "d")], hook=hook)
             return
         isolated = operation == "isolated"
         store.exit_surface(
@@ -122,7 +122,7 @@ def test_a_failure_in_the_joint_write_leaves_the_database_as_it_was(case):
             None,
             None,
             RECEIVED_AT,
-            [("Ana lives in Santos.", ["Ana mora"])],
+            [("Ana lives in Santos.", "d", ["Ana mora"])],
             hook=fail_at_commit,
         )
 
@@ -160,7 +160,7 @@ def hook(name):
 
 store = Store.open(Layout(Path(home)))
 if operation == "create":
-    store.create_head("Novo", triggers=[Trigger(int(spare), ("n",))], hook=hook)
+    store.create_head("Novo", triggers=[Trigger(int(spare), ("n",), "d")], hook=hook)
 else:
     isolated = operation == "isolated"
     store.exit_surface(

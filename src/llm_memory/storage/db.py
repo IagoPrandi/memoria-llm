@@ -19,8 +19,9 @@ from typing import Any, Self
 from llm_memory.storage.errors import StorageError
 from llm_memory.storage.layout import Layout
 
-# v2 (E3, D-E3-3): acrescenta `decisions`. Sem migração: um banco v1 é recusado e deve ser recriado.
-SCHEMA_VERSION = 2
+# v2 (E3, D-E3-3): acrescenta `decisions`. v3 (E8, D-E8-2): acrescenta `triggers.description`.
+# Sem migração: um banco de outra versão é recusado e deve ser recriado.
+SCHEMA_VERSION = 3
 
 # Ponto de injeção de falha: chamado com o nome do ponto (`before_commit`); em produção é `None`.
 Hook = Callable[[str], None]
@@ -28,7 +29,7 @@ Hook = Callable[[str], None]
 # Quebras de linha de `str.splitlines()`; as duas últimas não são caracteres de controle (Zl, Zp).
 LINE_BREAKS = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
 
-# Esquema v2 (§5.0 da E1 mais a §5.3 da E3), uma instrução por item (executadas na mesma transação).
+# Esquema v3 (§5.0 da E1, §5.3 da E3 e §5.3 da E8), uma instrução por item (mesma transação).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     """CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +55,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
   event_id INTEGER NOT NULL REFERENCES events(id),
   memory_id INTEGER NOT NULL REFERENCES memory_ids(id),
   excerpts TEXT NOT NULL CHECK (json_valid(excerpts) AND json_type(excerpts) = 'array'),
+  description TEXT NOT NULL CHECK (length(description) > 0),
   PRIMARY KEY (event_id, memory_id)
 ) STRICT""",
     """CREATE TABLE heads (
@@ -101,10 +103,12 @@ class Event:
 
 @dataclass(frozen=True)
 class Trigger:
-    """Ligação de um `event` a uma `memory`, com os trechos (`excerpts`) que a motivaram."""
+    """Ligação de um `event` a uma `memory`, com os trechos (`excerpts`) que a motivaram e a
+    síntese deles (`description`, D-E8-2)."""
 
     event_id: int
     excerpts: tuple[str, ...]
+    description: str
 
 
 @dataclass(frozen=True)
@@ -313,9 +317,14 @@ class Database:
             (memory_id, title),
         )
         self.conn.executemany(
-            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, ?, ?)",
             [
-                (t.event_id, memory_id, json.dumps(list(t.excerpts), ensure_ascii=False))
+                (
+                    t.event_id,
+                    memory_id,
+                    json.dumps(list(t.excerpts), ensure_ascii=False),
+                    t.description,
+                )
                 for t in triggers
             ],
         )
@@ -349,23 +358,24 @@ class Database:
         occurred_at: str | None,
         source: str | None,
         received_at: str,
-        memories: Sequence[tuple[str, Sequence[str]]],
+        memories: Sequence[tuple[str, str, Sequence[str]]],
         *,
         hook: Hook | None = None,
     ) -> tuple[int, list[int]]:
         """Grava um `event` e os `head`s das suas `memory` numa única transação (D-E2-1).
 
-        `memories` é uma lista de `(title, excerpts)`. Recusa, antes da transação, a lista vazia,
-        `excerpts` vazio, `excerpt` vazio ou que não é substring de `text` e `title` inválido
-        (`normalize_title`); as mensagens trazem posições (a partir de 1), nunca o texto. Dentro
+        `memories` é uma lista de `(title, description, excerpts)`. Recusa, antes da transação, a
+        lista vazia, `excerpts` vazio, `excerpt` vazio ou que não é substring de `text`,
+        `description` vazia e `title` inválido (`normalize_title`); as mensagens trazem posições
+        (a partir de 1), nunca o texto. Dentro
         dela: o `event` e, por `memory`, o `id` em `memory_ids`, o `head` (`consolidated = 0`) e o
         `trigger`. Uma exceção (ou `hook`) antes do `COMMIT` não deixa `event`, `id`, `head` nem
         `trigger`. `hook("before_commit")` roda dentro. Devolve `(event_id, [memory_id, ...])`.
         """
         if not memories:
             raise StorageError(f"{self.path}: an event needs at least one memory")
-        prepared: list[tuple[str, tuple[str, ...]]] = []
-        for position, (title, excerpts) in enumerate(memories, start=1):
+        prepared: list[tuple[str, str, tuple[str, ...]]] = []
+        for position, (title, description, excerpts) in enumerate(memories, start=1):
             try:
                 normalized = normalize_title(title)
             except StorageError as error:
@@ -378,12 +388,14 @@ class Database:
                 raise StorageError(
                     f"{self.path}: memory {position} has an excerpt that is not in the event text"
                 )
-            prepared.append((normalized, tuple(excerpts)))
+            if not description:
+                raise StorageError(f"{self.path}: memory {position} has an empty description")
+            prepared.append((normalized, description, tuple(excerpts)))
         with self.transaction():
             event_id = self._insert_event(text, occurred_at, source, received_at)
             memory_ids = [
-                self._insert_head(title, [Trigger(event_id, excerpts)])
-                for title, excerpts in prepared
+                self._insert_head(title, [Trigger(event_id, excerpts, description)])
+                for title, description, excerpts in prepared
             ]
             if hook is not None:
                 hook("before_commit")
@@ -401,10 +413,14 @@ class Database:
     def triggers_of(self, memory_id: int) -> list[Trigger]:
         """`trigger`s de uma `memory` (`head` ou não), em ordem crescente de `event_id`."""
         rows = self._rows(
-            "SELECT event_id, excerpts FROM triggers WHERE memory_id = ? ORDER BY event_id",
+            "SELECT event_id, excerpts, description FROM triggers WHERE memory_id = ? "
+            "ORDER BY event_id",
             (memory_id,),
         )
-        return [Trigger(event_id, tuple(json.loads(excerpts))) for event_id, excerpts in rows]
+        return [
+            Trigger(event_id, tuple(json.loads(excerpts)), description)
+            for event_id, excerpts, description in rows
+        ]
 
     def get_memory(self, memory_id: int) -> MemoryRow | None:
         rows = self._rows(

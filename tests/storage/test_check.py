@@ -57,7 +57,7 @@ def new_event(store: Store, text: str = "sentinel event text") -> int:
 
 def make_head(store: Store, title: str, *excerpts: str) -> int:
     texts = excerpts or ("sentinel excerpt text",)
-    return store.create_head(title, triggers=[Trigger(new_event(store), texts)])
+    return store.create_head(title, triggers=[Trigger(new_event(store), texts, "d")])
 
 
 def build_rich(home: Path) -> Rich:
@@ -262,7 +262,8 @@ def test_hot_journal_alone_is_reported_even_over_a_corrupted_database(rich, home
 def test_sqlite_integrity_reports_a_foreign_key_violation(rich, home):
     def action(conn):
         conn.execute(
-            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (999999, ?, '[]')",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
+            "VALUES (999999, ?, '[]', 'd')",
             (rich.c1,),
         )
 
@@ -313,12 +314,12 @@ def test_sqlite_integrity_reports_a_table_that_cannot_be_read(rich, home):
     assert_only(home, "sqlite_integrity", "cannot read the database", "heads")
 
 
-@pytest.mark.parametrize("version", [0, 1, 3])
+@pytest.mark.parametrize("version", [0, 1, 2, 4])
 def test_unknown_schema_version_is_reported(rich, home, version):
     with closing(sqlite3.connect(home / "memory.db")) as conn:
         conn.execute(f"PRAGMA user_version = {version}")
 
-    assert_only(home, "unknown_schema_version", f"user_version is {version}", "expected 2")
+    assert_only(home, "unknown_schema_version", f"user_version is {version}", "expected 3")
 
 
 def test_unknown_schema_version_skips_the_other_checks(rich, home):
@@ -328,7 +329,7 @@ def test_unknown_schema_version_skips_the_other_checks(rich, home):
         drop_triggers=("triggers_no_delete",),
     )
     with closing(sqlite3.connect(home / "memory.db")) as conn:
-        conn.execute("PRAGMA user_version = 3")
+        conn.execute("PRAGMA user_version = 4")
 
     assert_only(home, "unknown_schema_version")
 
@@ -414,6 +415,19 @@ def test_broken_merge_reports_a_trigger_with_different_excerpts_at_the_destinati
     assert_only(home, "broken_merge", f"memory {rich.m1} is merged into {rich.d1}", "different")
 
 
+def test_broken_merge_reports_a_trigger_with_a_different_description_at_the_destination(rich, home):
+    def action(conn):
+        conn.execute(
+            "UPDATE triggers SET description = 'outra' WHERE memory_id = ? AND event_id IN "
+            "(SELECT event_id FROM triggers WHERE memory_id = ?)",
+            (rich.d1, rich.m1),
+        )
+
+    mutate_db(home, action, drop_triggers=("triggers_no_update",))
+
+    assert_only(home, "broken_merge", f"memory {rich.m1} is merged into {rich.d1}", "different")
+
+
 def test_head_without_trigger_reports_a_head_with_no_trigger(rich, home):
     def action(conn):
         # o `event` do `head` continua com um `trigger` (para o outro `head`): só um problema
@@ -421,7 +435,8 @@ def test_head_without_trigger_reports_a_head_with_no_trigger(rich, home):
             "SELECT event_id FROM triggers WHERE memory_id = ?", (rich.lone,)
         ).fetchone()[0]
         conn.execute(
-            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, '[]')",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
+            "VALUES (?, ?, '[]', 'd')",
             (event_id, rich.a),
         )
         conn.execute("DELETE FROM triggers WHERE memory_id = ?", (rich.lone,))
@@ -439,7 +454,8 @@ def test_orphan_trigger_reports_triggers_of_an_id_that_is_neither_a_head_nor_in_
         events = [row[0] for row in conn.execute("SELECT id FROM events ORDER BY id LIMIT 2")]
         for event_id in events:
             conn.execute(
-                "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, '[]')",
+                "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
+                "VALUES (?, ?, '[]', 'd')",
                 (event_id, orphan),
             )
 
@@ -486,7 +502,9 @@ def test_event_without_trigger_reports_each_event_in_id_order_and_nothing_else(r
 def test_an_event_alone_after_add_event_is_reported_after_a_clean_state(tmp_path):
     home = tmp_path / "data"
     with Store.open(Layout(home)) as store:
-        store.add_event_with_heads("Ana lives in Santos", None, None, RECEIVED_AT, [("T", ["Ana"])])
+        store.add_event_with_heads(
+            "Ana lives in Santos", None, None, RECEIVED_AT, [("T", "d", ["Ana"])]
+        )
         assert check(home) == []
         lone = new_event(store)
 
@@ -501,7 +519,10 @@ def test_a_joint_write_leaves_no_problem_for_check(tmp_path):
             None,
             None,
             RECEIVED_AT,
-            [("Ana lives in Santos.", ["Ana lives in Santos"]), ("Bia lives in Recife.", ["Bia"])],
+            [
+                ("Ana lives in Santos.", "d", ["Ana lives in Santos"]),
+                ("Bia lives in Recife.", "d", ["Bia"]),
+            ],
         )
 
     assert check(home) == []
@@ -534,7 +555,9 @@ def corrupt_a_lot(home: Path, rich: Rich) -> None:
         conn.execute("DELETE FROM triggers WHERE memory_id = ?", (rich.lone,))
         orphan = conn.execute("INSERT INTO memory_ids DEFAULT VALUES").lastrowid
         conn.execute(
-            "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (1, ?, '[]')", (orphan,)
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description) "
+            "VALUES (1, ?, '[]', 'd')",
+            (orphan,),
         )
 
     mutate_db(home, action, drop_triggers=("triggers_no_delete",))

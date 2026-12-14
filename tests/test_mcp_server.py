@@ -56,7 +56,9 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
     """Um `event` com as `memory` dadas, `new_root` (ou `pending` se `root` for falso)."""
     text = ". ".join(excerpt for _, excerpts in memories for excerpt in excerpts)
     with Store.open(Layout(config.home)) as store:
-        _, ids = store.add_event_with_heads(text, "2026-12-01", "chat", RECEIVED, list(memories))
+        _, ids = store.add_event_with_heads(
+            text, "2026-12-01", "chat", RECEIVED, [(t, "d", e) for t, e in memories]
+        )
         if root:
             for memory_id in ids:
                 store.record_new_root(
@@ -65,7 +67,9 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
 
 
 def extraction(*memories: tuple[str, list[str]]) -> FakeClient:
-    return FakeClient([{"memories": [{"title": t, "excerpts": e} for t, e in memories]}])
+    return FakeClient(
+        [{"memories": [{"title": t, "description": "d", "excerpts": e} for t, e in memories]}]
+    )
 
 
 def clients(*scripted: FakeClient):
@@ -198,7 +202,7 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     long_text = "needle " + "a" * EVENT_FULL_LIMIT
     with Store.open(Layout(config.home)) as store:
         _, (new_id,) = store.add_event_with_heads(
-            long_text, None, None, RECEIVED, [(NEW[0], ["needle"])]
+            long_text, None, None, RECEIVED, [(NEW[0], "d", ["needle"])]
         )
         store.record_supersede(new_id, 1, linked_by="ingestion", model="m", decided_at=RECEIVED)
     server = build_server(config, clients())
@@ -345,7 +349,11 @@ def prepare(config, how: str):
         server = build_server(config, clients())
         return server, "ingest_event", {"text": "   "}, None
     if how == "no_valid_memory":
-        reply = {"memories": [{"title": NEW[0], "excerpts": ["Ana resolveu ir para Santos"]}]}
+        reply = {
+            "memories": [
+                {"title": NEW[0], "description": "d", "excerpts": ["Ana resolveu ir para Santos"]}
+            ]
+        }
         bad = FakeClient([reply] * 3)  # a extração tenta de novo duas vezes
         server = build_server(config, clients(bad, FakeClient([])))
         return server, "ingest_event", {"text": TEXT}, "no valid memory was extracted"
@@ -396,7 +404,9 @@ def test_an_unexpected_exception_does_not_leak_its_message(config):
 
 class SlowExtraction(FakeClient):
     def __init__(self):
-        super().__init__([{"memories": [{"title": NEW[0], "excerpts": NEW[1]}]}])
+        super().__init__(
+            [{"memories": [{"title": NEW[0], "description": "d", "excerpts": NEW[1]}]}]
+        )
 
     def complete_json(self, *, system, messages, schema):
         time.sleep(0.15)

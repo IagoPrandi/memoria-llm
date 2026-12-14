@@ -172,7 +172,8 @@ def _broken_merges(db: sqlite3.Connection) -> list[Problem]:
         "SELECT m.id, m.merged_into, t.event_id FROM memories m "
         "JOIN triggers t ON t.memory_id = m.id WHERE m.merged_into IS NOT NULL "
         "AND NOT EXISTS (SELECT 1 FROM triggers d WHERE d.memory_id = m.merged_into "
-        "AND d.event_id = t.event_id AND d.excerpts = t.excerpts) "
+        "AND d.event_id = t.event_id AND d.excerpts = t.excerpts "
+        "AND d.description = t.description) "
         "ORDER BY m.id, t.event_id"
     ):
         if memory_id not in lost:

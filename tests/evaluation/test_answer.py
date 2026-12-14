@@ -26,11 +26,11 @@ OCCURRED = "2023-05-02T07:15:00"
 DATES = ["2023-05-02T07:15:00", "2023-06-20T18:30:00", "2023-06-01T09:00:00"]
 EVENTS = [
     [
-        ("The user swims 20 laps.", ["I swim 20 laps"]),
-        ("The user owns a dog.", ["a dog named Rex"]),
+        ("The user swims 20 laps.", "d", ["I swim 20 laps"]),
+        ("The user owns a dog.", "d", ["a dog named Rex"]),
     ],
-    [("The user swims 40 laps.", ["I swim 40 laps", "forty now"])],
-    [("The user bought goggles.", ["new goggles"])],
+    [("The user swims 40 laps.", "d", ["I swim 40 laps", "forty now"])],
+    [("The user bought goggles.", "d", ["new goggles"])],
 ]
 
 
@@ -44,7 +44,7 @@ def store(tmp_path):
 def succession_store(store):
     """`memory` 1 e 2 (event 1), 3 (event 2) e 4 (event 3); a 1 é superada pela 3."""
     for memories, occurred_at in zip(EVENTS, DATES, strict=True):
-        text = ". ".join(excerpt for _, excerpts in memories for excerpt in excerpts)
+        text = ". ".join(excerpt for _, _, excerpts in memories for excerpt in excerpts)
         store.add_event_with_heads(text, occurred_at, "s", RECEIVED, memories)
     store.exit_surface(1, kind="superseded", successor=3, linked_by="ingestion")
     return store
@@ -114,7 +114,7 @@ def test_flat_dated_refuses_an_id_that_is_not_a_superseded_memory(succession_sto
 
 
 def test_flat_dated_refuses_an_event_without_occurred_at(store):
-    store.add_event_with_heads("fact x", None, "s", RECEIVED, [("Title.", ["x"])])
+    store.add_event_with_heads("fact x", None, "s", RECEIVED, [("Title.", "d", ["x"])])
 
     with pytest.raises(ValueError, match="event 1 of memory 1 has no occurred_at"):
         build_context(store, FLAT_DATED, [])
@@ -167,7 +167,11 @@ def test_flat_dated_with_the_merged_and_isolated_memories_has_every_memory_once(
     """1 superada pela 2; 3 é `isolated` (tardia da 1); 4 é `merged` na 2: nenhuma fica de fora."""
     for n, day in enumerate(("01", "05", "09", "03"), start=1):
         store.add_event_with_heads(
-            f"fact x{n}", f"2023-05-{day}T10:00:00", "s", RECEIVED, [(f"Title {n}.", [f"x{n}"])]
+            f"fact x{n}",
+            f"2023-05-{day}T10:00:00",
+            "s",
+            RECEIVED,
+            [(f"Title {n}.", "d", [f"x{n}"])],
         )
     kwargs = {"linked_by": "ingestion", "model": "m", "decided_at": RECEIVED}
     store.record_new_root(1, **kwargs)

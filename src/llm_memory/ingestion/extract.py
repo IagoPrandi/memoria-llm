@@ -32,9 +32,13 @@ SCHEMA = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["title", "excerpts"],
+                "required": ["title", "description", "excerpts"],
                 "properties": {
                     "title": {"type": "string"},
+                    "description": {
+                        "type": "string",
+                        "description": "terse synthesis of the excerpts",
+                    },
                     "excerpts": {"type": "array", "items": {"type": "string"}},
                 },
             },
@@ -96,7 +100,10 @@ def extract(client: LLMClient, text: str) -> ExtractionResult:
         calls += 1
         input_tokens += reply.input_tokens
         output_tokens += reply.output_tokens
-        drafts = [(item["title"], item["excerpts"]) for item in reply.data["memories"]]
+        drafts = [
+            (item["title"], item["description"], item["excerpts"])
+            for item in reply.data["memories"]
+        ]
         verification = verify_memories(text, drafts)
         if not verification.refusals or calls > MAX_RETRIES:
             break

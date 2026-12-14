@@ -12,7 +12,9 @@ SENTINEL = "sentinel-text-must-not-appear"
 
 
 def reply(*memories):
-    return {"memories": [{"title": t, "excerpts": list(e)} for t, e in memories]}
+    return {
+        "memories": [{"title": t, "description": "d", "excerpts": list(e)} for t, e in memories]
+    }
 
 
 GOOD_1 = ("Ana moved to Santos.", ["decidiu se mudar para Santos"])
@@ -50,6 +52,7 @@ def test_a_literal_reply_saves_the_event_and_its_memories(store):
     ).fetchone()
     assert row[:3] == (TEXT, "2026-01-02", "chat")
     assert row[3].endswith("Z")
+    assert [store.triggers_of(i)[0].description for i in result.memory_ids] == ["d", "d"]
 
 
 def test_the_text_is_normalized_before_the_call_and_the_save(store):

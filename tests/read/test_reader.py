@@ -37,11 +37,15 @@ class World:
 @pytest.fixture
 def world(store) -> World:
     first_event, (old,) = store.add_event_with_heads(
-        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", ["I live in Rio"])]
+        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", "d", ["I live in Rio"])]
     )
     store.record_new_root(old, **DECISION)
     _, (home,) = store.add_event_with_heads(
-        "Now I live in Lisbon.", None, None, STAMP, [("Lives in Lisbon", ["Now I live in Lisbon"])]
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "d", ["Now I live in Lisbon"])],
     )
     store.record_supersede(home, old, **DECISION)
     batch_event, (pending, merged, isolated) = store.add_event_with_heads(
@@ -50,9 +54,9 @@ def world(store) -> World:
         None,
         STAMP,
         [
-            ("Likes sun", ["Lisbon is sunny"]),
-            ("Likes Lisbon", ["I like Lisbon"]),
-            ("Rio was hot", ["Rio was hot"]),
+            ("Likes sun", "d", ["Lisbon is sunny"]),
+            ("Likes Lisbon", "d", ["I like Lisbon"]),
+            ("Rio was hot", "d", ["Rio was hot"]),
         ],
     )
     store.record_merge(merged, home, **DECISION)
@@ -170,13 +174,13 @@ def test_open_memory_leaves_the_database_file_unchanged(store, world, tmp_path):
 
 def test_open_memory_events_come_in_event_id_order_with_the_date_of_occurred_at(store):
     first, (_,) = store.add_event_with_heads(
-        "one A", "2026-12-01T10:00:00Z", None, STAMP, [("Shared", ["A"])]
+        "one A", "2026-12-01T10:00:00Z", None, STAMP, [("Shared", "d", ["A"])]
     )
     second, (shared,) = store.add_event_with_heads(
-        "two B", None, None, STAMP, [("Shared again", ["B"])]
+        "two B", None, None, STAMP, [("Shared again", "d", ["B"])]
     )
     store.db.conn.execute(
-        "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description) VALUES (?, ?, ?, 'd')",
         (first, shared, '["one"]'),
     )
 
@@ -225,7 +229,7 @@ def test_readable_siblings_leaves_out_merged_and_isolated(store, world):
 
 def long_event(store, text: str, excerpts: list[str], occurred_at=None) -> tuple[int, int]:
     event_id, (memory_id,) = store.add_event_with_heads(
-        text, occurred_at, None, STAMP, [("Long", excerpts)]
+        text, occurred_at, None, STAMP, [("Long", "d", excerpts)]
     )
     return event_id, memory_id
 
@@ -351,7 +355,9 @@ def test_a_previous_that_does_not_exist_is_a_read_error(store, world, monkeypatc
 
 @pytest.mark.slow
 def test_list_heads_with_5000_heads_takes_under_one_second(store):
-    store.add_event_with_heads("x", None, None, STAMP, [(f"Title {n}", ["x"]) for n in range(5000)])
+    store.add_event_with_heads(
+        "x", None, None, STAMP, [(f"Title {n}", "d", ["x"]) for n in range(5000)]
+    )
 
     start = perf_counter()
     result = list_heads(store)

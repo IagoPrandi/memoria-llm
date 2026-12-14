@@ -26,7 +26,7 @@ def new_event(store: Store, text: str = "e") -> int:
 def new_head(store: Store, title: str = "t", *events: int, excerpts=("x",)) -> int:
     if not events:
         events = (new_event(store),)
-    return store.create_head(title, triggers=[Trigger(e, excerpts) for e in events])
+    return store.create_head(title, triggers=[Trigger(e, excerpts, "d") for e in events])
 
 
 def memory_columns(store: Store, memory_id: int) -> tuple:
@@ -190,7 +190,9 @@ def test_superseded_with_a_successor_that_already_has_a_previous_is_refused(stor
 def test_merged_with_an_event_in_common_with_the_successor_is_refused(store):
     shared, own = new_event(store), new_event(store)
     leaving = new_head(store, "a", shared)
-    successor = store.create_head("b", triggers=[Trigger(shared, ("y",)), Trigger(own, ("z",))])
+    successor = store.create_head(
+        "b", triggers=[Trigger(shared, ("y",), "d"), Trigger(own, ("z",), "d")]
+    )
 
     refused(
         store,
@@ -254,8 +256,10 @@ def test_isolated_moves_leaving_to_memories_as_isolated_and_touches_no_other_hea
 
 def test_merged_points_leaving_to_the_successor_and_copies_the_triggers(store):
     first, second, third = new_event(store), new_event(store), new_event(store)
-    leaving = store.create_head("a", triggers=[Trigger(first, ("a1", "a2")), Trigger(second, ())])
-    successor = store.create_head("b", triggers=[Trigger(third, ("b1",))])
+    leaving = store.create_head(
+        "a", triggers=[Trigger(first, ("a1", "a2"), "da1"), Trigger(second, (), "da2")]
+    )
+    successor = store.create_head("b", triggers=[Trigger(third, ("b1",), "db1")])
     successor_before = store.get_head(successor)
 
     store.exit_surface(leaving, kind="merged", successor=successor, linked_by="periodic")
@@ -264,11 +268,14 @@ def test_merged_points_leaving_to_the_successor_and_copies_the_triggers(store):
     assert store.get_head(leaving) is None
     assert store.get_head(successor) == successor_before  # `consolidated` não muda em `merged`
     assert store.triggers_of(successor) == [
-        Trigger(first, ("a1", "a2")),
-        Trigger(second, ()),
-        Trigger(third, ("b1",)),
+        Trigger(first, ("a1", "a2"), "da1"),
+        Trigger(second, (), "da2"),
+        Trigger(third, ("b1",), "db1"),
     ]
-    assert store.triggers_of(leaving) == [Trigger(first, ("a1", "a2")), Trigger(second, ())]
+    assert store.triggers_of(leaving) == [
+        Trigger(first, ("a1", "a2"), "da1"),
+        Trigger(second, (), "da2"),
+    ]
     assert check(store.db.path.parent) == []
 
 

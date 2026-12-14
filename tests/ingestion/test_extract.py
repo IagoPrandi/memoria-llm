@@ -18,7 +18,10 @@ RETRY_TAIL = (
 
 def reply(*memories):
     return {
-        "memories": [{"title": title, "excerpts": list(excerpts)} for title, excerpts in memories]
+        "memories": [
+            {"title": title, "description": "d", "excerpts": list(excerpts)}
+            for title, excerpts in memories
+        ]
     }
 
 
@@ -33,11 +36,18 @@ def test_a_fully_literal_reply_needs_one_call():
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Ana moved to Santos.", ("decidiu se mudar para Santos",)),
-        ("Bia lives in Recife.", ("Bia continua em Recife",)),
+        ("Ana moved to Santos.", "d", ("decidiu se mudar para Santos",)),
+        ("Bia lives in Recife.", "d", ("Bia continua em Recife",)),
     )
     assert (result.calls, result.discarded, result.discard_reasons) == (1, 0, ())
     assert (result.input_tokens, result.output_tokens) == (100, 10)
+
+
+def test_the_output_schema_requires_a_string_description():
+    item = SCHEMA["properties"]["memories"]["items"]
+
+    assert item["required"] == ["title", "description", "excerpts"]
+    assert item["properties"]["description"]["type"] == "string"
 
 
 def test_the_first_call_sends_the_prompt_the_schema_and_the_event():
@@ -83,7 +93,7 @@ def test_a_paraphrase_is_fixed_by_the_second_retry():
 
     result = extract(client, TEXT)
 
-    assert result.memories == (("Ana moved to Santos.", ("decidiu se mudar para Santos",)),)
+    assert result.memories == (("Ana moved to Santos.", "d", ("decidiu se mudar para Santos",)),)
     assert (result.calls, result.discarded) == (3, 0)
     assert len(client.calls[2]["messages"]) == 5
 
@@ -93,7 +103,7 @@ def test_a_paraphrase_after_two_retries_discards_only_that_memory():
 
     result = extract(client, TEXT)
 
-    assert result.memories == (("Bia lives in Recife.", ("Bia continua em Recife",)),)
+    assert result.memories == (("Bia lives in Recife.", "d", ("Bia continua em Recife",)),)
     assert (result.calls, result.discarded) == (MAX_RETRIES + 1, 1)
     assert result.discard_reasons == ("excerpts not literal",)
     assert len(client.calls) == 3  # o FakeClient falharia numa 4.ª chamada
@@ -144,7 +154,7 @@ def test_equal_titles_become_one_memory():
     result = extract(client, TEXT)
 
     assert result.memories == (
-        ("Ana moved to Santos.", ("decidiu se mudar para Santos", "Bia continua em Recife")),
+        ("Ana moved to Santos.", "d", ("decidiu se mudar para Santos", "Bia continua em Recife")),
     )
 
 

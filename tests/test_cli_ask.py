@@ -28,7 +28,11 @@ def home(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv(HOME_VAR, str(path))
     with Store.open(Layout(path)) as store:
         store.add_event_with_heads(
-            "Ana mora no Rio.", None, None, "2026-12-13T00:00:00Z", [("Ana lives in Rio.", ["Ana"])]
+            "Ana mora no Rio.",
+            None,
+            None,
+            "2026-12-13T00:00:00Z",
+            [("Ana lives in Rio.", "d", ["Ana"])],
         )
     return path
 
