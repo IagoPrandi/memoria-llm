@@ -3,6 +3,26 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+
+## 14/12/2026 — Teste descartável: `description` no `trigger` (A/B, antes de uma etapa)
+
+**Branch:** `e7/harness-conferencia` (E7 aguarda a assinatura da DoD). Nenhum código no repositório; scripts e saídas no rascunho (`trigger_ab/run_ab.py`, `analyze.py`, `out/`).
+
+Pedido do responsável: síntese telegráfica dos `excerpts` no `trigger`, só no `open_memory`, testada antes de virar etapa (“17 jan 2020;Ana se mudou rio de janeiro”). **Custo real autorizado:** US$ 1,20, teto 1,15, uma execução. O responsável: “rode com as 7 perguntas”.
+
+| Item | Registro |
+|---|---|
+| Desenho | Extração com campo `description` (Haiku); ingestão uma vez; A = `open_memory` atual, B = `trigger` como `{event_id, description, excerpts}`; mesma resposta conferida do *harness*; juiz único |
+| Perguntas | `ba61f0b9`, `42ec0761`, `5c40ec5b`, `26bdc477`, `07741c45`, `0ddfec37`, `69fee5aa`; 10 distratores (12 sessões) |
+| Gasto | US$ 0,9153: extração 0,0486; `consolidation` 0,4386; A 0,2080; B 0,1991; juiz 0,0210 |
+| Resultado | A 6/7 `correct`, B 6/7; rótulos idênticos nas 7; limite nunca atingido; `check` sem problemas nos 7 bancos |
+| Único erro | `26bdc477` (A e B `other_version`): `title` da `memory` nova perdeu “five trips” (a `description` guardou), `consolidation` deu `new_root` sem ligar à antiga e o agente nunca a abriu: causa antes do `open_memory` |
+| `description` | 464 em 84 `event`s, nenhuma vazia; 19% sem `;`, 20% com artigo ou verbo de ligação; 72% não mais longas que o `title`; 54% com palavras fora dos `excerpts` (rótulos, paráfrases e extrapolações do resto do `event`; nenhum número ou nome inventado na amostra) |
+| Custo da mudança | Extração US$ 0,00058 por `event` (E7: 0,00039, +48%; 5% do total); leitura B ≈ A |
+
+Conclusão: com a síntese só no `open_memory`, nenhuma diferença em 7 perguntas; o erro medido nasce no `title` e na `consolidation`, que a síntese não alcança nesse ponto.
+
+---
 ## 14/12/2026 — E7: M7.5 (Ensaio real e encerramento) — entregue
 
 **Branch:** `e7/harness-conferencia` (sem commit). **Documentos abertos:** `docs/PRDs/PRD-E7-harness-conferencia.md` (seção 2.4, achados 9 a 16; M7.5, §8 e D-E7-1 com notas e caixas desmarcadas), este `WORKLOG.md`. PRD mãe intocado.
