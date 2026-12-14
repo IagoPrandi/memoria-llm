@@ -25,6 +25,7 @@ class HeadItem(TypedDict):
 
 
 class HeadListItem(HeadItem):
+    triggers: NotRequired[list[str]]  # `description`s por `event_id` (D-E8-4); ausente sem triggers
     previous: NotRequired[int]  # só quando o `head` tem `previous`
 
 
@@ -34,6 +35,7 @@ class HeadList(TypedDict):
 
 class TriggerView(TypedDict):
     event_id: int
+    description: str
     excerpts: list[str]
 
 
@@ -67,11 +69,16 @@ def _items(rows: list[tuple[int, str]]) -> list[HeadItem]:
     return [{"id": id_, "title": title} for id_, title in rows]
 
 
-def list_heads(store: Store) -> HeadList:
-    """Todos os `head`s (`pending` incluídos), por `id`."""
+def list_heads(store: Store, *, with_triggers: bool = True) -> HeadList:
+    """Todos os `head`s (`pending` incluídos), por `id`, cada um com as `description`s dos seus
+    `trigger`s em ordem de `event_id` (D-E8-4); `with_triggers=False` devolve o formato sem elas.
+    """
     heads: list[HeadListItem] = []
+    descriptions = store.head_descriptions() if with_triggers else {}
     for id_, title, previous in store.heads_with_previous():
         head: HeadListItem = {"id": id_, "title": title}
+        if with_triggers:
+            head["triggers"] = descriptions[id_]
         if previous is not None:
             head["previous"] = previous
         heads.append(head)
@@ -144,7 +151,10 @@ def open_memory(store: Store, memory_id: int) -> MemoryView:
         "state": state,
         "consolidated": consolidated,
         "previous": previous,
-        "triggers": [{"event_id": t.event_id, "excerpts": list(t.excerpts)} for t in triggers],
+        "triggers": [
+            {"event_id": t.event_id, "description": t.description, "excerpts": list(t.excerpts)}
+            for t in triggers
+        ],
         "events": [_event_text(store, memory_id, t.event_id, t.excerpts) for t in triggers],
     }
     if previous is not None:

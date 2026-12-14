@@ -1223,6 +1223,17 @@ def test_heads_with_previous_returns_id_title_and_previous_by_id_in_one_query(db
     ]
 
 
+def test_head_descriptions_are_by_head_in_event_order_and_leave_out_non_heads(db):
+    low, high = new_event(db), new_event(db)
+    first = db.create_head(
+        "a", triggers=[Trigger(high, ("b",), "late"), Trigger(low, ("a",), "early")]
+    )
+    second = db.create_head("b", triggers=[Trigger(low, ("a",), "other")])
+    insert_memory(db)
+
+    assert db.head_descriptions() == {first: ["early", "late"], second: ["other"]}
+
+
 def test_ids_for_title_is_nfc_case_sensitive_and_empty_when_unknown(db):
     lower = new_head(db, title="café")
     upper = new_head(db, title="Café")

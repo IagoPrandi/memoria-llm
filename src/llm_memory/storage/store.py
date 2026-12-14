@@ -180,6 +180,10 @@ class Store:
         """`(id, title, previous_id)` dos `head`s, por `id`: a base do `list_heads` (M6.3)."""
         return self.db.heads_with_previous()
 
+    def head_descriptions(self) -> dict[int, list[str]]:
+        """`description`s dos `trigger`s de cada `head`, por `event_id`: a base do `list_heads`."""
+        return self.db.head_descriptions()
+
     def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:
         """`(id, title)` das `memory` legíveis com `trigger` do `event`, por `id`."""
         return self.db.readable_siblings(event_id)

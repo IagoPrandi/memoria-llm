@@ -28,9 +28,11 @@ from llm_memory.storage import Database, Layout, StorageError, Store
 
 INSTRUCTIONS = (
     "Long-term memory about the user, kept as chains of versions. list_heads gives the current "
-    "memories (heads) by title; titles only help you choose, they are not the memory. A head "
+    "memories (heads) by title and, for each, `triggers`: a terse synthesis of each passage the "
+    "memory came from; titles and triggers help you choose, they are not the memory. A head "
     "with `previous` has older versions of the same fact, which were replaced and are not in the "
-    "list. To recall: pick every memory whose title relates to the question and open it with "
+    "list. To recall: pick every memory whose title or triggers relate to the question and open "
+    "it with "
     "open_memory before answering; it loads the memory, its excerpts and the full text and date "
     "of every event (conversation) it came from. When the question is about an earlier, "
     "previous, original or former value, about what came before something, or about how "
@@ -44,13 +46,13 @@ INSTRUCTIONS = (
 # Descrições das ferramentas de leitura: o servidor e o agente da avaliação (E5b) usam este texto.
 READ_TOOL_DESCRIPTIONS = {
     "list_heads": (
-        "List every head memory as {id, title}, plus `previous` (id) when the head has older "
-        "versions."
+        "List every head memory as {id, title, triggers}, plus `previous` (id) when the head has "
+        "older versions."
     ),
     "open_memory": (
         "Open one memory: title, state, `previous` (id and title of the older version it "
-        "replaced or branched from), its triggers (event ids with excerpts) and the date and "
-        "text of each event it came from (cut around the excerpts when the event is long)."
+        "replaced or branched from), its triggers (event id, description and excerpts) and the "
+        "date and text of each event it came from (cut around the excerpts when the event is long)."
     ),
     "open_event": (
         "Open one event whole: its full text, metadata and the readable memories it triggered. "

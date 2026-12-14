@@ -144,17 +144,24 @@ def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(confi
         "open it with open_memory before answering; it loads the memory, its excerpts and the "
         "full text and date of every event (conversation) it came from."
     ) in instructions
+    assert (
+        "list_heads gives the current memories (heads) by title and, for each, `triggers`: a "
+        "terse synthesis of each passage the memory came from; titles and triggers help you "
+        "choose, they are not the memory."
+    ) in instructions
+    assert "pick every memory whose title or triggers relate to the question" in instructions
     assert "never compute or guess an older value from the current one" in instructions
     assert instructions.endswith("To remember a conversation, call ingest_event with its text.")
     assert READ_TOOL_DESCRIPTIONS == {
         "list_heads": (
-            "List every head memory as {id, title}, plus `previous` (id) when the head has older "
-            "versions."
+            "List every head memory as {id, title, triggers}, plus `previous` (id) when the head "
+            "has older versions."
         ),
         "open_memory": (
             "Open one memory: title, state, `previous` (id and title of the older version it "
-            "replaced or branched from), its triggers (event ids with excerpts) and the date and "
-            "text of each event it came from (cut around the excerpts when the event is long)."
+            "replaced or branched from), its triggers (event id, description and excerpts) and the "
+            "date and text of each event it came from (cut around the excerpts when the event is "
+            "long)."
         ),
         "open_event": (
             "Open one event whole: its full text, metadata and the readable memories it "
@@ -176,7 +183,10 @@ def test_the_three_read_tools_return_structured_results(config):
     event = call(server, "open_event", {"id": 1})
 
     assert heads.structured_content == {
-        "heads": [{"id": 1, "title": OLD[0]}, {"id": 2, "title": NEW[0]}]
+        "heads": [
+            {"id": 1, "title": OLD[0], "triggers": ["d"]},
+            {"id": 2, "title": NEW[0], "triggers": ["d"]},
+        ]
     }  # `previous` fica de fora do `head` que não a tem
     assert memory.structured_content == {
         "id": 1,
@@ -184,7 +194,7 @@ def test_the_three_read_tools_return_structured_results(config):
         "state": "head",
         "consolidated": True,
         "previous": None,
-        "triggers": [{"event_id": 1, "excerpts": OLD[1]}],
+        "triggers": [{"event_id": 1, "description": "d", "excerpts": OLD[1]}],
         "events": [{"id": 1, "date": "2026-12-01", "text": OLD[1][0], "truncated": False}],
     }
     assert event.structured_content == {
@@ -211,7 +221,9 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     memory = call(server, "open_memory", {"id": new_id})
     event = call(server, "open_event", {"id": 2})
 
-    assert heads.structured_content == {"heads": [{"id": new_id, "title": NEW[0], "previous": 1}]}
+    assert heads.structured_content == {
+        "heads": [{"id": new_id, "title": NEW[0], "triggers": ["d"], "previous": 1}]
+    }
     content = memory.structured_content
     assert (content["previous"], content["previous_title"]) == (1, OLD[0])
     assert content["events"] == [

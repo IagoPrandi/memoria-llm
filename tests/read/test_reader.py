@@ -67,6 +67,41 @@ def world(store) -> World:
 def test_list_heads_returns_every_head_by_id_pending_included(store, world):
     assert list_heads(store) == {
         "heads": [
+            {
+                "id": world.home,
+                "title": "Lives in Lisbon",
+                "triggers": ["d", "d"],
+                "previous": world.old,
+            },
+            {"id": world.pending, "title": "Likes sun", "triggers": ["d"]},
+        ]
+    }
+
+
+def test_list_heads_gives_the_descriptions_of_a_merged_head_by_event_id(store):
+    _, (home,) = store.add_event_with_heads(
+        "Now I live in Lisbon.", None, None, STAMP, [("Lives in Lisbon", "from the move", ["Now"])]
+    )
+    store.record_new_root(home, **DECISION)
+    _, (merged,) = store.add_event_with_heads(
+        "I like Lisbon.", None, None, STAMP, [("Likes Lisbon", "from the opinion", ["I like"])]
+    )
+    store.record_merge(merged, home, **DECISION)
+
+    assert list_heads(store) == {
+        "heads": [
+            {
+                "id": home,
+                "title": "Lives in Lisbon",
+                "triggers": ["from the move", "from the opinion"],
+            }
+        ]
+    }
+
+
+def test_list_heads_without_triggers_has_the_format_without_the_key(store, world):
+    assert list_heads(store, with_triggers=False) == {
+        "heads": [
             {"id": world.home, "title": "Lives in Lisbon", "previous": world.old},
             {"id": world.pending, "title": "Likes sun"},
         ]
@@ -89,8 +124,12 @@ def test_open_memory_of_a_consolidated_head(store, world):
         "previous": world.old,
         "previous_title": "Lives in Rio",
         "triggers": [
-            {"event_id": world.first_event + 1, "excerpts": ["Now I live in Lisbon"]},
-            {"event_id": world.batch_event, "excerpts": ["I like Lisbon"]},
+            {
+                "event_id": world.first_event + 1,
+                "description": "d",
+                "excerpts": ["Now I live in Lisbon"],
+            },
+            {"event_id": world.batch_event, "description": "d", "excerpts": ["I like Lisbon"]},
         ],
         "events": [
             {
@@ -128,7 +167,9 @@ def test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor(stor
         "state": "depths",
         "consolidated": True,
         "previous": None,
-        "triggers": [{"event_id": world.first_event, "excerpts": ["I live in Rio"]}],
+        "triggers": [
+            {"event_id": world.first_event, "description": "d", "excerpts": ["I live in Rio"]}
+        ],
         "events": [
             {"id": world.first_event, "date": "2020", "text": "I live in Rio.", "truncated": False}
         ],

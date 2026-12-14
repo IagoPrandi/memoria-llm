@@ -119,7 +119,16 @@ def test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_c
             "role": "user",
             "content": "Today is 2026/12/14.\n\nResult of list_heads:\n"
             + json.dumps(
-                {"heads": [{"id": world.home, "title": "Lives in Lisbon", "previous": world.old}]}
+                {
+                    "heads": [
+                        {
+                            "id": world.home,
+                            "title": "Lives in Lisbon",
+                            "triggers": ["d", "d"],
+                            "previous": world.old,
+                        }
+                    ]
+                }
             )
             + "\n\nQuestion: Where did I live before?",
         }
@@ -129,6 +138,23 @@ def test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_c
         {"role": "assistant", "content": [{"type": "text", "text": "In Rio."}]},
         {"role": "user", "content": CHECK},
     ]
+
+
+def test_the_first_message_leaves_the_triggers_out_when_asked(store, world):
+    fake = FakeClient((scripted_turn("In Rio."), scripted_turn("In Rio.")))
+
+    answer(fake, store, QUESTION, QUESTION_DATE, with_triggers=False)
+
+    sent = fake.calls[0]["messages"][0]["content"]
+    assert '"triggers"' not in sent
+    assert json.dumps({"id": world.home, "title": "Lives in Lisbon", "previous": world.old}) in sent
+
+
+def test_the_harness_reads_the_same_instructions_text_as_the_mcp_server(store, world):
+    fake, _ = ask(store, scripted_turn("In Rio."), scripted_turn("In Rio."))
+
+    assert fake.calls[0]["system"].endswith(INSTRUCTIONS)
+    assert "`triggers`: a terse synthesis" in fake.calls[0]["system"]
 
 
 def test_an_idk_answer_is_checked_too(store, world):

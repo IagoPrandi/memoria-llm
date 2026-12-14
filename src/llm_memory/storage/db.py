@@ -458,6 +458,16 @@ class Database:
             )
         ]
 
+    def head_descriptions(self) -> dict[int, list[str]]:
+        """`description`s dos `trigger`s de cada `head`, por `event_id`, numa consulta só."""
+        descriptions: dict[int, list[str]] = {}
+        for memory_id, description in self._rows(
+            "SELECT t.memory_id, t.description FROM triggers t JOIN heads h ON h.id = t.memory_id "
+            "ORDER BY t.memory_id, t.event_id"
+        ):
+            descriptions.setdefault(memory_id, []).append(description)
+        return descriptions
+
     def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:
         """`(id, title)` das `memory` legíveis com `trigger` do `event`, por `id` (achado 7).
 

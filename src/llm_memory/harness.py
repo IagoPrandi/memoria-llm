@@ -108,11 +108,22 @@ def _loop(
     return None, Phase(max_turns, tuple(calls), input_tokens, output_tokens)
 
 
-def answer(client: ToolLLMClient, store: Store, question: str, question_date: str) -> HarnessAnswer:
-    """Leitura e conferência; `LLMError` sobe (a pergunta fica incompleta)."""
+def answer(
+    client: ToolLLMClient,
+    store: Store,
+    question: str,
+    question_date: str,
+    *,
+    with_triggers: bool = True,
+) -> HarnessAnswer:
+    """Leitura e conferência; `LLMError` sobe (a pergunta fica incompleta).
+
+    `with_triggers=False` monta o `list_heads` sem `triggers` (condição `agent_plain`, M8.5).
+    """
+    heads = list_heads(store, with_triggers=with_triggers)
     first = (
         f"Today is {question_date}.\n\n"
-        f"Result of list_heads:\n{json.dumps(list_heads(store), ensure_ascii=False)}\n\n"
+        f"Result of list_heads:\n{json.dumps(heads, ensure_ascii=False)}\n\n"
         f"Question: {question}"
     )
     messages: list[dict] = [{"role": "user", "content": first}]
