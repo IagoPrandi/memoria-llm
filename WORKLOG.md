@@ -4,6 +4,52 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E4: PRD v1.0 e M4.1 (reconhecimento) aprovados
+
+**Branch:** `e4/leitura-mcp`. Commit `docs(e4)` do PRD e da M4.1, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** os da entrada “PRD Leitura e MCP (rascunho)”; nada novo além dos protótipos do rascunho.
+
+Nenhum custo real.
+
+O responsável: “aprovado, concordo com as propostas”.
+
+| Item | Registro |
+|---|---|
+| PRD | v1.0; M4.1 aprovada junto (o portão abre) |
+| Decisões | D-E4-1 (SDK `mcp>=2.3,<3`), D-E4-2 (D19, US$ 0,25), D-E4-3 (D17, sem filtro na E4; E5b), D-E4-4 (D25, `isolated` e `merged` fora de alcance), D-E4-5 (D21, `serve` não consolida ao iniciar) |
+| M4.1.2 | Protótipo `<rascunho>/e4/proto_srv.py` + `proto_cli.py` nos 20 bancos da M3.5: 275 `head`s, 40 `event`s, 375 chamadas em 0,96 s (2,6 ms cada); maior resposta 4.849 caracteres; 0 `siblings` duplicadas; `id` inexistente vira erro com mensagem (achado 14) |
+| Refino *M4.1* | `-> dict` não gera `structuredContent`: texto JSON indentado 19,5% maior (228.951 × 191.564 caracteres); resultados tipados na §5.5 (achado 15). Não muda regra decidida |
+| PRD mãe | v1.32: cabeçalho, histórico, situação das etapas; D17, D19, D21 e D25 com a decisão da E4 |
+
+Próximo: M4.2 (leitura), delegada a subagente.
+
+---
+
+## 13/12/2026 — E4: PRD Leitura e MCP (rascunho)
+
+**Branch:** `e4/leitura-mcp` criada a partir de `feat/memoria-llm`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, skill `prd-etapas` (`SKILL.md`; `modelo-prd-etapa.md`; `modelo-worklog.md` §1 e §6), `WORKLOG.md` (entrada “E3 concluída”), PRD mãe (cabeçalho, §7, §8, §9, §10, §11, §13.4, §14, §15), PRD da E3 (§1–§4, M3.4, §7 resumo, §8–§10), `pyproject.toml`, `src/llm_memory/storage/db.py` (esquema e consultas), `storage/__init__.py`, `storage/outcomes.py` (`_check_new`), `cli.py` (`main`, `run_ingest`, `run_consolidate`, relatórios), `ingestion/ingest.py`, `consolidation/run.py` (resultados), `config.py` (início).
+
+Nenhum custo real: sem API; rede só para instalar o SDK `mcp` num ambiente virtual do rascunho, fora do projeto.
+
+### Entregue
+- `docs/PRDs/PRD-E4-leitura-mcp.md` v0.1: §1–§10; 5 milestones (M4.1 reconhecimento, M4.2 leitura, M4.3 servidor MCP, M4.4 `serve`, M4.5 ensaio real); decisões D-E4-1 a D-E4-5 propostas.
+- PRD mãe v1.31: cabeçalho, histórico e situação das etapas (“PRD em rascunho”); decisões do mãe assumidas: D17 → D-E4-3, D19 → D-E4-2, D21 → D-E4-5, D25 → D-E4-4.
+
+### Medições que sustentam o PRD (`<rascunho>/e4/`: `medir.py`, `srv.py`, `cli.py`, `thr.py`, `venv_mcp`)
+- 20 bancos da M3.5 em `mode=ro`: 13,8 `head`s por banco (máx. 18); 90 caracteres por `head` na lista JSON; `open_memory` 228 caracteres em média (máx. 463); `event` 1.534 caracteres (máx. 3.524), 7,9 `trigger`s por `event`; 10 `merged`, 0 `isolated` (achados 3–7).
+- Banco sintético de 5.000 `head`s: abrir + `heads_list` + JSON em 7,6 a 16 ms (RNF-05); ≈ 120 mil *tokens*; 40 mil *tokens* ≈ 1.600 `head`s (achados 2 e 3, D17).
+- SDK `mcp` 2.3.0: `MCPServer` (o `FastMCP` da 1.x foi renomeado); 17 pacotes novos; stdio no Windows com *handshake* de 0,9 s e chamada de 0,07 s; ferramentas síncronas em *thread* de trabalho; só `ToolError` leva a mensagem ao cliente (achados 8–11).
+- Suíte de base: 887 aprovados, 9 `slow` fora, 44 s, cobertura 100%.
+
+### Pendências e observações
+- Aprovação do PRD e decisões D-E4-1 a D-E4-5 (necessárias na M4.1, salvo D-E4-4 na M4.2 e D-E4-5 na M4.4).
+- Nenhum código da E4 antes da aprovação (`verificar_portao.py`: FALHA “PRD da E4 não aprovado”, esperado). Fora do controle de versão: `.claude/skills/readme/` (não é desta etapa).
+
+---
+
 ## 13/12/2026 — E3 concluída: M3.5 aprovada, merge e tag `e3-consolidation`
 
 **Branch:** `e3/consolidation` → `feat/memoria-llm`.
