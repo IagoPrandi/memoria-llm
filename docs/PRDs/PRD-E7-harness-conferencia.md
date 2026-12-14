@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E7** (§13.1), objetivos O1, O3 e O5 (§2), RF-22 a RF-25 (§7.4), RF-27 (§7.5), RNF-02, RNF-03, riscos R2 e R3, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E6 concluídas (tags `e0-fundacao` … `e6-leitura-extracao`; merge da E6 `ff5c859`) |
 | Branch | `e7/harness-conferencia`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e7-harness-conferencia` no commit de merge) |
-| Status | **M7.2 concluída e aprovada por critérios** (14/12/2026): `harness.py` com leitura e conferência obrigatória, usado pelo `eval`. Antes: PRD v1.0 e M7.1 aprovados (14/12/2026). |
+| Status | **M7.3 concluída e aprovada por critérios** (14/12/2026): o `eval` compara `agent` e `agent_checked` da mesma chamada ao *harness*, com juiz de 4 rótulos e a meta de D-E7-6. Antes: M7.2 concluída e aprovada por critérios (14/12/2026). |
 
 ---
 
@@ -130,6 +130,7 @@ src/llm_memory/
 - Juiz: `label_d`, com as mesmas regras; a ordem segue `CONDITIONS`.
 - `--question-id` aceita `id`s de qualquer tipo do arquivo; sem `--question-id`, continua só *knowledge update*.
 - `summary.json`: objetivo de D-E7-6 com as partes (a) e (b) e o número de rótulos que mudaram entre `agent` e `agent_checked` (melhorou, piorou, igual); custo por resposta de cada condição.
+- *M7.3:* o custo por resposta do `agent` é o da fase de leitura, só informativo (já está dentro do de `agent_checked`: não somar); `stages["answer"]`, o custo da pergunta e o teto contam a chamada uma vez. `result.json` guarda em `agent_checked` `limit`, e `read` e `check` com `turns` e `tool_calls`; o resumo traz `limit` (quantas pararam em `read` e em `check`) e `changes`. Mudança entre dois rótulos que não são `correct` conta em `other` ("outra mudança"). Registro fora do formato, de qualquer tipo, é `DatasetError` ao carregar o conjunto.
 
 ### 5.5 Dependências
 
@@ -197,22 +198,22 @@ Objetivo: confirmar à mão as perguntas de valor anterior do achado 2 e fixar a
 
 ### M7.3 — Avaliação com a resposta conferida
 
-- [ ] **M7.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M7.3 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M7.3.1** — Condição `agent_checked`; `agent` = resposta inicial da mesma execução (§5.4)
-- [ ] **M7.3.2** — Juiz com 4 rótulos
-- [ ] **M7.3.3** — `--question-id` com perguntas de qualquer tipo
-- [ ] **M7.3.4** — `summary.json` com a meta de D-E7-6, rótulos que mudaram e custo por resposta
+- [x] **M7.3.1** — Condição `agent_checked`; `agent` = resposta inicial da mesma execução (§5.4) — *`test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage`*
+- [x] **M7.3.2** — Juiz com 4 rótulos — *`test_each_label_goes_back_to_the_condition_that_was_drawn_for_it`*
+- [x] **M7.3.3** — `--question-id` com perguntas de qualquer tipo — *`test_question_id_loads_a_question_of_another_type_and_the_default_selection_does_not`*
+- [x] **M7.3.4** — `summary.json` com a meta de D-E7-6, rótulos que mudaram e custo por resposta — *`test_the_objective_is_met_with_no_regression_and_as_many_correct_as_the_flat_dated`*
 
 **Critérios de aprovação**
 
-- [ ] Uma chamada ao *harness* por pergunta para `agent` e `agent_checked`; custo contado uma vez.
-- [ ] Retomada com `result.json` no formato antigo é `EvalError` (mutação).
-- [ ] Meta calculada certo nos casos limite (regressão, empate com a `flat_dated`).
-- [ ] Pergunta de outro tipo carrega pelo `id`; sem `--question-id`, só *knowledge update*.
-- [ ] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto.
+- [x] Uma chamada ao *harness* por pergunta para `agent` e `agent_checked`; custo contado uma vez. — *`test_a_question_with_two_sessions_makes_exactly_10_calls_to_the_llm`*
+- [x] Retomada com `result.json` no formato antigo é `EvalError` (mutação). — *`test_a_result_json_without_agent_checked_is_an_error_and_is_not_migrated`*
+- [x] Meta calculada certo nos casos limite (regressão, empate com a `flat_dated`). — *`test_one_regression_from_correct_fails_part_a_even_with_more_correct_than_flat_dated`*
+- [x] Pergunta de outro tipo carrega pelo `id`; sem `--question-id`, só *knowledge update*. — *`test_question_id_loads_a_question_of_another_type_and_the_default_selection_does_not`*
+- [x] `ruff`, formatação e suíte rápida limpos; cobertura na meta do projeto. — *`uv run pytest -q`*
 
 ### M7.4 — Comando `ask` e documentação
 

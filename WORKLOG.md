@@ -4,6 +4,60 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E7: M7.3 (Avaliação com a resposta conferida) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente: `suppress` de `DatasetError` removido).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M7.3 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.4) |
+| Tudo atendido | M7.3.1 a M7.3.4 e os 5 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: `ruff` limpo; 1043 passaram, 65 s; cobertura 100%; mutações 6/6 mortas (relatado pelo subagente); `load_dataset` no *oracle* real: 500 de 500 registros, as 5 de valor anterior presentes |
+| Nada a decidir | Nenhuma D-E7 aberta. `agent` sem turnos e chamadas (ficam em `agent_checked`, por fase): refino `*M7.3:*`. Texto do juiz para outros tipos: levado ao responsável antes da M7.5 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M7.3`: sem `FALHA` |
+| Publicação | Commits `e4dbee4` (código) e o de documentação desta aprovação |
+
+**Branch:** `e7/harness-conferencia`. Sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, seção M7.3 e §5.4 do PRD da E7 (coladas pelo orquestrador), `evaluation/run.py`, `answer.py`, `judge.py`, `dataset.py`, `harness.py` (`Phase`, `HarnessAnswer`) e os testes de `eval`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M7.3.1 | `AGENT_CHECKED` e `CONDITIONS` na ordem de §5.4; uma chamada ao *harness* dá `agent` (`initial`, uso da leitura) e `agent_checked` (`final`, `limit`, `read`/`check` com turnos e `tool_calls`, uso e custo das duas fases); só `agent_checked` entra em `stages["answer"]`, no custo da pergunta e no teto; `result.json` sem `agent_checked` é `EvalError` |
+| M7.3.2 | `label_d` no esquema do juiz, quatro respostas A a D, mapeamento por `CONDITIONS` |
+| M7.3.3 | `load_knowledge_update` virou `load_dataset`: guarda perguntas de qualquer tipo; `default_ids` só *knowledge update*; `--question-id` procura em todas |
+| M7.3.4 | `objective` (a: nenhuma `correct` do `agent` deixa de ser; b: `agent_checked` com ao menos tantos `correct` quanto a `flat_dated`), `changes` (improved, worsened, same, other), `limit` e custo por resposta; objetivo D-E6-9 removido |
+| Testes | `test_run`, `test_judge`, `test_dataset`, `test_answer`, `test_cli_eval` atualizados; casos novos de limite em `read` e `check`, meta e retomada |
+
+### Evidências (critérios da M7.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Uma chamada ao *harness*; custo uma vez | `test_a_question_with_two_sessions_makes_exactly_10_calls_to_the_llm` e `test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage`: passam |
+| Retomada com formato antigo é `EvalError` | `test_a_result_json_without_agent_checked_is_an_error_and_is_not_migrated`: passa; mutação morta |
+| Meta nos casos limite | `test_one_regression_from_correct_fails_part_a_even_with_more_correct_than_flat_dated`, `test_one_correct_fewer_than_the_flat_dated_fails_part_b` e `test_the_objective_is_met_with_no_regression_and_as_many_correct_as_the_flat_dated` (empate passa): passam |
+| Outro tipo por `id`; padrão só *knowledge update* | `test_question_id_loads_a_question_of_another_type_and_the_default_selection_does_not`: passa |
+| `ruff`, formatação e suíte | limpos |
+
+- **Mutações:** 6/6 mortas; lista `C:/Users/iagoo/AppData/Local/Temp/claude/s/935828897746/scratchpad/m7_3/mutacoes_m7_3.json`.
+- **Suíte:** lint e formatação limpos; 1043 passaram, 64 s; cobertura total 100%.
+
+### Decisões de implementação e desvios
+
+- Custo por resposta do `agent`: uso da fase de leitura, só informativo; `agent_checked` traz a chamada inteira. A tabela avisa para não somar.
+- "Melhorou" = deixou de ser e passou a ser `correct`; "piorou" = era `correct` e deixou de ser; "outra" = mudou entre dois rótulos não `correct`. Contam sobre todas as perguntas.
+- `turn_limit` e `turns`/`tool_calls` saíram de `agent`: ficam em `agent_checked` (`limit`, `read`, `check`); o resumo traz `limit` com `read` e `check`.
+- Registro fora do formato, de qualquer tipo, é `DatasetError` (correção da revisão: o `suppress` escondia erro; os 500 registros do *oracle* passam).
+- Prompt do juiz mantido (fala de fato que mudou); pode precisar de ajuste para perguntas de outros tipos.
+
+### Pendente
+
+- M7.4 (comando `ask` e documentação), delegada a subagente novo.
+---
+
 ## 14/12/2026 — E7: M7.2 (*Harness* com conferência) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
