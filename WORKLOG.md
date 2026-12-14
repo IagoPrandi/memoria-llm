@@ -4,6 +4,58 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E6: M6.5 aprovada; Definition of Done assinada
+
+**Branch:** `e6/leitura-extracao`.
+
+**Documentos abertos antes da tarefa:** `references/modelo-worklog.md` §5; Status, §2.4, M6.5, §8 e D-E6-1 do PRD da E6; cabeçalho, §2 (O3), §7.4, §11, §13.4 e D6 do PRD mãe.
+
+O responsável: “aprovado, assino a DoD da E6, pode fazer merge e tag”.
+
+| Item | Registro |
+|---|---|
+| M6.5 | Aprovada pelo responsável com a parte (b) da meta de D-E6-9 não atingida (`agent` 9 × `flat_dated` 10); desvio aceito |
+| Pedido do responsável | “teste indagar o agente se todas a resposta responde a exatamente o que lhe foi pedido, sem inferir nada”: turno de conferência em 20 respostas já gravadas, `<rascunho>/an/verificacao.py`; `0ddfec37` consertada, 0 regressões, custo por resposta × 1,9–2,2; US$ 0,4755 sem orçamento prévio (achado 22 do PRD da E6) |
+| Diretriz do responsável | “considere que o sistema de memória seria integrado ao harness do agente, possibilitando que o laço do agente não pertença ao cliente. portanto, antes de retornar a resposta o agente precisa verificar novamente se a resposta dele está correta”: vai para o PRD da próxima etapa |
+| Jev como validador | Analisado a pedido do responsável, sem teste (sem chave `TYPESAFE_API_KEY`): como porteiro antes da leitura esbarra em datas e indireção (limites documentados); como conferência barata da resposta contra os trechos abertos, candidato a reduzir o custo do turno de conferência, depois de calibrado |
+| PRDs | PRD da E6: M6.5, critérios e §8 marcados, achado 22, gasto em D-E6-1; PRD mãe v1.44: O3, D6, RF-22 a RF-24, §11, situação, lições e desvios da E6 |
+
+---
+
+## 14/12/2026 — E6: M6.5 (Ensaio real e encerramento) — entregue
+
+**Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/PRD-E6-leitura-extracao.md` (§2.3, M6.5 e §8); `src/llm_memory/evaluation/run.py` (inteiro); `evaluation/agent.py` (inteiro); `evaluation/judge.py` (linhas 1–50); `src/llm_memory/read/reader.py` (trechos de `previous_title` e do corte de `event`); `longmemeval_oracle.json` (pergunta, resposta esperada e turnos de evidência das 10 perguntas).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele. Nenhum código, teste ou configuração alterado.
+
+**Custo real autorizado:** D-E6-1 (responsável, 14/12/2026): US$ 0,90; `--max-cost-usd 0.85`; uma execução. O responsável: “sim, pode rodar o ensaio da M6.5”.
+
+| Item | Resultado |
+|---|---|
+| Ensaio | `llm-memory eval` com `--distractors 4` nas 10 perguntas de D-E6-8; código 0; 410 s; 10 de 10 `result.json`; saídas em `<rascunho>/an/ensaio_e6/` |
+| Gasto e chamadas | US$ 0,5657 (teto 0,85); 172 chamadas: extração 60, `consolidation` 62, resposta 40, juiz 10 |
+| Juiz → conferido | Nenhum rótulo alterado. `succession` 5 de 6 atuais e 0 de 4 anteriores; `agent` 6 de 6 e 3 de 4 (1 `other_version`); `flat_dated` 6 de 6 e 4 de 4 |
+| Meta de D-E6-9 | **Não atingida**: (a) 1 de no máximo 1, atendida; (b) `agent` 9 contra `flat_dated` 10, não atendida; (c) 3 de mínimo 3, atendida |
+| Causas | `agent` em `0ddfec37`: leitura (abriu só a 19, não ligou o `previous_title` ao “primeiros três meses”), com `title` da 2 sem o prazo; `succession`: por construção, e memória em `affe2881` (`title` sem “local park”) e `5831f84d` (versão sem ligação) |
+| O5 | Por `event` US$ 0,00041; por `consolidation` 0,0044; por pergunta 0,0566; por resposta `succession` 0,0058, `agent` 0,0122, `flat_dated` 0,0065; *tokens* de entrada 2.674, 5.612 e 3.091 |
+| `head`s | 38,5 por pergunta (24 a 54; E5b 14,4); `agent` em 2 turnos, 13 `open_memory`, 0 `open_event`; 0 `event`s cortados (maior 7.783 caracteres) |
+| Suíte 3.12 e 3.13 | `pytest -q -m "slow or not slow"`: 1.018 passaram em cada (59,6 s e 56,1 s); cobertura 100%; `ruff check` e `ruff format --check` limpos |
+| `check` | 10 bancos do ensaio: código 0, “no problems found” |
+| Credencial | 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, `pyproject.toml`, `uv.lock`, `ensaio_e6/` (com os `memory.db`), rascunho e `git log --all -p` |
+| `consolidation` e armazenamento | `git diff feat/memoria-llm --stat`: só `db.py` (+9) e `store.py` (+4), o `heads_with_previous` da M6.3 |
+
+PRD da E6: §2.4 (achados 15 a 21), notas de evidência na M6.5 e na §8 (caixas desmarcadas) e Status.
+
+### Pendente
+
+- Aprovação da M6.5 pelo responsável (meta de O1 não atingida na parte (b); desvio explicado no achado 18) e assinatura da Definition of Done.
+- PRD mãe: O3, D6 e RF-22 a RF-24 reescritos (D-E6-2), resultado e lições da E6.
+- Commit, merge `--no-ff` em `feat/memoria-llm` e tag `e6-leitura-extracao`.
+
+---
+
 ## 14/12/2026 — E6: M6.4 (Juiz e distratores na avaliação) — entregue e aprovada por critérios
 
 **Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.

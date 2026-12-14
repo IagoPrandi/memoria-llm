@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E6** (§13.1), objetivos O1, O3 e O5 (§2), RF-02, RF-22 a RF-25 (§7.1, §7.4), RNF-02, RNF-03, riscos R1 e R3, decisões D6, D10, D19, D22 |
 | Pré-requisitos | E0 a E5b concluídas (tags `e0-fundacao` … `e5b-avaliacao`; merge da E5b `6725eae`) |
 | Branch | `e6/leitura-extracao`, criada a partir de `feat/memoria-llm` em 14/12/2026, depois do merge da E5b (tag `e6-leitura-extracao` no commit de merge) |
-| Status | **M6.4 concluída e aprovada por critérios** (14/12/2026): juiz Sonnet 5.5 com a regra nova de abstenção, `--haystack`/`--distractors` no `eval` e a meta de D-E6-9 no relatório. Próximo: M6.5 (ensaio real, aguarda o responsável). Antes: **M6.3 concluída e aprovada por critérios** (14/12/2026). |
+| Status | **E6 concluída** (14/12/2026): M6.5 aprovada pelo responsável com a parte (b) da meta de D-E6-9 não atingida (`agent` 9 × `flat_dated` 10; desvio aceito); Definition of Done assinada; merge em `feat/memoria-llm` e tag `e6-leitura-extracao`. Antes: **M6.5 entregue** (14/12/2026), ensaio com US$ 0,5657. |
 
 ---
 
@@ -87,6 +87,21 @@ variantes em tempo de execução sobre o código da E5b, sem tocar no repositór
 | 12 | **Leitura v3 (modelo de *skill*)** | `open_memory` com a `memory`, `previous` com `title` e o texto e a data de cada `event`; sem `open_event`; `event` já entregue não se repete. 26 bancos da E5b: **21 de 22** conferido, mais `e61a7584` com o valor certo por conta (6 meses + o tempo decorrido; não contado); `0ddfec37_abs` rotulada `wrong` pelo juiz, conferida como abstenção certa. 11 bancos do achado 10: **11 de 11**. *Tokens* por resposta 3.401 (+8% sobre a v2) e 3.383 (+11%); US$ 0,0078 por resposta; US$ 0,2887 | Mesma acurácia da v2, com o contexto inteiro à mão; custo só um pouco maior **com `event`s curtos** (achado 5) |
 | 13 | **Repetição de `event` na v3** | 57.393 caracteres de `event` entregues; 0 repetidos | Sem deduplicação: o servidor continua sem estado (D-E6-4) |
 | 14 | **Juiz com a regra nova de abstenção** | 6 julgamentos das 4 `_abs` (respostas da E5b e da v3): Haiku 5.5 acerta 4 de 6 (corrige 1 dos 3 erros); **Sonnet 5.5 acerta 6 de 6**; US$ 0,0024 por julgamento (Haiku 0,00013); US$ 0,0151 | Juiz Sonnet 5.5 com o texto novo (D-E6-7) |
+
+### 2.4 Medições da M6.5 (14/12/2026)
+
+Fonte: ensaio real da M6.5 (`llm-memory eval`, uma execução, comando de M6.5.1) e conferências sem custo; scripts descartáveis em `<rascunho>/an/m6_5/` (`resumo.py`, `numeros.py`, `credencial.py`), saídas em `<rascunho>/an/ensaio_e6/` (um `memory.db` e um `result.json` por pergunta, mais `summary.json`). Rótulos não `correct` e uma amostra de 5 `correct` do `agent` conferidos à mão.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 15 | **Ensaio e gasto** | `eval` com `--distractors 4` nas 10 perguntas de D-E6-8 (6 de valor atual, 4 de valor anterior): código 0, 410 s (6 min 50 s), **10 de 10 `result.json` completos**, 60 `event`s (6 por pergunta: 2 do *oracle* e 4 distratores). **172 chamadas** (extração 60, `consolidation` 62, resposta 40, juiz 10) e **US$ 0,5657** (extração 0,0245; `consolidation` 0,2702; resposta 0,2448; juiz 0,0262); US$ 0,0566 por pergunta | Dentro de D-E6-1 (US$ 0,90; teto 0,85; previsão ≈ 230 chamadas e US$ 0,082 por pergunta); nenhuma outra chamada paga |
+| 16 | **Rótulos, juiz → conferido** | Nenhum rótulo mudou. `succession`: 5 `correct` e 1 `abstained` nas 6 atuais; 0 `correct`, 1 `other_version`, 1 `wrong`, 2 `abstained` nas 4 anteriores. `agent`: 6 de 6 atuais; 3 `correct` e 1 `other_version` nas anteriores. `flat_dated`: 6 de 6 e 4 de 4. Os 6 rótulos não `correct` e 5 `correct` do `agent` (`603deb26`, `59524333`, `5831f84d`, `eace081b`, `50635ada`) conferem com a resposta esperada e a evidência. Duas fronteiras, ambas conforme a regra do juiz: `succession` em `5831f84d` apontou o conflito 10 contra 15 e concluiu 15 (`correct`); em `affe2881` não concluiu valor (`abstained`) | Juiz Sonnet sem erro no ensaio; o `agent` falhou em 1 de 10 |
+| 17 | **Meta de D-E6-9** | **Não atingida.** (a) `agent` com 1 `other_version`, limite 1: atendida; (b) `agent` 9 `correct` contra 10 da `flat_dated`: **não atendida**; (c) `agent` 3 `correct` nas 4 anteriores, mínimo 3: atendida. Conferência à mão não muda nada | O1 falha por uma resposta em 10 (`0ddfec37`); sem repetir o ensaio (D-E6-1) |
+| 18 | **Causa dos erros** | `agent`, `0ddfec37` (`other_version`, respondeu 20 em vez de 15): **leitura**. O `title` da `memory` 19 diz “20 autographed baseballs … in the past few months” e liga à 2 (15), `supersede` certo; o agente abriu só a 19, viu o `previous_title` (“15 autographed baseballs in their collection”) e não o ligou a “primeiros três meses”; não abriu a 2 nem o `event`. Contribui a **memória**: o `title` da 2 perdeu “desde que comecei, há três meses”. Juiz correto. `succession`: as 3 abstenções e o `wrong` de valor anterior são por construção (só `head`s, sem `previous`); `affe2881`, **memória** (`title` “total bird species count is 32”, sem “local park”); `5831f84d`, **memória** (`head` 1, 10 vídeos, ficou sem ligação à cadeia 8 → 22; o `agent` abriu a 1 e a 22 e acertou) | Erro único do `agent` é de leitura, com a nuance do `title`; nenhum erro de juiz |
+| 19 | **O5: custo e *tokens*** | Por `event` (extração): US$ 0,00041. Por chamada de `consolidation`: US$ 0,0044 (E5b 0,0046; M6.1 0,0049), 48% do gasto. Por resposta: `succession` 0,0058 (E5b 0,0027), `agent` 0,0122 (0,0053; reconhecimento sem distratores 0,0077), `flat_dated` 0,0065 (0,0031). *Tokens* de entrada por resposta: 2.674, 5.612 e 3.091 (E5b 1.150, 2.314 e 1.380; reconhecimento do `agent` 3.383). Juiz Sonnet: US$ 0,0026 por pergunta | Cerca de 2,1 a 2,3 vezes o da E5b por resposta; o `agent` custa 1,9 vez a `flat_dated` (E5b 1,7) e acertou uma a menos |
+| 20 | **`head`s e leitura do `agent`** | 38,5 `head`s por pergunta (24 a 54; E5b 14,4): 385 `head`s, 15 `memory` fora da *surface*; 400 decisões: 385 `new_root`, 11 `supersede`, 4 `merge`, 0 `branch`, 0 `late_event`, 0 recusas. `agent`: 2 turnos em todas as perguntas (limite 6 nunca atingido), 13 `open_memory`, 0 `open_event`; as 3 respostas certas de valor anterior vieram do `previous_title` (em `f685340e` também abriu a `previous`). Maior `event` 7.783 caracteres; 0 com mais de 20.000, logo nenhum cortado (`truncated`) | O modelo de *skill* funcionou sem `open_event` nesta amostra; `list_heads` cresce 2,7 vezes com 4 distratores |
+| 21 | **Suíte, `check` e credencial** | Suíte inteira com os `slow`: 3.13 e 3.12, **1.018 passaram** (56,1 s e 59,6 s), cobertura 100%; `ruff check` e `ruff format --check` limpos (90 arquivos). `llm-memory check` nos 10 bancos: código 0, “no problems found”. Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `.claude/`, `WORKLOG.md`, `pyproject.toml`, `uv.lock`, `ensaio_e6/` (21 arquivos, com os `memory.db`), rascunho e `git log --all -p` (3,8 MB); `.env` não rastreado. `git diff feat/memoria-llm --stat` em `consolidation` e `storage`: só `db.py` (+9) e `store.py` (+4), o `heads_with_previous` da M6.3; `consolidation` intocado | Critérios de `check`, credencial e “sem mudança de comportamento” atendidos |
+| 22 | **Conferência antes de responder (teste depois do ensaio)** | A pedido do responsável (“teste indagar o agente se todas a resposta responde a exatamente o que lhe foi pedido, sem inferir nada”), script descartável `<rascunho>/an/verificacao.py` sobre os bancos já gravados: o `agent` responde e recebe um turno de conferência (cada parte responde exatamente ao pedido, conforme as `memory` e os `event`s abertos, sem inferir; período, data, lugar, pessoa e ocorrência citados têm de estar escritos), com até 4 turnos a mais. 20 de 21 respostas (9 do ensaio, `f685340e` ficou de fora pelo teto; 11 da M6.1): `0ddfec37` `other_version` → `correct` (abriu a `previous` e citou “since I started collecting three months ago”, 15); 19 `correct` → `correct`; ferramentas usadas de novo em 5; respostas mais longas e com ressalvas. Custo por resposta 0,0229 × 0,0119 (com distratores, 1,9 vez) e 0,0149 × 0,0069 (sem, 2,2 vezes); gasto US$ 0,4755 | Conserta o único erro do ensaio sem regressão, numa amostra pequena que inclui o caso que motivou o teste. Como servidor MCP o turno não pode ser imposto; o responsável decidiu (14/12/2026) integrar a memória ao *harness* do agente, com conferência obrigatória antes de responder: próxima etapa |
 
 ## 3. Escopo
 
@@ -341,24 +356,24 @@ dela (Portão do SKILL.md; `verificar_portao.py`).
 
 ### M6.5 — Ensaio real e encerramento
 
-- [ ] **M6.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M6.5 aprovado** (14/12/2026, pelo responsável, com a parte (b) da meta de D-E6-9 não atingida; desvio aceito) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência *achados 15 a 22; meta de O1 não atingida (achado 17), desvio explicado (achado 18)*
 
 **Submilestones**
 
-- [ ] **M6.5.1** — `llm-memory eval` nas 10 perguntas de D-E6-8, com 4 distratores, dentro de D-E6-1
-- [ ] **M6.5.2** — Rótulos não `correct` conferidos à mão; causa de cada erro do `agent` (memória, leitura ou juiz)
-- [ ] **M6.5.3** — O1 contra a meta de D-E6-9; O5 (por `event`, por `consolidation`, por resposta, *tokens*)
-- [ ] **M6.5.4** — Suíte inteira com os `slow` em 3.12 e 3.13; `llm-memory check` nos bancos; busca da credencial
-- [ ] **M6.5.5** — PRD mãe: O3 e D6 reescritos, resultado e lições da E6; Definition of Done
+- [x] **M6.5.1** — `llm-memory eval` nas 10 perguntas de D-E6-8, com 4 distratores, dentro de D-E6-1 *achado 15: código 0, 410 s, 172 chamadas, US$ 0,5657*
+- [x] **M6.5.2** — Rótulos não `correct` conferidos à mão; causa de cada erro do `agent` (memória, leitura ou juiz) *achados 16 e 18: 0 rótulos alterados; erro do `agent` em `0ddfec37`, de leitura*
+- [x] **M6.5.3** — O1 contra a meta de D-E6-9; O5 (por `event`, por `consolidation`, por resposta, *tokens*) *achados 17, 19 e 20; `summary.json` com `objective.met` falso*
+- [x] **M6.5.4** — Suíte inteira com os `slow` em 3.12 e 3.13; `llm-memory check` nos bancos; busca da credencial *achado 21; `uv run pytest -q -m "slow or not slow"`: 1.018 passaram nas duas versões*
+- [x] **M6.5.5** — PRD mãe: O3 e D6 reescritos, resultado e lições da E6; Definition of Done *PRD mãe v1.44: O3, D6, RF-22 a RF-24 e §11 reescritos; resultado, lições e desvios da E6 em §13.4; DoD assinada pelo responsável em 14/12/2026*
 
 **Critérios de aprovação**
 
-- [ ] 10 de 10 `result.json` completos, ou as que faltam explicadas.
-- [ ] Gasto do ensaio dentro de D-E6-1.
-- [ ] Meta do O1 de D-E6-9 atingida, ou desvio explicado com as causas conferidas à mão.
-- [ ] `llm-memory check` sem problemas em todos os bancos do ensaio.
-- [ ] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [x] 10 de 10 `result.json` completos, ou as que faltam explicadas. *achado 15: 10 de 10*
+- [x] Gasto do ensaio dentro de D-E6-1. *achado 15: US$ 0,5657 de US$ 0,90*
+- [x] Meta do O1 de D-E6-9 atingida, ou desvio explicado com as causas conferidas à mão. *achados 17 e 18: parte (b) 9 contra 10; causa de leitura em `0ddfec37`*
+- [x] `llm-memory check` sem problemas em todos os bancos do ensaio. *`LLM_MEMORY_HOME=<pasta> uv run llm-memory check`: 10 de 10 com código 0*
+- [x] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`. *achado 21: 0 ocorrências*
+- [x] Checklist da §8 completo e assinado pelo responsável. *“aprovado, assino a DoD da E6, pode fazer merge e tag” (14/12/2026)*
 
 ### Resumo e sequência
 
@@ -373,20 +388,20 @@ dela (Portão do SKILL.md; `verificar_portao.py`).
 
 ## 8. Definition of Done da E6
 
-- [ ] Todos os critérios de M6.1–M6.5 marcados, com evidência.
-- [ ] O1 medido com distratores nas 10 perguntas, nas três condições; meta de D-E6-9 atingida ou desvio explicado.
-- [ ] O5 medido de novo com a extração v2 e a leitura nova.
-- [ ] O3, D6 e RF-22 a RF-24 reescritos no PRD mãe conforme D-E6-2.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
-- [ ] `consolidation` e armazenamento sem mudança de comportamento.
-- [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [x] Todos os critérios de M6.1–M6.5 marcados, com evidência. *M6.1 a M6.4 aprovadas por critérios; M6.5 aprovada pelo responsável (§2.4)*
+- [x] O1 medido com distratores nas 10 perguntas, nas três condições; meta de D-E6-9 atingida ou desvio explicado. *achados 15 a 18: medido; meta não atingida em (b), desvio explicado*
+- [x] O5 medido de novo com a extração v2 e a leitura nova. *achado 19*
+- [x] O3, D6 e RF-22 a RF-24 reescritos no PRD mãe conforme D-E6-2. *PRD mãe v1.44 (§2, §7.4, §11, §15)*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *achado 21: 0 ocorrências, incluindo os `memory.db` do ensaio*
+- [x] `consolidation` e armazenamento sem mudança de comportamento. *`git diff feat/memoria-llm --stat -- src/llm_memory/consolidation src/llm_memory/storage`: só `heads_with_previous` (M6.3)*
+- [x] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README). *§2.4 e entrada da M6.5 no WORKLOG*
+- [x] Merge e tag realizados; PRD mãe atualizado. *merge `--no-ff` em `feat/memoria-llm`, tag `e6-leitura-extracao` (WORKLOG, encerramento da E6)*
 
 ## 9. Decisões
 
 | # | Pergunta | Necessária em | Proposta padrão |
 |---|---|---|---|
-| D-E6-1 (D19) | Qual o orçamento de custo real da E6? | M6.1, M6.5 | M6.1 gastou **US$ 0,7603 e 305 chamadas** a pedido do responsável (“teste as melhorias”), sem orçamento formal (achados 8 a 14). **Proposta**: aceitar esse gasto e **US$ 0,90 para o ensaio** (≈ 10 × US$ 0,082: 6 `event`s por pergunta a ≈ US$ 0,0103 cada (extração e 2 chamadas de `consolidation`), três respostas com mais `head`s ≈ US$ 0,018, juiz Sonnet 0,0024), `--max-cost-usd 0.85`, ≈ 230 chamadas; E6 ≈ US$ 1,66 no total. Alternativa menor: 6 perguntas (4 + 2), ≈ US$ 0,50 **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-1 (D19) | Qual o orçamento de custo real da E6? | M6.1, M6.5 | M6.1 gastou **US$ 0,7603 e 305 chamadas** a pedido do responsável (“teste as melhorias”), sem orçamento formal (achados 8 a 14). **Proposta**: aceitar esse gasto e **US$ 0,90 para o ensaio** (≈ 10 × US$ 0,082: 6 `event`s por pergunta a ≈ US$ 0,0103 cada (extração e 2 chamadas de `consolidation`), três respostas com mais `head`s ≈ US$ 0,018, juiz Sonnet 0,0024), `--max-cost-usd 0.85`, ≈ 230 chamadas; E6 ≈ US$ 1,66 no total. Alternativa menor: 6 perguntas (4 + 2), ≈ US$ 0,50 **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”). **Gasto:** ensaio US$ 0,5657; teste da conferência depois do ensaio (achado 22) US$ 0,4755, pedido pelo responsável e sem orçamento prévio (desvio); E6 US$ 1,8015 no total |
 | D-E6-2 (D6, O3) | O que a leitura entrega? | M6.3 | **Direção dada pelo responsável em 14/12/2026:** “os titulos servem para o agente saber qual memoria usar, a partir do momento que seleciona a memoria, o evento da memora a as informações da memoria devem entrar no contexto, assim como ocorre com skill.” **Proposta** de detalhe (§5.3): `list_heads` com `previous`; `open_memory` com `previous_title` e os `event`s (achado 12). Altera D6 (o nó entrega também o `title` da `previous` e o texto dos `event`s) e O3 (`list_heads` entrega também `previous`) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
 | D-E6-3 | Até que tamanho o `event` entra inteiro? | M6.3 | **Proposta**: `EVENT_FULL_LIMIT` = 20.000 caracteres (≈ 5 mil *tokens*; cobre o p90 das sessões completas do *oracle*, 17.468, e do `_s`, 16.986, achado 5); acima, `EVENT_WINDOW` = 1.000 caracteres de cada lado de cada `excerpt` e `truncated: true` **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
 | D-E6-4 | O servidor lembra quais `event`s já entregou? | M6.3 | **Proposta**: não. A deduplicação da v3 economizou 0 de 57.393 caracteres (achado 13), e o estado no servidor erraria depois de uma compactação do contexto do cliente **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
