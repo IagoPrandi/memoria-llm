@@ -1,0 +1,127 @@
+"""*Harness* com conferência (PRD E7, §5.2, D-E7-2 a D-E7-4): lê a memória por ferramentas e
+confere a resposta antes de devolvê-la.
+
+Leitura: a primeira mensagem traz a data, o resultado de `list_heads` e a pergunta; o modelo pode
+chamar `open_memory` e `open_event` (as mesmas descrições do servidor MCP, executadas por
+`read/reader.py`) por até `MAX_TURNS` turnos. Conferência: depois do primeiro `end_turn`, a resposta
+volta ao modelo com `CHECK`, com as mesmas ferramentas, por até `MAX_CHECK_TURNS` turnos; o
+`end_turn` dessa fase é a resposta final. Nenhuma resposta sai sem conferência. No limite de uma
+fase não há resposta final, e a fase fica em `limit` (D-E7-4): devolver a resposta inicial
+esconderia a falha da conferência. `ingest_event` não é oferecida: nada aqui grava no `Store`.
+Nenhum conteúdo da memória sai deste módulo, só nomes e `id`s das ferramentas.
+"""
+
+import json
+from dataclasses import dataclass
+
+from llm_memory.evaluation.answer import SYSTEM as READER_SYSTEM
+from llm_memory.llm import ToolCall, ToolLLMClient, ToolTurn
+from llm_memory.mcp_server import INSTRUCTIONS, READ_TOOL_DESCRIPTIONS
+from llm_memory.read import ReadError, list_heads, open_event, open_memory
+from llm_memory.storage import Store
+
+MAX_TURNS = 6
+MAX_CHECK_TURNS = 4
+SYSTEM = READER_SYSTEM + "\n\n" + INSTRUCTIONS
+CHECK = (
+    "Before I accept it, check your answer against the question. Does every part of it answer "
+    "exactly what was asked, as stated by the memories or events you opened, without inferring "
+    "anything? Check in particular any period, date, place, person or occurrence the question "
+    "names: the memories must state it, not just be compatible with it. If something is not "
+    "stated, use the tools to look further (for example, follow `previous` or open an event), or "
+    "say you don't know. Then give only your final answer."
+)
+_ID_SCHEMA = {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}
+TOOLS = [
+    {"name": name, "description": READ_TOOL_DESCRIPTIONS[name], "input_schema": _ID_SCHEMA}
+    for name in ("open_memory", "open_event")
+]
+_READERS = {"open_memory": open_memory, "open_event": open_event}
+
+
+@dataclass(frozen=True)
+class Phase:
+    """Uso de uma fase (leitura ou conferência)."""
+
+    turns: int
+    tool_calls: tuple[tuple[str, int | None], ...]  # (nome, id); `id` é None se não era inteiro
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True)
+class HarnessAnswer:
+    initial: str  # primeira resposta; vazia se a leitura atingiu o limite
+    final: str  # resposta conferida; vazia se alguma fase atingiu o limite
+    limit: str | None  # None, "read" ou "check"
+    read: Phase
+    check: Phase  # zerada se a leitura atingiu o limite
+
+    @property
+    def input_tokens(self) -> int:
+        return self.read.input_tokens + self.check.input_tokens
+
+    @property
+    def output_tokens(self) -> int:
+        return self.read.output_tokens + self.check.output_tokens
+
+
+def _id_of(call: ToolCall) -> int | None:
+    value = call.input.get("id")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _run_tool(store: Store, call: ToolCall) -> dict:
+    """O `tool_result` do pedido; erro do modelo ou da leitura vira `is_error`, nunca encerra."""
+    result = {"type": "tool_result", "tool_use_id": call.id}
+    reader = _READERS.get(call.name)
+    memory_id = _id_of(call)
+    if reader is None:
+        return {**result, "is_error": True, "content": f"unknown tool {call.name!r}"}
+    if memory_id is None:
+        return {**result, "is_error": True, "content": "id must be an integer"}
+    try:
+        view = reader(store, memory_id)
+    except ReadError as error:
+        return {**result, "is_error": True, "content": str(error)}
+    return {**result, "content": json.dumps(view, ensure_ascii=False)}
+
+
+def _loop(
+    client: ToolLLMClient, store: Store, messages: list[dict], max_turns: int
+) -> tuple[ToolTurn | None, Phase]:
+    """Até `max_turns` turnos; devolve o `end_turn` (None no limite) e o uso da fase."""
+    calls: list[tuple[str, int | None]] = []
+    input_tokens = output_tokens = 0
+    for turn in range(1, max_turns + 1):
+        reply = client.complete_with_tools(system=SYSTEM, messages=messages, tools=TOOLS)
+        input_tokens += reply.input_tokens
+        output_tokens += reply.output_tokens
+        if reply.stop_reason == "end_turn":
+            return reply, Phase(turn, tuple(calls), input_tokens, output_tokens)
+        messages.append({"role": "assistant", "content": reply.content})
+        results = []
+        for call in reply.tool_calls:
+            calls.append((call.name, _id_of(call)))
+            results.append(_run_tool(store, call))
+        messages.append({"role": "user", "content": results})
+    return None, Phase(max_turns, tuple(calls), input_tokens, output_tokens)
+
+
+def answer(client: ToolLLMClient, store: Store, question: str, question_date: str) -> HarnessAnswer:
+    """Leitura e conferência; `LLMError` sobe (a pergunta fica incompleta)."""
+    first = (
+        f"Today is {question_date}.\n\n"
+        f"Result of list_heads:\n{json.dumps(list_heads(store), ensure_ascii=False)}\n\n"
+        f"Question: {question}"
+    )
+    messages: list[dict] = [{"role": "user", "content": first}]
+    initial, read = _loop(client, store, messages, MAX_TURNS)
+    if initial is None:
+        return HarnessAnswer("", "", "read", read, Phase(0, (), 0, 0))
+    messages.append({"role": "assistant", "content": initial.content})
+    messages.append({"role": "user", "content": CHECK})
+    final, check = _loop(client, store, messages, MAX_CHECK_TURNS)
+    if final is None:
+        return HarnessAnswer(initial.text, "", "check", read, check)
+    return HarnessAnswer(initial.text, final.text, None, read, check)

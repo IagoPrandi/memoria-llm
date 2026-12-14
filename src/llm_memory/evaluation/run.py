@@ -22,7 +22,6 @@ from pathlib import Path
 
 from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
-from llm_memory.evaluation.agent import answer_with_agent
 from llm_memory.evaluation.answer import (
     AGENT,
     CONDITIONS,
@@ -36,6 +35,7 @@ from llm_memory.evaluation.answer import (
 from llm_memory.evaluation.dataset import Dataset, Question, SessionEvent, load_distractors
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
+from llm_memory.harness import answer as answer_with_harness
 from llm_memory.ingestion.errors import IngestionError
 from llm_memory.ingestion.ingest import ingest
 from llm_memory.llm import LLMClient, LLMError
@@ -295,15 +295,17 @@ def _run_question(
             conditions: dict[str, dict] = {}
             for condition in CONDITIONS:
                 if condition == AGENT:
-                    agent = answer_with_agent(clients["answer"], store, question)
+                    # A conferência acontece aqui; o registro dela é da `agent_checked` (M7.3).
+                    harness = answer_with_harness(
+                        clients["answer"], store, question.question, question.question_date
+                    )
+                    read = harness.read
                     conditions[condition] = {
-                        "answer": agent.text,
-                        **_usage(
-                            agent.turns, agent.input_tokens, agent.output_tokens, answer_model
-                        ),
-                        "turns": agent.turns,
-                        "tool_calls": [list(call) for call in agent.tool_calls],
-                        "turn_limit": agent.turn_limit,
+                        "answer": harness.initial,
+                        **_usage(read.turns, read.input_tokens, read.output_tokens, answer_model),
+                        "turns": read.turns,
+                        "tool_calls": [list(call) for call in read.tool_calls],
+                        "turn_limit": harness.limit == "read",
                     }
                     continue
                 system = SYSTEM if condition == SUCCESSION else SYSTEM_FLAT_DATED

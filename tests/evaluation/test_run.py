@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from llm_memory.evaluation.agent import MAX_TURNS
 from llm_memory.evaluation.answer import (
     AGENT,
     CONDITIONS,
@@ -37,6 +36,7 @@ from llm_memory.evaluation.run import (
     format_summary,
     run_eval,
 )
+from llm_memory.harness import MAX_TURNS
 from llm_memory.llm import FakeClient, LLMError, scripted_turn
 from llm_memory.storage import Layout, Store
 from llm_memory.storage.check import check as check_storage
@@ -53,13 +53,15 @@ OLD = ("The user swims 20 laps.", ["I swim 20 laps"])
 NEW = ("The user swims 40 laps.", ["I swim 40 laps"])
 LINK_2_TO_1 = {"links": [{"memory": "2", "related": ["1"]}]}  # chamada 1 da `consolidation`
 SUPERSEDE_2_OVER_1 = {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]}
-# 2 de extração, 2 de consolidação (só o 2.º event tem candidato), 4 de leitura (`succession`, 2
-# turnos do `agent`, `flat_dated`) e 1 de juiz
-CALLS = 9
-CALLS_BY_STAGE = [2, 2, 4, 1]
-AGENT_TURNS = [
+# 2 de extração, 2 de consolidação (só o 2.º event tem candidato), 5 de leitura (`succession`, 2
+# turnos do `agent` e 1 de conferência, `flat_dated`) e 1 de juiz
+CALLS = 10
+CALLS_BY_STAGE = [2, 2, 4, 1]  # as chamadas registradas; a conferência só é registrada na M7.3
+CHECK_CALLS = 1
+AGENT_TURNS = [  # leitura (2 turnos) e conferência (1 turno)
     scripted_turn(tool_calls=[("open_memory", {"id": 2})]),
     scripted_turn("ANSWER-AGENT"),
+    scripted_turn("ANSWER-AGENT-CHECKED"),
 ]
 ZERO = dict.fromkeys(("correct", "other_version", "wrong", "abstained"), 0)
 NO_OUTCOMES = dict.fromkeys(("merge", "supersede", "branch", "late_event", "new_root"), 0)
@@ -110,7 +112,7 @@ def judge_reply(
 
 
 def scripts(*question_ids, judge=None, agent=None) -> dict[str, list]:
-    """Respostas das 9 chamadas por pergunta com duas sessões, agrupadas por estágio."""
+    """Respostas das 10 chamadas por pergunta com duas sessões, agrupadas por estágio."""
     script: dict[str, list] = {stage: [] for stage in STAGES}
     for question_id in question_ids:
         script["extraction"] += [extraction_reply(OLD), extraction_reply(NEW)]
@@ -148,16 +150,19 @@ def out(tmp_path):
     return tmp_path / "saida"
 
 
-# --- as nove chamadas por pergunta ---------------------------------------------------------
+# --- as dez chamadas por pergunta ---------------------------------------------------------
 
 
-def test_a_question_with_two_sessions_makes_exactly_9_calls_to_the_llm(out):
+def test_a_question_with_two_sessions_makes_exactly_10_calls_to_the_llm(out):
     clients = clients_for(scripts("q1"))
 
     run(make_dataset(make_question()), out, clients)
 
     assert total_calls(clients) == CALLS
-    assert [len(clients[stage].calls) for stage in STAGES] == CALLS_BY_STAGE
+    assert [len(clients[stage].calls) for stage in STAGES] == [
+        n + CHECK_CALLS * (stage == "answer")
+        for stage, n in zip(STAGES, CALLS_BY_STAGE, strict=True)
+    ]
 
 
 def test_the_9_calls_come_in_order_when_one_client_serves_every_stage(out):
@@ -181,6 +186,7 @@ def test_the_9_calls_come_in_order_when_one_client_serves_every_stage(out):
         ["answer"],  # succession
         "tools",  # agent, turno 1
         "tools",  # agent, turno 2
+        "tools",  # agent, conferência
         ["answer"],  # flat_dated
         ["label_a", "label_b", "label_c", "asks_for"],
     ]
@@ -193,7 +199,7 @@ def test_a_question_with_one_session_makes_none_to_the_consolidation(out):
 
     run(make_dataset(make_question(sessions=1)), out, clients)
 
-    assert [len(clients[stage].calls) for stage in STAGES] == [1, 0, 4, 1]
+    assert [len(clients[stage].calls) for stage in STAGES] == [1, 0, 5, 1]
 
 
 def test_the_events_are_ingested_in_order_with_source_and_occurred_at(out):
@@ -220,12 +226,12 @@ def test_succession_gets_only_the_heads_and_flat_dated_also_the_superseded_memor
     run(make_dataset(make_question()), out, clients)
 
     calls = clients["answer"].calls
-    succession, flat_dated = calls[0]["messages"][0]["content"], calls[3]["messages"][0]["content"]
+    succession, flat_dated = calls[0]["messages"][0]["content"], calls[4]["messages"][0]["content"]
     assert "[2] The user swims 40 laps." in succession
     assert "The user swims 20 laps." not in succession
     assert "[1] (2023-05-02) The user swims 20 laps." in flat_dated
     assert "[2] (2023-06-20) The user swims 40 laps." in flat_dated
-    assert (calls[0]["system"], calls[3]["system"]) == (SYSTEM, SYSTEM_FLAT_DATED)
+    assert (calls[0]["system"], calls[4]["system"]) == (SYSTEM, SYSTEM_FLAT_DATED)
 
 
 def test_flat_dated_gets_every_extracted_memory_once_including_the_merged_one(out):
@@ -239,7 +245,7 @@ def test_flat_dated_gets_every_extracted_memory_once_including_the_merged_one(ou
     run(make_dataset(make_question()), out, clients)
 
     calls = clients["answer"].calls
-    succession, flat_dated = calls[0]["messages"][0]["content"], calls[3]["messages"][0]["content"]
+    succession, flat_dated = calls[0]["messages"][0]["content"], calls[4]["messages"][0]["content"]
     assert "[2]" not in succession  # `merged` não é `head`
     assert flat_dated.count("[1] (2023-05-02) The user swims 20 laps.") == 1
     assert (
@@ -426,7 +432,7 @@ def test_the_summary_has_hash_models_date_calls_tokens_and_costs_and_is_written_
     assert summary["models"] == MODELS
     assert summary["date"] == "2026-12-13T12:00:00+00:00"
     assert summary["calls"] == {
-        "total": 2 * CALLS,
+        "total": 2 * (CALLS - CHECK_CALLS),
         "by_stage": {s: 2 * n for s, n in zip(STAGES, CALLS_BY_STAGE, strict=True)},
     }
     assert summary["turn_limit"] == 0
@@ -564,6 +570,7 @@ def test_heads_are_counted_when_the_answers_are_given_and_averaged_in_summary_an
                     *AGENT_TURNS,
                     {"answer": "F"},
                     {"answer": "S"},
+                    scripted_turn("A"),
                     scripted_turn("A"),
                     {"answer": "F"},
                 ],
@@ -1003,7 +1010,7 @@ def test_a_refused_proposal_stays_pending_and_is_listed_in_refusals(out):
     # sem `supersede`, as duas condições de texto recebem as mesmas `memory`
     calls = clients["answer"].calls
     ids = [
-        re.findall(r"^\[(\d+)\]", calls[n]["messages"][0]["content"], flags=re.M) for n in (0, 3)
+        re.findall(r"^\[(\d+)\]", calls[n]["messages"][0]["content"], flags=re.M) for n in (0, 4)
     ]
     assert ids[0] == ids[1] == ["1", "2"]
 
@@ -1060,7 +1067,9 @@ def test_the_events_are_ingested_in_date_order_with_the_oracle_first_on_a_tie(tm
             ]
         ),
         "consolidation": FakeClient([{"links": []}] * 5),  # sem relação: nenhuma decisão
-        "answer": FakeClient([{"answer": "S"}, scripted_turn("A"), {"answer": "F"}]),
+        "answer": FakeClient(
+            [{"answer": "S"}, scripted_turn("A"), scripted_turn("A"), {"answer": "F"}]
+        ),
         "judge": FakeClient([judge_reply("q1")]),
     }
 

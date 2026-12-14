@@ -69,7 +69,8 @@ def question_replies(question_id: str) -> list[dict]:
         {"links": [{"memory": "2", "related": ["1"]}]},  # consolidation, chamada 1
         {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},  # chamada 2
         {"answer": "40 laps."},  # succession
-        scripted_turn("40 laps."),  # agent
+        scripted_turn("40 laps."),  # agent, leitura
+        scripted_turn("40 laps."),  # agent, conferência
         {"answer": "20 laps."},  # flat_dated
         {
             "label_a": labels[first],
@@ -111,7 +112,7 @@ def test_eval_runs_without_llm_memory_home_and_prints_the_table(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert len(client.calls) == 16  # 8 por pergunta: o `agent` responde no 1.º turno
+    assert len(client.calls) == 18  # 9 por pergunta: leitura e conferência do `agent`, 1 turno cada
     assert "Labels, current questions" in captured.out
     assert "Questions: 2 (2 current value, 0 previous value, 0 abstention)" in captured.out
     assert "Objective O1: met" in captured.out
