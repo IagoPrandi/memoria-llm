@@ -1,0 +1,384 @@
+# PRD E6 — Leitura por seleção e extração com valores
+
+| Campo | Valor |
+|---|---|
+| Versão | 1.0 |
+| Data | 14/12/2026 |
+| Responsável | Responsável pelo projeto (nome a confirmar) |
+| PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E6** (§13.1), objetivos O1, O3 e O5 (§2), RF-02, RF-22 a RF-25 (§7.1, §7.4), RNF-02, RNF-03, riscos R1 e R3, decisões D6, D10, D19, D22 |
+| Pré-requisitos | E0 a E5b concluídas (tags `e0-fundacao` … `e5b-avaliacao`; merge da E5b `6725eae`) |
+| Branch | `e6/leitura-extracao`, criada a partir de `feat/memoria-llm` em 14/12/2026, depois do merge da E5b (tag `e6-leitura-extracao` no commit de merge) |
+| Status | **PRD v1.0 e M6.1 aprovados** (14/12/2026): D-E6-1 a D-E6-10 decididas (propostas confirmadas pelo responsável). Próximo: M6.2. Antes: **Rascunho** (14/12/2026). |
+
+---
+
+## 1. Objetivo
+
+Responder à pergunta da E6: **“Com a leitura no modelo de *skill* e `title`s que carregam o valor, o agente responde com o estado vigente pelo menos tão bem quanto a memória plana com datas, também numa base com distratores?”**
+
+A E5b mediu a memória contra a memória plana com datas: `agent` 19 `correct`, `flat_dated` 22, nas 22
+respondíveis (PRD da E5b, n.º 20); dois dos três erros do `agent` foram de leitura e um de memória
+(PRD da E5b, n.º 21). A M6.1 (§2.3) refez a leitura e a extração em scripts descartáveis e mediu: com as
+duas mudanças, `agent` 11 de 11 e `flat_dated` 11 de 11 (achado 10). O responsável fixou a direção da
+leitura: *o `title` serve para escolher a `memory`; escolhida, a `memory` e os seus `event`s entram no
+contexto, como o corpo de uma skill* (D-E6-2). Ao fim deste PRD:
+
+```
+llm-memory eval longmemeval_oracle.json --haystack longmemeval_s_cleaned.json --distractors 4 \
+  --out <pasta fora do repositório> --question-id … (as 10 de D-E6-8) --max-cost-usd 0.85
+# 10 questions (6 current, 4 previous): agent 10 correct / 0 other_version; flat_dated 9 / 1 (números ilustrativos)
+```
+
+1. **extrai** `title`s que dizem o valor de cada `excerpt` e a ocorrência a que ele se refere (D-E6-6);
+2. **lê** no modelo de *skill*: `list_heads` com `id`, `title` e a marca `previous`; `open_memory`
+   entrega a `memory`, o `title` da `previous` e o texto e a data de cada `event` (D-E6-2 a D-E6-5);
+3. **instrui** o agente a abrir antes de responder e a seguir `previous` nas perguntas sobre o valor
+   anterior (`INSTRUCTIONS`, §5.4);
+4. **julga** com o Sonnet 5.5 e a regra nova de abstenção (D-E6-7);
+5. **mede** numa base com 4 sessões distratoras por pergunta, contra a meta do O1 fixada antes do
+   ensaio (D-E6-8, D-E6-9 (D22)).
+
+A E6 **não** muda a `consolidation` nem o armazenamento: só a extração (o *prompt*), a leitura, o
+servidor MCP e a avaliação.
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 14/12/2026 | Consequência para este PRD |
+|---|---|---|
+| Extração | `SYSTEM_PROMPT` da E2 em [extract.py](../../src/llm_memory/ingestion/extract.py): “no dates unless they are the fact itself” | Texto do `title` muda (D-E6-6); verificação literal e novas tentativas (D20) sem mudança |
+| Leitura | [reader.py](../../src/llm_memory/read/reader.py): `list_heads` só `id`/`title`; `open_memory` com `previous` como número e `trigger`s sem data; `open_event` à parte | Muda o que cada ferramenta entrega (§5.3); D6 e O3 alterados (D-E6-2) |
+| Servidor MCP | `INSTRUCTIONS` e `READ_TOOL_DESCRIPTIONS` em [mcp_server.py](../../src/llm_memory/mcp_server.py); sem estado entre chamadas | Texto novo (§5.4); continua sem estado (D-E6-4) |
+| Avaliação | `eval` da E5b: *oracle*, três condições, juiz Haiku 5.5 (D-E5b-4), sem distratores (D-E5b-8) | Juiz Sonnet 5.5 (D-E6-7); sessões distratoras do `_s` (D-E6-8) |
+| E5b | Concluída em 14/12/2026 (merge `6725eae`, tag `e5b-avaliacao`); meta (b) do O1 não atingida, desvio aceito | Base da E6 |
+| Testes | 965 com os `slow`, cobertura 100% (PRD da E5b, n.º 25) | Testes afetados: achado 7 |
+
+### 2.2 Medições sem custo (14/12/2026)
+
+Leitura dos 26 `memory.db` e `result.json` do ensaio da E5b e do *oracle* (*cleaned*), em
+`<rascunho>`; script descartável `medir_e6.py`; nenhuma chamada à API.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **O agente não vê o histórico** | Em `10e09553` e `e66b632c` o `head` aberto tinha `previous` (M1 e M10, certos), o agente parou no `head`; em `e66b632c` calculou o recorde antigo pelo atual (“26:30 + 1,5 min ≈ 28:00”; certo: 27:45). `list_heads` não marca quem tem histórico e `open_memory` dá `previous` só como número | `list_heads` com `previous`; `open_memory` com o `title` da `previous`; `INSTRUCTIONS` que mandam seguir a cadeia e proíbem calcular o valor antigo (D-E6-2, §5.4) |
+| 2 | **O agente responde pelo `title`** | 11 de 26 respostas sem nenhuma ferramenta (PRD da E5b, n.º 23); em `e61a7584` respondeu pelo `title` “6 meses” sem abrir | `INSTRUCTIONS`: abrir toda `memory` relacionada antes de responder (§5.4) |
+| 3 | **`title` sem o valor do `excerpt`** | `e61a7584`: o `excerpt` “I've had my cat, Luna, for about 9 months now” sob o `title` “The user has a cat named Luna.”; a `consolidation` fez `merge` na M1 e o `head` “6 months” ficou vigente. `10e09553`: os `title`s perderam “7/10” e “7/22” (viagens distintas) e a `consolidation` ligou uma à outra por `supersede` | Extração v2: o `title` diz todo valor dos seus `excerpts` e a ocorrência; um fato por `memory` (D-E6-6) |
+| 4 | **O agente não vê datas** | A `flat_dated` recebe a data de cada `memory`; o `agent` só a teria por `open_event` (0 chamadas na E5b) | Data do `event` em `open_memory` (D-E6-5); D10 continua valendo para a `consolidation` |
+| 5 | **Tamanho do `event`** | *Oracle*, 156 sessões *knowledge update*: só falas do usuário (como o `eval` ingere, D-E5a-4) mediana 1.365 caracteres, p90 1.834, máx. 3.514; sessão completa mediana 13.710, p90 17.468, máx. 23.055; `_s`, 3.706 sessões completas: mediana 10.474, p90 16.986, máx. 78.117. O `ingest` aceita até 200.000 (D-E2-9) | Entregar o `event` inteiro sem limite estoura o contexto numa conversa real; limite em D-E6-3. A M6.1 só mediu `event`s curtos (risco no §10) |
+| 6 | **Erros do juiz na E5b** | `2133c1b5_abs`: as três respostas rejeitam “Shinjuku” e citam o Harajuku, o juiz deu `wrong` (certo: `abstained`, PRD da E5b, n.º 22) | Regra de abstenção reescrita e juiz testado na M6.1 (achado 14) |
+| 7 | **Testes que cobrem o que muda** | Referências a `list_heads`, `open_event`, `INSTRUCTIONS`, `READ_TOOL_DESCRIPTIONS` ou `SYSTEM_PROMPT`: `tests/test_mcp_server.py` 14, `tests/read/test_reader.py` 11, `tests/evaluation/test_agent.py` 10, `tests/ingestion/test_extract.py` 5, `tests/test_cli_serve.py` 2 | Escopo de testes das M6.2 a M6.4 |
+
+### 2.3 Medições da M6.1 (14/12/2026)
+
+Pedido do responsável: “olhe para os resultados obtidos na sessão "item 5b do prd memoria-llm" […]
+proponha melhorias […] teste as melhorias”. Scripts descartáveis em `<rascunho>/an/` (`variante.py`
+com as leituras v2 e v3, `extracao_v2.py`, `fase1.py`, `fase2.py`, `juiz_v2.py`), aplicando as
+variantes em tempo de execução sobre o código da E5b, sem tocar no repositório; credencial lida do
+`.env` pelo código do projeto. **Gasto: US$ 0,7603 e 305 chamadas** (D-E6-1). Respostas não
+`correct`, e todas as da fase 2, conferidas à mão.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 8 | **Leitura v2 nos 26 bancos da E5b** | Só o `agent`, mesmas `memory`: `list_heads` com `previous`, `open_memory` com `previous_title` e a data de cada `trigger`, `INSTRUCTIONS` v2. **21 de 22** conferido (juiz 20: em `e493bb7c` deu `wrong` a “acima da cama”, a mesma resposta que deu `correct` na E5b); corrigiu `10e09553` e `e66b632c`; `e61a7584` continua errada (achado 3). *Tokens* de entrada 3.145 por resposta (E5b 2.314), 2,04 turnos; US$ 0,1926 | Os dois erros de leitura da E5b eram de leitura de fato; o de memória pede a extração |
+| 9 | **Extração v2 em 2 perguntas** | `title`s novos: “The user has had Luna for about 6 months.” e “… for about 9 months.”; “… on 7/10” e “… on 7/22”; US$ 0,0014 | A causa do achado 3 some no `title` |
+| 10 | **Pipeline com extração v2 e leitura v2** | `run_eval` do projeto, `consolidation` sem mudança, em 11 perguntas: as 3 dos erros e 8 **nunca usadas** (`1cea1afa`, `ed4ddc30`, `8fb83627`, `b01defab`, `22d2cb42`, `0e4e4c46`, `4b24c848`, `7e974930`). **`agent` 11, `flat_dated` 11, `succession` 10**; 0 `other_version`; juiz 33 de 33 conferido. `e61a7584`: `supersede` 6 → 9 meses; `10e09553`: sem ligação entre as viagens. 101 chamadas, US$ 0,2625; US$ 0,0239 por pergunta; resposta do `agent` US$ 0,0069 (E5b 0,0053) | Meta da E5b atendida neste conjunto; amostra pequena e sem pergunta inédita de valor anterior (as 12 já foram usadas) |
+| 11 | **Custo da extração v2** | Memórias por `event`: 7,9 (26 perguntas, v1) → 8,4 (11, v2); US$ 0,0049 por chamada de `consolidation` (E5b 0,0046) | Aumento pequeno; medir de novo no ensaio (O5) |
+| 12 | **Leitura v3 (modelo de *skill*)** | `open_memory` com a `memory`, `previous` com `title` e o texto e a data de cada `event`; sem `open_event`; `event` já entregue não se repete. 26 bancos da E5b: **21 de 22** conferido, mais `e61a7584` com o valor certo por conta (6 meses + o tempo decorrido; não contado); `0ddfec37_abs` rotulada `wrong` pelo juiz, conferida como abstenção certa. 11 bancos do achado 10: **11 de 11**. *Tokens* por resposta 3.401 (+8% sobre a v2) e 3.383 (+11%); US$ 0,0078 por resposta; US$ 0,2887 | Mesma acurácia da v2, com o contexto inteiro à mão; custo só um pouco maior **com `event`s curtos** (achado 5) |
+| 13 | **Repetição de `event` na v3** | 57.393 caracteres de `event` entregues; 0 repetidos | Sem deduplicação: o servidor continua sem estado (D-E6-4) |
+| 14 | **Juiz com a regra nova de abstenção** | 6 julgamentos das 4 `_abs` (respostas da E5b e da v3): Haiku 5.5 acerta 4 de 6 (corrige 1 dos 3 erros); **Sonnet 5.5 acerta 6 de 6**; US$ 0,0024 por julgamento (Haiku 0,00013); US$ 0,0151 | Juiz Sonnet 5.5 com o texto novo (D-E6-7) |
+
+## 3. Escopo
+
+**Dentro**
+- *Prompt* de extração v2 (D-E6-6), com a verificação literal e as novas tentativas sem mudança.
+- Leitura no modelo de *skill* (D-E6-2 a D-E6-5): `list_heads`, `open_memory`, `open_event` e o
+  servidor MCP (`INSTRUCTIONS` e descrições), uma fonte só para o servidor e o agente da avaliação.
+- Avaliação: juiz Sonnet 5.5 e regra de abstenção (D-E6-7); sessões distratoras do `_s` no `eval`
+  (`--haystack`, `--distractors`, D-E6-8); relatório como na E5b.
+- Ensaio real com a meta do O1 fixada antes (D-E6-9), dentro do orçamento (D-E6-1).
+
+**Fora**
+- `consolidation` e armazenamento (sem mudança; o achado 10 mostra `supersede` certo com os
+  `title`s novos).
+- Filtro de `list_heads` (D17, D-E5b-6): a marca `previous` acrescenta poucos *tokens* por `head`.
+- Ingerir as falas do assistente no `eval` (D-E5a-4 continua); o custo de `event`s longos fica
+  como risco medido sem custo (achado 5, §10).
+- Rodar de novo as 26 perguntas da E5b com o código final (≈ US$ 0,21): o achado 12 já mediu a
+  leitura nelas; fica para uma etapa futura, se o ensaio pedir.
+- `longmemeval_s` inteiro (≈ US$ 0,47 por pergunta, PRD da E5b, n.º 6) e MemoryAgentBench.
+
+## 4. Princípios
+
+1. **O `title` escolhe; a `memory` informa.** O `title` só precisa bastar para a escolha; o que
+   responde vem da `memory` aberta e dos seus `event`s (D-E6-2).
+2. **A escolha depende do `title` certo.** Por isso a extração muda junto: valor e ocorrência no
+   `title` (achados 3 e 12).
+3. **Servidor sem estado.** Cada chamada entrega o mesmo resultado para o mesmo `id` (D-E6-4).
+4. **A meta vem antes do número.** A meta do O1 desta etapa é decidida na aprovação deste PRD
+   (D-E6-9) e o resultado é comparado com ela, sem ajuste depois.
+5. **Nenhuma chamada real em teste; custo com teto.** `FakeClient` e rede bloqueada (RNF-02);
+   `--max-cost-usd` no ensaio (D-E6-1).
+6. **Os dados não entram no repositório.** Conjuntos, bancos e relatórios fora dele; a credencial
+   nunca aparece (RNF-03).
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```
+src/llm_memory/
+├── ingestion/extract.py     SYSTEM_PROMPT v2 (D-E6-6)
+├── read/reader.py           list_heads com `previous`; open_memory com `previous_title` e `events`
+├── mcp_server.py            INSTRUCTIONS v3 e descrições (uma fonte só)
+└── evaluation/
+    ├── agent.py             ferramentas e texto do servidor (sem mudança de laço)
+    ├── judge.py             regra de abstenção; modelo padrão Sonnet 5.5 (D-E6-7)
+    ├── dataset.py           sessões distratoras do `_s` (D-E6-8)
+    └── run.py, cli.py       `--haystack` e `--distractors`; relatório com o número de distratores
+```
+
+Nomes são indicativos; o critério é que cada responsabilidade tenha módulo e testes próprios.
+
+### 5.2 Extração (`ingestion/extract.py`) — RF-02, D-E6-6
+
+No item `"title"` do *prompt*, o trecho “no dates unless they are the fact itself. Example: …” vira
+(texto medido nos achados 9 e 10):
+
+> The title must state every value its excerpts give (number, amount, duration, time, frequency,
+> price, name, place) and, when the text tells occurrences apart, which one it is (for example the
+> date or name of a trip); no other dates. One fact per memory: an excerpt whose value is not in the
+> title belongs to another memory. Examples: "Ana lives in Santos.", "The user has had the cat Luna
+> for about 9 months."
+
+O JSON Schema, a verificação literal e as novas tentativas (D20) não mudam.
+
+### 5.3 Leitura (`read/reader.py`) — RF-22, RF-23, RF-24, D-E6-2 a D-E6-5
+
+- `list_heads()`: `{"heads": [{"id", "title"}, …]}`; o item ganha `"previous": <id>` quando o
+  `head` tem `previous` (sem a chave quando não tem).
+- `open_memory(id)`: os campos atuais (`id`, `title`, `state`, `consolidated`, `previous`,
+  `triggers` com `event_id` e `excerpts`) e:
+  - `previous_title`: o `title` da `previous` (ausente quando `previous` é `null`);
+  - `events`: um item por `event` dos `trigger`s, em ordem de `id`:
+    `{"id", "date", "text", "truncated"}`; `date` é `occurred_at[:10]` (ou `null`); `text` é o
+    `event` inteiro quando tem até `EVENT_FULL_LIMIT` caracteres (D-E6-3); acima disso, os trechos
+    do `event` que contêm cada `excerpt` com até `EVENT_WINDOW` caracteres de cada lado, em ordem,
+    unidos por `\n[…]\n`, e `truncated: true`.
+- `open_event(id)` não muda: serve ao `event` cortado (D-E6-10).
+- `memory` `isolated` ou `merged` continuam fora de alcance (D-E4-4); nada grava.
+
+### 5.4 Servidor MCP (`mcp_server.py`)
+
+`INSTRUCTIONS` (texto da v3 medida no achado 12, sem a frase da deduplicação, D-E6-4, e com a do
+`event` cortado, D-E6-10):
+
+> Long-term memory about the user, kept as chains of versions. list_heads gives the current
+> memories (heads) by title; titles only help you choose, they are not the memory. A head with
+> `previous` has older versions of the same fact, which were replaced and are not in the list. To
+> recall: pick every memory whose title relates to the question and open it with open_memory
+> before answering; it loads the memory, its excerpts and the full text and date of every event
+> (conversation) it came from. When the question is about an earlier, previous, original or former
+> value, about what came before something, or about how something changed, follow `previous`
+> (open_memory on that id) until you reach the version asked for, and answer with the value that
+> memory states; never compute or guess an older value from the current one. When two memories
+> disagree, the one from the more recent event prevails. When an event comes back truncated and
+> the excerpts are not enough, call open_event with its id to read it whole. To remember a
+> conversation, call ingest_event with its text.
+
+Descrições: `list_heads` “… plus `previous` when the head has older versions”; `open_memory` “…
+`previous` (id and title of the older version …), its excerpts, and the date and text of each event
+it came from (cut around the excerpts when the event is long)”; `open_event` “Open one event whole:
+… use it when open_memory returned it truncated”. O agente da avaliação usa as mesmas constantes e
+oferece `open_memory` e `open_event`.
+
+### 5.5 Avaliação (`evaluation/`) — D-E6-7, D-E6-8, D-E6-9
+
+- **Juiz:** modelo padrão `claude-sonnet-5-5` (`--judge-model` continua); a regra de abstenção
+  passa a ser o texto medido no achado 14: a resposta que diz não ter registro do que a pergunta
+  pressupõe é `abstained` mesmo citando um fato vizinho que o usuário contou; a que dá valor para o
+  que foi perguntado é `wrong`.
+- **Distratores:** `--haystack <longmemeval_s_cleaned.json>` e `--distractors N` (padrão 0, como
+  hoje; sem `--haystack`, `N > 0` é erro). Para cada pergunta: das sessões do `_s` da mesma pergunta
+  que não estão em `answer_session_ids` e têm fala do usuário, sorteia `N` com semente fixa pelo
+  `question_id`; junta-as às sessões do *oracle* e ingere tudo **em ordem de data** (achado 6 da
+  E5b: datas fora de ordem no `_s`); o SHA-256 do `_s` vai ao relatório.
+- **Relatório:** como na E5b, mais `distractors` e o número de `head`s por pergunta; meta do O1 de
+  D-E6-9 avaliada como `met` ou `not met`.
+
+### 5.6 Dependências
+
+Nenhuma nova.
+
+### 5.7 Segurança e robustez
+
+- Nenhuma mensagem de progresso ou erro traz texto de `event`, `title` ou resposta (como na E5b).
+- A leitura só lê: teste confere que o `memory.db` não muda durante as respostas.
+- `EVENT_FULL_LIMIT` protege o contexto do cliente MCP (achado 5); o corte é determinístico.
+
+## 6. Rastreabilidade com o PRD mãe
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| O1 estado vigente primeiro: meta em D22 | §5.5; D-E6-9 | M6.4, M6.5 |
+| O3 leitura sob demanda (alterado por D-E6-2) | §5.3 | M6.3 |
+| O5 custo por `event`, por `consolidation` e por resposta | §5.5 | M6.5 |
+| RF-02 `title` que se sustenta sozinho | §5.2; D-E6-6 | M6.2 |
+| RF-22 a RF-25 leitura e servidor MCP | §5.3, §5.4 | M6.3 |
+| RNF-02 testes sem custo; RNF-03 credencial | §5.7, princípio 5 | M6.2 a M6.5 |
+| D6 cada nó entrega só a si (alterado por D-E6-2) | §5.3 | M6.3 |
+| D10 datas só como metadado | §5.3; D-E6-5 | M6.3 |
+| D19 orçamento | D-E6-1 | M6.1, M6.5 |
+| R1 `consolidation` liga errado; R3 contexto | achados 3, 5 e 10; §10 | M6.5 |
+| Critério de saída E6: meta de D-E6-9 atingida ou desvio explicado, com distratores | §5.5; M6.5 | M6.5 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+A aprovação de cada milestone é dada pelo responsável depois de conferir os critérios; um milestone
+intermediário (nem a M6.1 nem o último) que passa em todos eles, sem pendência nem decisão aberta,
+é aprovado por critérios, commitado e seguido do próximo (SKILL.md da skill prd-etapas, §3). Um milestone
+só fecha quando **todos** os seus critérios estão atendidos e as evidências foram registradas no
+WORKLOG/commit (saída de comando, relatório de testes, consulta, captura).
+
+### M6.1 — Reconhecimento (leitura e extração prototipadas, com custo real)
+
+Objetivo: medir com dados reais as causas do resultado da E5b e as mudanças propostas, antes de
+qualquer código. Nenhum código de produção; scripts descartáveis em `<rascunho>/an/`, resultados no
+WORKLOG. A aprovação da M6.1 é a aprovação deste PRD: o código de produção da etapa começa depois
+dela (Portão do SKILL.md; `verificar_portao.py`).
+
+- [x] **M6.1 aprovado** (14/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [x] **M6.1.1** — Causa de cada erro da E5b conferida nos bancos *achados 1 a 4 e 6*
+- [x] **M6.1.2** — Leitura v2 e v3 medidas nos 26 bancos da E5b *achados 8, 12 e 13*
+- [x] **M6.1.3** — Extração v2 medida no pipeline completo, com 8 perguntas nunca usadas *achados 9 a 11*
+- [x] **M6.1.4** — Juiz com a regra nova de abstenção medido no Haiku e no Sonnet *achado 14*
+- [x] **M6.1.5** — Tamanho dos `event`s e testes afetados medidos sem custo *achados 5 e 7*
+
+**Critérios de aprovação**
+
+- [x] Toda resposta não `correct` das medições conferida à mão. *achados 8, 10, 12 e 14*
+- [x] Gasto da M6.1 registrado e aceito pelo responsável (D-E6-1). *D-E6-1 decidida (14/12/2026)*
+- [x] Nenhuma alteração em `src/`, `tests/` ou configuração; nenhum dado real nem credencial no repositório. *`git status --short`*
+
+### M6.2 — Extração com valores no `title`
+
+- [ ] **M6.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M6.2.1** — `SYSTEM_PROMPT` com o texto da §5.2; o resto de `extract.py` sem mudança
+- [ ] **M6.2.2** — Testes de `tests/ingestion/test_extract.py` atualizados
+
+**Critérios de aprovação**
+
+- [ ] O *prompt* enviado contém o texto da §5.2 e não contém mais “no dates unless they are the fact itself”.
+- [ ] Verificação literal e novas tentativas (D20) com os mesmos testes da E2 passando.
+- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta do `pyproject.toml`.
+
+### M6.3 — Leitura no modelo de *skill* e servidor MCP
+
+- [ ] **M6.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M6.3.1** — `list_heads` com `previous` (§5.3)
+- [ ] **M6.3.2** — `open_memory` com `previous_title` e `events` (data, texto, corte por `EVENT_FULL_LIMIT` e `EVENT_WINDOW`) (§5.3, D-E6-3)
+- [ ] **M6.3.3** — `INSTRUCTIONS` e descrições da §5.4; agente da avaliação com as mesmas constantes e as ferramentas `open_memory` e `open_event`
+- [ ] **M6.3.4** — Testes de leitura, servidor MCP, `serve` e agente atualizados (achado 7)
+
+**Critérios de aprovação**
+
+- [ ] `head` sem `previous` sai sem a chave; com `previous`, a chave traz o `id`.
+- [ ] `event` com `EVENT_FULL_LIMIT` caracteres sai inteiro; com um a mais, sai cortado em volta de cada `excerpt`, com `truncated: true`, e `open_event` o devolve inteiro.
+- [ ] `memory` `isolated` e `merged` continuam recusadas; o `memory.db` não muda durante a leitura.
+- [ ] Um cliente MCP (teste do servidor) recebe o texto novo de `INSTRUCTIONS` e das descrições.
+- [ ] Mutação do corte (remover o limite) faz falhar o teste do `event` longo.
+- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta.
+
+### M6.4 — Juiz e distratores na avaliação
+
+- [ ] **M6.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M6.4.1** — Juiz: regra de abstenção da §5.5 e modelo padrão Sonnet 5.5 (D-E6-7)
+- [ ] **M6.4.2** — `--haystack` e `--distractors` no `eval`; sorteio com semente pelo `question_id`; ingestão em ordem de data; sessões sem fala do usuário fora (§5.5, D-E6-8)
+- [ ] **M6.4.3** — Relatório com `distractors`, `head`s por pergunta e a meta de D-E6-9
+
+**Critérios de aprovação**
+
+- [ ] Mesma pergunta e mesmo `N` sorteiam as mesmas sessões; nenhuma sessão de evidência entra como distratora.
+- [ ] `--distractors` sem `--haystack` sai com erro de configuração, sem chamada à API.
+- [ ] `--distractors 0` (padrão) reproduz o `eval` da E5b (mesmos `event`s, mesma ordem).
+- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta.
+
+### M6.5 — Ensaio real e encerramento
+
+- [ ] **M6.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M6.5.1** — `llm-memory eval` nas 10 perguntas de D-E6-8, com 4 distratores, dentro de D-E6-1
+- [ ] **M6.5.2** — Rótulos não `correct` conferidos à mão; causa de cada erro do `agent` (memória, leitura ou juiz)
+- [ ] **M6.5.3** — O1 contra a meta de D-E6-9; O5 (por `event`, por `consolidation`, por resposta, *tokens*)
+- [ ] **M6.5.4** — Suíte inteira com os `slow` em 3.12 e 3.13; `llm-memory check` nos bancos; busca da credencial
+- [ ] **M6.5.5** — PRD mãe: O3 e D6 reescritos, resultado e lições da E6; Definition of Done
+
+**Critérios de aprovação**
+
+- [ ] 10 de 10 `result.json` completos, ou as que faltam explicadas.
+- [ ] Gasto do ensaio dentro de D-E6-1.
+- [ ] Meta do O1 de D-E6-9 atingida, ou desvio explicado com as causas conferidas à mão.
+- [ ] `llm-memory check` sem problemas em todos os bancos do ensaio.
+- [ ] Nenhuma credencial em código, documentos, saídas do ensaio ou `git log --all -p`.
+- [ ] Checklist da §8 completo e assinado pelo responsável.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Esforço estimado |
+|---|---|---|
+| M6.1 Reconhecimento | E5b; D-E6-1 | feito (14/12/2026) |
+| M6.2 Extração | M6.1; D-E6-6 | 0,25 d |
+| M6.3 Leitura e MCP | M6.1; D-E6-2 a D-E6-5, D-E6-10 | 0,5 d |
+| M6.4 Juiz e distratores | M6.3; D-E6-7, D-E6-8 | 0,5 d |
+| M6.5 Ensaio e encerramento | M6.2 a M6.4; D-E6-1, D-E6-9 | 0,5 d |
+| **Total** | | **≈ 1,75 dia útil** (macroetapa nova, sem estimativa no PRD mãe) |
+
+## 8. Definition of Done da E6
+
+- [ ] Todos os critérios de M6.1–M6.5 marcados, com evidência.
+- [ ] O1 medido com distratores nas 10 perguntas, nas três condições; meta de D-E6-9 atingida ou desvio explicado.
+- [ ] O5 medido de novo com a extração v2 e a leitura nova.
+- [ ] O3, D6 e RF-22 a RF-24 reescritos no PRD mãe conforme D-E6-2.
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
+- [ ] `consolidation` e armazenamento sem mudança de comportamento.
+- [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README).
+- [ ] Merge e tag realizados; PRD mãe atualizado.
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E6-1 (D19) | Qual o orçamento de custo real da E6? | M6.1, M6.5 | M6.1 gastou **US$ 0,7603 e 305 chamadas** a pedido do responsável (“teste as melhorias”), sem orçamento formal (achados 8 a 14). **Proposta**: aceitar esse gasto e **US$ 0,90 para o ensaio** (≈ 10 × US$ 0,082: 6 `event`s por pergunta a ≈ US$ 0,0103 cada (extração e 2 chamadas de `consolidation`), três respostas com mais `head`s ≈ US$ 0,018, juiz Sonnet 0,0024), `--max-cost-usd 0.85`, ≈ 230 chamadas; E6 ≈ US$ 1,66 no total. Alternativa menor: 6 perguntas (4 + 2), ≈ US$ 0,50 **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-2 (D6, O3) | O que a leitura entrega? | M6.3 | **Direção dada pelo responsável em 14/12/2026:** “os titulos servem para o agente saber qual memoria usar, a partir do momento que seleciona a memoria, o evento da memora a as informações da memoria devem entrar no contexto, assim como ocorre com skill.” **Proposta** de detalhe (§5.3): `list_heads` com `previous`; `open_memory` com `previous_title` e os `event`s (achado 12). Altera D6 (o nó entrega também o `title` da `previous` e o texto dos `event`s) e O3 (`list_heads` entrega também `previous`) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-3 | Até que tamanho o `event` entra inteiro? | M6.3 | **Proposta**: `EVENT_FULL_LIMIT` = 20.000 caracteres (≈ 5 mil *tokens*; cobre o p90 das sessões completas do *oracle*, 17.468, e do `_s`, 16.986, achado 5); acima, `EVENT_WINDOW` = 1.000 caracteres de cada lado de cada `excerpt` e `truncated: true` **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-4 | O servidor lembra quais `event`s já entregou? | M6.3 | **Proposta**: não. A deduplicação da v3 economizou 0 de 57.393 caracteres (achado 13), e o estado no servidor erraria depois de uma compactação do contexto do cliente **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-5 (D10) | Datas entram na leitura? | M6.3 | **Proposta**: sim, a data do `event` em `open_memory` (achados 4 e 12); D10 continua valendo para a `consolidation`, que não vê datas **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-6 | Texto novo do `title` na extração | M6.2 | **Proposta**: o texto da §5.2, medido nos achados 9 e 10 **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-7 (D-E5b-4) | Qual o juiz? | M6.4 | **Proposta**: Sonnet 5.5 com a regra de abstenção da §5.5 (6 de 6 contra 4 de 6 do Haiku, achado 14); ≈ US$ 0,024 a mais no ensaio **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-8 (D-E5b-8) | Qual a base maior e quais perguntas? | M6.4, M6.5 | **Proposta**: 4 sessões distratoras do `_s` por pergunta (alternativa registrada na D-E5b-8). Perguntas: 6 de valor atual **nunca usadas**, as primeiras na ordem do arquivo depois das do achado 10 (`603deb26`, `59524333`, `5831f84d`, `eace081b`, `affe2881`, `cc5ded98`), e 4 de valor anterior do ensaio da E5b que não guiaram o desenho (`0ddfec37`, `50635ada`, `9bbe84a2`, `f685340e`; não há inédita desse tipo, achado 10) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-9 (D22) | Qual a meta do O1 na E6? | M6.5 | **Proposta**, fixada antes do ensaio: nas 10 perguntas, (a) `agent` com no máximo 1 `other_version`; (b) `agent` com pelo menos tantos `correct` quanto a `flat_dated`; (c) `agent` com pelo menos 3 `correct` nas 4 de valor anterior **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+| D-E6-10 (RF-24) | `open_event` continua? | M6.3 | **Proposta**: sim, para o `event` cortado (D-E6-3) e para as `siblings`; as `INSTRUCTIONS` só o citam nesse caso. Não exercitado na M6.1 (todo `event` cabia) **Decidido em 14/12/2026** (responsável confirmou a proposta: “aprovado, concordo com as propostas da E6”) |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| `event`s reais são ≈ 10 vezes maiores que os medidos (achado 5): cada `open_memory` pode custar ≈ 3 a 5 mil *tokens* | Limite de D-E6-3; *tokens* por resposta medidos no ensaio; reabrir o limite se a média passar de 8 mil por resposta |
+| Perguntas de valor anterior já usadas no ajuste (D-E6-8) | Separadas no relatório; as 6 de valor atual são inéditas |
+| A `flat_dated` continua no teto com 4 distratores (≈ 30 `head`s) | O ensaio mede também *tokens* por condição: a `flat_dated` cresce com toda `memory`, o `agent` só com os `title`s |
+| Extração v2 cria mais `memory` (7,9 → 8,4 por `event`, achado 11) e mais chamadas de `consolidation` | O5 medido de novo no ensaio |
+| `title` mais longo cresce a lista (D17, R3) | Medir caracteres por `head` no ensaio; D17 continua sem filtro |

@@ -4,6 +4,59 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E6: PRD v1.0 e M6.1 aprovados
+
+**Branch:** `e6/leitura-extracao` ainda não criada (a E5b não teve merge). Sem commit: o PRD da E6 entra no git junto da branch, depois da E5b.
+
+**Documentos abertos antes da tarefa:** PRD da E6 (inteiro, escrito nesta sessão); PRD mãe (cabeçalho, §13.1, §13.4, D19, D22); WORKLOG (entrada do PRD da E6 em rascunho).
+
+O responsável: “aprovado, concordo com as propostas da E6”.
+
+| Item | Registro |
+|---|---|
+| PRD da E6 | v1.0; M6.1 aprovada (5 submilestones e 3 critérios com evidência: achados 1 a 14) |
+| Decisões | D-E6-1 a D-E6-10 decididas como propostas; D-E6-1 (D19): M6.1 US$ 0,7603 aceito e US$ 0,90 no ensaio (`--max-cost-usd 0.85`); D-E6-2 altera D6 e O3; D-E6-9 (D22): meta do O1 fixada antes do ensaio |
+| PRD mãe | v1.43: situação das etapas, histórico, D19 e D22 |
+| Portão | Aberto pela aprovação; a M6.2 só começa na branch `e6/leitura-extracao`, criada de `feat/memoria-llm` depois do merge e da tag da E5b |
+
+### Pendente
+- Aprovação da M5b.4, assinatura da DoD, merge e tag da E5b (pré-requisito da E6).
+- Depois: criar `e6/leitura-extracao`, commitar o PRD da E6 (`docs(e6): PRD da leitura-extracao e M6.1 (reconhecimento) aprovada`) e delegar a M6.2.
+
+---
+
+## 14/12/2026 — E6: PRD leitura-extracao (rascunho)
+
+**Branch:** `e6/leitura-extracao` **não criada**: a E5b (M5b.4 entregue, sem commit) ainda não teve merge em `feat/memoria-llm`; o PRD foi escrito na árvore de `e5b/avaliacao` e a branch nasce depois do merge da E5b. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skill prd-etapas (SKILL.md, modelos do PRD de etapa e do WORKLOG §1 e §6, `aplicar_lote.py`); PRD mãe (inteiro); PRD da E5b (§1–§7, achados 1–25); WORKLOG (entrada da M5b.4); `mcp_server.py`, `read/reader.py`, `evaluation/agent.py`, `answer.py`, `judge.py`, `run.py` (parte), `ingestion/extract.py`, `consolidation/decide.py`, `context.py`, `candidates.py` (parte), `cli.py` (`eval`), `llm.py` (`AnthropicClient`); saídas do ensaio da E5b (26 `result.json` e `memory.db`, só leitura).
+
+O responsável: “olhe para os resultados obtidos na sessão "item 5b do prd memoria-llm". análise para determinar quais foram os motivos do desempenho insastifatório da memoria. proponha melhorias para que a memoria tenha um desempenho satisfatório. […] teste as melhorias.”; depois: “os titulos servem para o agente saber qual memoria usar, a partir do momento que seleciona a memoria, o evento da memora a as informações da memoria devem entrar no contexto, assim como ocorre com skill.”; e: “sim, escreva o PRD da E6”.
+
+**Custo real (M6.1):** US$ 0,7603 e 305 chamadas, a pedido do responsável (“teste as melhorias”), sem orçamento formal; aceitação proposta em D-E6-1.
+
+### Entregue
+- `docs/PRDs/PRD-E6-leitura-extracao.md` v0.1: 14 achados (7 sem custo, 7 da M6.1), 5 milestones (M6.1 entregue), 10 decisões propostas (D-E6-1 a D-E6-10), DoD e riscos.
+- PRD mãe v1.42: E6 no plano (§13.1), na situação das etapas e no histórico; D19 → D-E6-1, D22 → D-E6-9; alteração de D6 e O3 proposta (D-E6-2).
+
+### Medições que sustentam o PRD (scripts descartáveis em `<rascunho>/an/`; variantes aplicadas em tempo de execução, sem tocar no repositório)
+
+| Medição | Resultado | Custo |
+|---|---|---|
+| Leitura v2 nos 26 bancos da E5b | `agent` 21 de 22 conferido (E5b 19); 3.145 *tokens* por resposta | US$ 0,1926 |
+| Extração v2 (2 perguntas) | `title`s com “6/9 months” e “7/10”/“7/22” | US$ 0,0014 |
+| Pipeline com extração v2 e leitura v2 (11 perguntas, 8 nunca usadas) | `agent` 11, `flat_dated` 11, `succession` 10; juiz 33 de 33 conferido | US$ 0,2625 |
+| Leitura v3 (modelo de *skill*) nos 26 e nos 11 bancos | 21 de 22 e 11 de 11 conferidos; +8% e +11% de *tokens*; 0 `event` repetido | US$ 0,2887 |
+| Juiz com regra nova de abstenção (6 julgamentos) | Haiku 4 de 6, Sonnet 6 de 6 | US$ 0,0151 |
+| Tamanho dos `event`s (sem custo) | só usuário mediana 1.365 caracteres; sessão completa 13.710 (máx. 23.055); `_s` até 78.117 | — |
+
+### Pendências e observações
+- Aprovação do PRD (= aprovação da M6.1) e das decisões D-E6-1 a D-E6-10, em especial D-E6-1 (gasto da M6.1 e US$ 0,90 para o ensaio), D-E6-2 (altera D6 e O3) e D-E6-9 (meta do O1).
+- Antes da E6: aprovação da M5b.4, DoD, merge e tag da E5b; depois, criar `e6/leitura-extracao` a partir de `feat/memoria-llm` e commitar este PRD com a M6.1 aprovada.
+- Nenhum código da E6 escrito; `src/` e `tests/` sem mudança.
+
+---
+
 ## 14/12/2026 — E5b concluída: M5b.4 aprovada, merge e tag `e5b-avaliacao`
 
 **Branch:** `e5b/avaliacao` → `feat/memoria-llm`.
