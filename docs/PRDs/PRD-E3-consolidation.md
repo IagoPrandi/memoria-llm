@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 0.2 |
+| Versão | 1.0 |
 | Data | 13/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **M3.5 entregue, aguardando aprovação e assinatura da DoD** (13/12/2026): `eval` real nas 20 perguntas da E5a (US$ 0,3153; `succession` 17 `current`), 30 decisões conferidas sem erro; as 3 recusas da regra 4 resolvidas pelo `consolidate` (achado 25): `pending` 0 e `check` 0 nos 20 bancos. Antes: **M3.4 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **E3 concluída** (13/12/2026): M3.5 aprovada e Definition of Done assinada pelo responsável (“aprovado, DoD assinada, pode fazer merge e tag”); merge `e503c4f` em `feat/memoria-llm` e tag `e3-consolidation`. Antes: **M3.5 entregue** (13/12/2026). |
 
 ---
 
@@ -351,7 +351,7 @@ A aprovação da M3.1 é a aprovação deste PRD: o código de produção da eta
 **Critérios de aprovação**
 
 - [x] Gasto total da M3.1 registrado e dentro do orçamento de D-E3-1. *US$ 0,2218 de US$ 1 (3 rodadas)*
-- [ ] Os 5 casos da E5a saem como `merge` (ou o desvio é explicado e levado a decisão) e nenhum dos 20 `supersede`s certos daquelas perguntas vira outro resultado. *5 de 5 `merge` nas 3 rodadas; 2 `supersede`s certos viraram `new_root` na 3.ª (achado 16).* ***Pendente até a M3.5** (responsável, 13/12/2026): aceito o prompt da 3.ª rodada; a M3.5 mede os `supersede`s perdidos nas 20 perguntas*
+- [x] Os 5 casos da E5a saem como `merge` (ou o desvio é explicado e levado a decisão) e nenhum dos 20 `supersede`s certos daquelas perguntas vira outro resultado. *5 de 5 `merge` nas 3 rodadas; 2 `supersede`s certos viraram `new_root` na 3.ª (achado 16).* ***Pendente até a M3.5** (responsável, 13/12/2026): aceito o prompt da 3.ª rodada; a M3.5 mede os `supersede`s perdidos nas 20 perguntas* *Medido na M3.5 (achados 19 e 25): 5 de 5 `merge`; dos `supersede`s certos da E5a, 1 virou `new_root` (`9ea5eabc`, resposta `current`) e 1 refinamento ficou `pending` e virou `new_root`; aceito pelo responsável na aprovação da M3.5 (13/12/2026)*
 - [x] Cada um dos cinco resultados aparece ao menos uma vez nos cenários sintéticos, com a resposta esperada. *6 de 6 na 3.ª rodada (achado 16)*
 - [x] Nenhum dado do LongMemEval nem credencial dentro do repositório. *scripts e saídas só em `<rascunho>/e3/`; credencial: 0 ocorrências nas saídas e nos documentos*
 
@@ -430,21 +430,21 @@ Objetivo: a `consolidation` no fluxo principal (RF-07, RF-13, RF-27) e no `eval`
 Objetivo: a `consolidation` real nas 20 perguntas da E5a, comparada com o achado 22 do PRD da E5a, e o
 encerramento da etapa.
 
-- [ ] **M3.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência *Entregue, mas não aprovável: o critério dos `pending` reprova (3); os demais atendidos (achados 17 a 24)*
+- [x] **M3.5 aprovado** (13/12/2026)
 
 **Submilestones**
 
-- [ ] **M3.5.1** — `llm-memory eval` nas mesmas 20 perguntas, com a saída fora do repositório; gasto somado *Código 0, 289 s, US$ 0,3153; saída em `<rascunho>/e3/m3_5/saida` (achados 17 a 19)*
-- [ ] **M3.5.2** — Conferência à mão de todas as decisões diferentes de `new_root`, comparada com os 28 `supersede`s da E5a (20 certos, 5 `merge`, 2 refinamentos, 1 errado) *30 decisões: 27 certas, 0 erradas, 3 discutíveis; `decisoes.md` (achados 20 a 23)*
-- [ ] **M3.5.3** — `check` em todos os bancos; suíte inteira (com `slow`) em 3.12 e 3.13; busca da credencial *`check` 0 nos 20; 896 aprovados em 3.13 e em 3.12; credencial 0 (achado 24)*
+- [x] **M3.5.1** — `llm-memory eval` nas mesmas 20 perguntas, com a saída fora do repositório; gasto somado *Código 0, 289 s, US$ 0,3153; saída em `<rascunho>/e3/m3_5/saida` (achados 17 a 19)*
+- [x] **M3.5.2** — Conferência à mão de todas as decisões diferentes de `new_root`, comparada com os 28 `supersede`s da E5a (20 certos, 5 `merge`, 2 refinamentos, 1 errado) *30 decisões: 27 certas, 0 erradas, 3 discutíveis; `decisoes.md` (achados 20 a 23)*
+- [x] **M3.5.3** — `check` em todos os bancos; suíte inteira (com `slow`) em 3.12 e 3.13; busca da credencial *`check` 0 nos 20; 896 aprovados em 3.13 e em 3.12; credencial 0 (achado 24)*
 
 **Critérios de aprovação**
 
-- [ ] Gasto total da E3 dentro de D-E3-1. *US$ 0,5371 de US$ 1 (achado 18)*
-- [ ] Nenhum `pending` restante nos 20 bancos; `check` com código 0 em todos. *depois do `consolidate` nos 3 bancos com recusa (achado 25): `pending` 0 e `check` 0 nos 20*
-- [ ] Taxa de decisões erradas (conferidas à mão) registrada e não maior que a da E5a (1 de 28); `current` da `succession` registrado ao lado do da E5a (16). *0 de 30 erradas (E5a 1 de 28); `current` 17 contra 16 (achados 19 e 20)*
-- [ ] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p`. *0 em todos os alvos (achado 24)*
-- [ ] Checklist da §8 completo e assinado pelo responsável. *Aguarda o responsável*
+- [x] Gasto total da E3 dentro de D-E3-1. *US$ 0,5371 de US$ 1 (achado 18)*
+- [x] Nenhum `pending` restante nos 20 bancos; `check` com código 0 em todos. *depois do `consolidate` nos 3 bancos com recusa (achado 25): `pending` 0 e `check` 0 nos 20*
+- [x] Taxa de decisões erradas (conferidas à mão) registrada e não maior que a da E5a (1 de 28); `current` da `succession` registrado ao lado do da E5a (16). *0 de 30 erradas (E5a 1 de 28); `current` 17 contra 16 (achados 19 e 20)*
+- [x] Credencial: 0 ocorrências em `src/`, `tests/`, `docs/`, `WORKLOG.md`, pasta de saída e `git log --all -p`. *0 em todos os alvos (achado 24)*
+- [x] Checklist da §8 completo e assinado pelo responsável. *Aguarda o responsável* *assinado pelo responsável em 13/12/2026*
 
 ### Resumo e sequência
 
@@ -459,14 +459,14 @@ encerramento da etapa.
 
 ## 8. Definition of Done da E3
 
-- [ ] Todos os critérios de M3.1–M3.5 marcados, com evidência. *M3.1 aprovada pelo responsável; M3.2–M3.4 por critérios; M3.5 com todos os critérios atendidos depois do `consolidate` nos 3 bancos (achado 25); critério da M3.1 pendente medido na M3.5*
-- [ ] Os cinco resultados da §10.2 do PRD mãe são aplicados numa transação cada, com linha em `decisions`; falha em `before_commit` coberta por resultado. *Na `eval` real saíram `merge` (10), `supersede` (20) e `new_root` (272), todos com linha em `decisions`; `branch` e `late_event` só nos sintéticos da M3.1 e nos testes (M3.2, M3.3)*
-- [ ] `ingest` e `consolidate` deixam a `memory` consolidada ou `pending` com o motivo na saída; nada some em silêncio. *Cumprido (M3.4); no ensaio, as 3 recusas ficaram `pending` com o motivo em `result.json` e o `consolidate` seguinte as decidiu (achado 25)*
-- [ ] Nenhuma chamada real à API na suíte; gasto real total dentro de D-E3-1. *896 aprovados em 3.13 e 3.12 sem credencial na suíte; ≈ US$ 0,57 de US$ 1 (US$ 0,5371 medidos + até ≈ US$ 0,03 do `consolidate`)*
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *0 ocorrências (achado 24)*
-- [ ] `evaluation/minimal_consolidation.py` apagado (D-E5a-2). *Apagado na M3.4*
-- [ ] Documentação suficiente para iniciar a E4 sem contexto adicional (PRDs e WORKLOG; sem README). *PRD da E3 (§2.4) e WORKLOG atualizados*
-- [ ] Merge e tag realizados; PRD mãe atualizado. ****Pendente de autorização do responsável****
+- [x] Todos os critérios de M3.1–M3.5 marcados, com evidência. *M3.1 aprovada pelo responsável; M3.2–M3.4 por critérios; M3.5 com todos os critérios atendidos depois do `consolidate` nos 3 bancos (achado 25); critério da M3.1 pendente medido na M3.5*
+- [x] Os cinco resultados da §10.2 do PRD mãe são aplicados numa transação cada, com linha em `decisions`; falha em `before_commit` coberta por resultado. *Na `eval` real saíram `merge` (10), `supersede` (20) e `new_root` (272), todos com linha em `decisions`; `branch` e `late_event` só nos sintéticos da M3.1 e nos testes (M3.2, M3.3)*
+- [x] `ingest` e `consolidate` deixam a `memory` consolidada ou `pending` com o motivo na saída; nada some em silêncio. *Cumprido (M3.4); no ensaio, as 3 recusas ficaram `pending` com o motivo em `result.json` e o `consolidate` seguinte as decidiu (achado 25)*
+- [x] Nenhuma chamada real à API na suíte; gasto real total dentro de D-E3-1. *896 aprovados em 3.13 e 3.12 sem credencial na suíte; ≈ US$ 0,57 de US$ 1 (US$ 0,5371 medidos + até ≈ US$ 0,03 do `consolidate`)*
+- [x] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. *0 ocorrências (achado 24)*
+- [x] `evaluation/minimal_consolidation.py` apagado (D-E5a-2). *Apagado na M3.4*
+- [x] Documentação suficiente para iniciar a E4 sem contexto adicional (PRDs e WORKLOG; sem README). *PRD da E3 (§2.4) e WORKLOG atualizados*
+- [x] Merge e tag realizados; PRD mãe atualizado. *merge `--no-ff` `e503c4f` em `feat/memoria-llm`, tag `e3-consolidation`; PRD mãe v1.30*
 
 ## 9. Decisões
 
