@@ -81,6 +81,7 @@ def open_memory_call(memory_id):
 
 def test_the_system_prompt_and_the_tools_come_from_the_reader_and_the_server():
     assert SYSTEM == READER_SYSTEM + "\n\n" + INSTRUCTIONS
+    assert SYSTEM.endswith(INSTRUCTIONS) and "follow `previous`" in SYSTEM
     assert [tool["name"] for tool in TOOLS] == ["open_memory", "open_event"]
     assert [tool["description"] for tool in TOOLS] == [
         READ_TOOL_DESCRIPTIONS["open_memory"],
@@ -111,7 +112,9 @@ def test_an_answer_without_tools_takes_one_turn_and_the_first_message_has_no_ans
         {
             "role": "user",
             "content": "Today is 2026/12/14.\n\nResult of list_heads:\n"
-            + json.dumps({"heads": [{"id": world.home, "title": "Lives in Lisbon"}]})
+            + json.dumps(
+                {"heads": [{"id": world.home, "title": "Lives in Lisbon", "previous": world.old}]}
+            )
             + "\n\nQuestion: Where did I live before?",
         }
     ]
@@ -151,8 +154,14 @@ def test_the_agent_follows_previous_in_two_hops(store, world):
 
     assert (answer.text, answer.turns) == ("Rio.", 3)
     assert answer.tool_calls == (("open_memory", world.home), ("open_memory", world.old))
-    assert json.loads(tool_results(fake, 1)[0]["content"])["previous"] == world.old
-    assert json.loads(tool_results(fake, 2)[0]["content"])["title"] == "Lives in Rio"
+    newest = json.loads(tool_results(fake, 1)[0]["content"])
+    oldest = json.loads(tool_results(fake, 2)[0]["content"])
+    assert (newest["previous"], newest["previous_title"]) == (world.old, "Lives in Rio")
+    assert [event["text"] for event in newest["events"]][0] == "Now I live in Lisbon."
+    assert oldest["title"] == "Lives in Rio"
+    assert oldest["events"] == [
+        {"id": world.event, "date": "2020", "text": "I live in Rio.", "truncated": False}
+    ]
 
 
 @pytest.mark.parametrize(

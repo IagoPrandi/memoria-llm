@@ -5,9 +5,14 @@ nada consolida: um `head` `pending` sai com `consolidated: false` (D-E1-19). Cad
 si e aos seus ponteiros, nunca sucessores nem o caminho até a raiz (D6, RF-26).
 """
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from llm_memory.storage import Store
+
+# D-E6-3: acima de `EVENT_FULL_LIMIT` caracteres o `event` sai cortado em volta dos `excerpts`.
+EVENT_FULL_LIMIT = 20000
+EVENT_WINDOW = 1000
+_GAP = "[…]"
 
 
 class ReadError(Exception):
@@ -19,13 +24,24 @@ class HeadItem(TypedDict):
     title: str
 
 
+class HeadListItem(HeadItem):
+    previous: NotRequired[int]  # só quando o `head` tem `previous`
+
+
 class HeadList(TypedDict):
-    heads: list[HeadItem]
+    heads: list[HeadListItem]
 
 
 class TriggerView(TypedDict):
     event_id: int
     excerpts: list[str]
+
+
+class EventText(TypedDict):
+    id: int
+    date: str | None  # `occurred_at[:10]`
+    text: str  # inteiro, ou cortado em volta dos `excerpts` quando `truncated`
+    truncated: bool
 
 
 class MemoryView(TypedDict):
@@ -34,7 +50,9 @@ class MemoryView(TypedDict):
     state: Literal["head", "depths"]
     consolidated: bool
     previous: int | None
+    previous_title: NotRequired[str]  # só quando `previous` não é `null`
     triggers: list[TriggerView]
+    events: list[EventText]
 
 
 class EventView(TypedDict):
@@ -51,7 +69,53 @@ def _items(rows: list[tuple[int, str]]) -> list[HeadItem]:
 
 def list_heads(store: Store) -> HeadList:
     """Todos os `head`s (`pending` incluídos), por `id`."""
-    return {"heads": _items(store.heads_list())}
+    heads: list[HeadListItem] = []
+    for id_, title, previous in store.heads_with_previous():
+        head: HeadListItem = {"id": id_, "title": title}
+        if previous is not None:
+            head["previous"] = previous
+        heads.append(head)
+    return {"heads": heads}
+
+
+def _cut(text: str, excerpts: tuple[str, ...], memory_id: int, event_id: int) -> str:
+    """Os trechos de `text` a `EVENT_WINDOW` caracteres de cada lado de cada `excerpt`.
+
+    Janelas que se sobrepõem ou se tocam viram uma só; os pedaços vão em ordem de posição, unidos
+    por uma linha `[…]`, que também abre ou fecha o texto quando ele continua além do pedaço.
+    """
+    windows: list[tuple[int, int]] = []
+    for excerpt in excerpts:
+        start = text.find(excerpt)
+        if start < 0:
+            raise ReadError(f"excerpt of memory {memory_id} is not in the text of event {event_id}")
+        windows.append(
+            (max(0, start - EVENT_WINDOW), min(len(text), start + len(excerpt) + EVENT_WINDOW))
+        )
+    windows.sort()
+    joined = [windows[0]]
+    for start, end in windows[1:]:
+        if start <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(joined[-1][1], end))
+        else:
+            joined.append((start, end))
+    body = f"\n{_GAP}\n".join(text[start:end] for start, end in joined)
+    head = f"{_GAP}\n" if joined[0][0] > 0 else ""
+    tail = f"\n{_GAP}" if joined[-1][1] < len(text) else ""
+    return head + body + tail
+
+
+def _event_text(
+    store: Store, memory_id: int, event_id: int, excerpts: tuple[str, ...]
+) -> EventText:
+    event = store.get_event(event_id)
+    if event is None:
+        raise ReadError(f"memory {memory_id} has a trigger from missing event {event_id}")
+    date = event.occurred_at[:10] if event.occurred_at is not None else None
+    if len(event.text) <= EVENT_FULL_LIMIT:
+        return {"id": event_id, "date": date, "text": event.text, "truncated": False}
+    text = _cut(event.text, excerpts, memory_id, event_id)
+    return {"id": event_id, "date": date, "text": text, "truncated": True}
 
 
 def open_memory(store: Store, memory_id: int) -> MemoryView:
@@ -73,17 +137,22 @@ def open_memory(store: Store, memory_id: int) -> MemoryView:
         if row.merged_into is not None:
             raise ReadError(f"memory {memory_id} was merged into {row.merged_into}")
         title, previous, consolidated, state = row.title, row.previous_id, True, "depths"
-    return {
+    triggers = store.triggers_of(memory_id)
+    view: MemoryView = {
         "id": memory_id,
         "title": title,
         "state": state,
         "consolidated": consolidated,
         "previous": previous,
-        "triggers": [
-            {"event_id": t.event_id, "excerpts": list(t.excerpts)}
-            for t in store.triggers_of(memory_id)
-        ],
+        "triggers": [{"event_id": t.event_id, "excerpts": list(t.excerpts)} for t in triggers],
+        "events": [_event_text(store, memory_id, t.event_id, t.excerpts) for t in triggers],
     }
+    if previous is not None:
+        older = store.get_memory(previous)
+        if older is None:
+            raise ReadError(f"memory {memory_id} has a previous {previous} that does not exist")
+        view["previous_title"] = older.title
+    return view
 
 
 def open_event(store: Store, event_id: int) -> EventView:
