@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E3** (§13.1), requisitos RF-07 (§7.1), RF-08 a RF-11 e RF-13 a RF-15 (§7.2), RF-27 (só `consolidate`, §7.5), RNF-02, RNF-03, RNF-06, RNF-08, risco R1, decisões D4, D5, D9 a D12, D18, D19, D21 |
 | Pré-requisitos | E0, E1, E2 e E5a concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`) |
 | Branch | `e3/consolidation`, criada a partir de `feat/memoria-llm` (tag `e3-consolidation` no commit de merge) |
-| Status | **M3.4 entregue, aguardando aprovação** (13/12/2026): `consolidate` real, `ingest` e `eval` com a `consolidation` da E3 (código 6 quando sobra `pending`) e `minimal_consolidation.py` apagado. Antes: **M3.3 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M3.4 concluída e aprovada por critérios** (13/12/2026): `consolidate` e `ingest` consolidam na CLI, `eval` usa a `consolidation` nova; próximo: M3.5. Antes: **M3.3 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -396,20 +396,20 @@ Objetivo: do lote de `memory` novas aos resultados aplicados, com o `FakeClient`
 
 Objetivo: a `consolidation` no fluxo principal (RF-07, RF-13, RF-27) e no `eval`.
 
-- [ ] **M3.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M3.4 aprovado** (13/12/2026, por critérios)
 
 **Submilestones**
 
-- [ ] **M3.4.1** — `llm-memory consolidate` (§5.7): saída, códigos 0, 1 e 6, ajuda *`run_consolidate` e `_report_consolidation` em `cli.py`; `tests/test_cli_consolidate.py` (12 testes de `consolidate`), `tests/test_cli.py` ajustado*
-- [ ] **M3.4.2** — `ingest` consolida depois de gravar; código 6 com o `event` preservado *`run_ingest` com 2.º cliente (modelo da `consolidation`); 6 testes em `test_cli_consolidate.py` e `test_cli_ingest.py` ajustado (26 testes)*
-- [ ] **M3.4.3** — `eval` com a `consolidation` nova; `minimal_consolidation.py` e testes apagados; `summary.json` com contagens por `outcome` *`evaluation/run.py` (`decisions`, `outcomes`, `refusals`; `flat` com todas as `memory`) e `answer.py` (`_block` próprio); 7 chamadas por pergunta; `tests/evaluation` (113) e `test_cli_eval.py` (29) passam*
+- [x] **M3.4.1** — `llm-memory consolidate` (§5.7): saída, códigos 0, 1 e 6, ajuda *`run_consolidate` e `_report_consolidation` em `cli.py`; `tests/test_cli_consolidate.py` (12 testes de `consolidate`), `tests/test_cli.py` ajustado*
+- [x] **M3.4.2** — `ingest` consolida depois de gravar; código 6 com o `event` preservado *`run_ingest` com 2.º cliente (modelo da `consolidation`); 6 testes em `test_cli_consolidate.py` e `test_cli_ingest.py` ajustado (26 testes)*
+- [x] **M3.4.3** — `eval` com a `consolidation` nova; `minimal_consolidation.py` e testes apagados; `summary.json` com contagens por `outcome` *`evaluation/run.py` (`decisions`, `outcomes`, `refusals`; `flat` com todas as `memory`) e `answer.py` (`_block` próprio); 7 chamadas por pergunta; `tests/evaluation` (113) e `test_cli_eval.py` (29) passam*
 
 **Critérios de aprovação**
 
-- [ ] Testes de CLI (rede bloqueada, `FakeClient`) para os três códigos do `consolidate` e para o `ingest` com `consolidation` que falha. *`test_consolidate_decides_…` (0), `test_consolidate_exits_6_on_a_refusal_…` e `…_on_an_llm_error_…` (6), `…_unreadable_dotenv_…`, `…_invalid_model_variable_…` e `test_consolidate_without_credentials_exits_1_…` (1); `test_ingest_exits_6_keeping_the_event_and_heads_when_the_consolidation_is_refused` e `…_llm_fails`; sem credencial na `consolidation`: `test_ingest_without_credentials_in_the_consolidation_exits_1_keeping_the_event`; `linked_by` `ingestion`/`periodic` conferido em `decisions`; nenhuma saída traz texto de `memory`*
-- [ ] `grep -r minimal_consolidation src tests` sem resultado; testes do `eval` passam com a `consolidation` nova. *`grep` sem resultado (`.pyc` antigos apagados); `test_result_json_has_the_fields_…` (`decisions`, `outcomes`, `refusals`), `test_a_refused_proposal_stays_pending_…`, `test_flat_gets_every_extracted_memory_once_…` e `test_flat_with_the_merged_and_isolated_memories_…`*
-- [ ] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas). *40 de 40 mortas (`<rascunho>/e3/mutar_m3_4.py`, saída em `mutacoes_m3_4.txt`): código 6 no `consolidate` e no `ingest`, `linked_by`, modelo do 2.º cliente, mapeamento de `NO_CREDENTIALS` para 1, `llm_error` do `eval`, `flat` com todas as `memory`*
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. *lint e formatação limpos; 887 aprovados, 9 `slow` fora; cobertura total 100%*
+- [x] Testes de CLI (rede bloqueada, `FakeClient`) para os três códigos do `consolidate` e para o `ingest` com `consolidation` que falha. *`test_consolidate_decides_…` (0), `test_consolidate_exits_6_on_a_refusal_…` e `…_on_an_llm_error_…` (6), `…_unreadable_dotenv_…`, `…_invalid_model_variable_…` e `test_consolidate_without_credentials_exits_1_…` (1); `test_ingest_exits_6_keeping_the_event_and_heads_when_the_consolidation_is_refused` e `…_llm_fails`; sem credencial na `consolidation`: `test_ingest_without_credentials_in_the_consolidation_exits_1_keeping_the_event`; `linked_by` `ingestion`/`periodic` conferido em `decisions`; nenhuma saída traz texto de `memory`*
+- [x] `grep -r minimal_consolidation src tests` sem resultado; testes do `eval` passam com a `consolidation` nova. *`grep` sem resultado (`.pyc` antigos apagados); `test_result_json_has_the_fields_…` (`decisions`, `outcomes`, `refusals`), `test_a_refused_proposal_stays_pending_…`, `test_flat_gets_every_extracted_memory_once_…` e `test_flat_with_the_merged_and_isolated_memories_…`*
+- [x] Mutação registrada para cada regra de integridade nova (relatada pelo subagente, todas mortas). *40 de 40 mortas (`<rascunho>/e3/mutar_m3_4.py`, saída em `mutacoes_m3_4.txt`): código 6 no `consolidate` e no `ingest`, `linked_by`, modelo do 2.º cliente, mapeamento de `NO_CREDENTIALS` para 1, `llm_error` do `eval`, `flat` com todas as `memory`*
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. *lint e formatação limpos; 887 aprovados, 9 `slow` fora; cobertura total 100%*
 
 ### M3.5 — Ensaio real e encerramento
 

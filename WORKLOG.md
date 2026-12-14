@@ -4,6 +4,24 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E3: M3.4 aprovada por critérios
+
+**Branch:** `e3/consolidation`. Commits `feat(e3): M3.4` e `docs(e3)`; sem push (D23).
+
+**Documentos abertos antes da tarefa:** relatórios do subagente (entrega e correção); `git diff` de `cli.py`; `<rascunho>/e3/mutacoes_m3_4.txt`.
+
+**Implementação:** subagente Sonnet, esforço medium (CLI e integração, especificação fechada). Uma rodada de correção: credencial ausente saía com 6 no `consolidate`, contra o “1 (configuração ou credencial)” da §5.7; a proposta do subagente (conferir `ANTHROPIC_API_KEY` no ambiente) foi recusada pelo orquestrador porque recusaria o perfil do `ant auth login`; ficou a comparação exata do `llm_error` com `NO_CREDENTIALS`.
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M3.4 é a penúltima |
+| Tudo atendido | 3 submilestones e 4 critérios com teste nomeado; `grep -rn minimal_consolidation src tests` (`*.py`) sem resultado |
+| Suíte limpa | `ruff check` e `ruff format --check` limpos; 887 aprovados, 9 `slow` fora, 44,4 s; cobertura 100% (`cli.py`, `evaluation/run.py`, `answer.py` 100%); mutações 40 de 40 mortas (relatado pelo subagente; tabela final de 21:50, depois de `cli.py` e dos testes) |
+| Nada a decidir | Refinos `*M3.4:*`: `consolidate` cria o banco vazio como o `ingest`; singular e plural; mensagem do `serve` mantida; `result.json` antigo refeito; cada pergunta do `eval` passa de 6 para 7 chamadas |
+| Documentos consistentes | `verificar_prd.py` OK; `verificar_portao.py --milestone M3.4` OK |
+
+---
+
 ## 13/12/2026 — E3: M3.4 (`consolidate`, `ingest` e `eval` na CLI) — entregue
 
 **Branch:** `e3/consolidation`. Sem commit: aguarda aprovação.
