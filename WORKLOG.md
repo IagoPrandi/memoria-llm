@@ -4,6 +4,26 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — Teste descartável: `description` no `list_heads` (condição C)
+
+**Branch:** `e7/harness-conferencia`. Nenhum código no repositório; scripts e saídas no rascunho (`trigger_ab/run_c.py`, `out/<id>/result_c.json`, `out/summary_c.json`).
+
+O responsável esclareceu que a síntese vem junto com o nome da `memory` (no `list_heads`, não no `open_memory`) e espera dela o efeito da conferência; pediu regra explícita contra paráfrase. **Custo real autorizado:** teto US$ 0,40, uma execução. O responsável: “prossiga e deixe explicito também que não é para ter paráfrase”.
+
+| Item | Registro |
+|---|---|
+| Desenho | Mesmos 7 bancos do teste anterior; `description` v2 regenerada (Haiku, por `event`) só com palavras dos `excerpts` e do `title`; `list_heads` com `{id, title, triggers: [description], previous}`; `open_memory` e instruções como hoje; juiz único com A inicial, A conferida, C inicial, C conferida |
+| Gasto | US$ 0,3684: regeneração 0,0217; respostas C 0,3249; juiz 0,0217 |
+| `correct` | A inicial 5/7; A conferida 6/7; **C inicial 7/7**; C conferida 7/7; A conferida rejulgada sem mudança |
+| C inicial × A conferida | Melhorou 1 (`26bdc477`: o agente viu “five trips” na v2 da `memory` 58 e a abriu), piorou 0, igual 6 |
+| `69fee5aa` | C inicial responde 38 sem ressalva (abriu 3 `memory`s; A inicial abriu 1 e se absteve); a conferência em C volta a hesitar, ainda `correct` |
+| Custo por resposta | A conferida US$ 0,0297 (13.248 *tokens*); C inicial 0,0270 (12.806); C conferida 0,0464 (21.504); `list_heads` 1,7–1,9 vez maior |
+| v2 × v1 | Palavras fora dos `excerpts`+`title` 8% (v1 54%); sem `;` 25% (19%); artigo ou verbo de ligação 19% (20%); 74% não mais longas que o `title` |
+
+Conclusão (indicativa: 7 perguntas, uma amostra): a síntese no `list_heads` sem conferência acertou tanto quanto ou mais que a conferência sem síntese, a custo menor; somar as duas não ganhou nada aqui e custa 56% mais. O formato telegráfico ainda não pega.
+
+---
+
 ## 14/12/2026 — Teste descartável: `description` no `trigger` (A/B, antes de uma etapa)
 
 **Branch:** `e7/harness-conferencia` (E7 aguarda a assinatura da DoD). Nenhum código no repositório; scripts e saídas no rascunho (`trigger_ab/run_ab.py`, `analyze.py`, `out/`).
