@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E6** (§13.1), objetivos O1, O3 e O5 (§2), RF-02, RF-22 a RF-25 (§7.1, §7.4), RNF-02, RNF-03, riscos R1 e R3, decisões D6, D10, D19, D22 |
 | Pré-requisitos | E0 a E5b concluídas (tags `e0-fundacao` … `e5b-avaliacao`; merge da E5b `6725eae`) |
 | Branch | `e6/leitura-extracao`, criada a partir de `feat/memoria-llm` em 14/12/2026, depois do merge da E5b (tag `e6-leitura-extracao` no commit de merge) |
-| Status | **M6.3 concluída e aprovada por critérios** (14/12/2026): leitura no modelo de *skill* (`list_heads` com `previous`; `open_memory` com `previous_title` e os `event`s, cortados acima de 20 mil caracteres) e `INSTRUCTIONS` novas. Próximo: M6.4. Antes: **M6.2 concluída e aprovada por critérios** (14/12/2026). |
+| Status | **M6.4 concluída e aprovada por critérios** (14/12/2026): juiz Sonnet 5.5 com a regra nova de abstenção, `--haystack`/`--distractors` no `eval` e a meta de D-E6-9 no relatório. Próximo: M6.5 (ensaio real, aguarda o responsável). Antes: **M6.3 concluída e aprovada por critérios** (14/12/2026). |
 
 ---
 
@@ -214,13 +214,21 @@ inteiro), que seguem a redação dada na especificação da milestone.
   passa a ser o texto medido no achado 14: a resposta que diz não ter registro do que a pergunta
   pressupõe é `abstained` mesmo citando um fato vizinho que o usuário contou; a que dá valor para o
   que foi perguntado é `wrong`.
+  - *M6.4:* o texto está literal em `SYSTEM` de `evaluation/judge.py`; `DEFAULT_JUDGE_MODEL` em `evaluation/run.py` é `claude-sonnet-5-5`.
 - **Distratores:** `--haystack <longmemeval_s_cleaned.json>` e `--distractors N` (padrão 0, como
   hoje; sem `--haystack`, `N > 0` é erro). Para cada pergunta: das sessões do `_s` da mesma pergunta
   que não estão em `answer_session_ids` e têm fala do usuário, sorteia `N` com semente fixa pelo
   `question_id`; junta-as às sessões do *oracle* e ingere tudo **em ordem de data** (achado 6 da
   E5b: datas fora de ordem no `_s`); o SHA-256 do `_s` vai ao relatório.
+  - *M6.4:* a semente é `random.Random(f"{question_id}:distractors")` (distinta da do juiz, que usa `random.Random(question_id)`); as candidatas ficam em ordem do arquivo antes do `sample`, e as sorteadas voltam à ordem do arquivo antes da ordenação por data (empate entre distratoras mantém a ordem do arquivo).
+  - *M6.4:* o `_s` traz, por pergunta, `question_id`, `haystack_session_ids`, `haystack_sessions`, `haystack_dates` (mesmo formato do *oracle*) e `answer_session_ids`; a conversão de data e o texto da sessão (só falas do usuário, D-E5a-4) são os de `dataset.py`. Só as perguntas selecionadas são lidas e validadas.
+  - *M6.4:* erros de configuração ou entrada, sempre antes de qualquer chamada à API e sem *fallback*: `--distractors` negativo; `--distractors > 0` sem `--haystack`; `--haystack` com `--distractors 0` (o arquivo não seria usado); pergunta selecionada ausente do `_s`; menos candidatas que `N` numa pergunta.
+  - *M6.4:* a ordem de ingestão é por `occurred_at` (ISO), estável: em empate o *oracle* vem antes da distratora, e a ordem original se mantém; com `N = 0` é exatamente a de antes.
 - **Relatório:** como na E5b, mais `distractors` e o número de `head`s por pergunta; meta do O1 de
   D-E6-9 avaliada como `met` ou `not met`.
+  - *M6.4:* `heads` em `result.json` é o número de `head`s no momento das respostas (`result.json` sem a chave é refeito); o `summary.json` traz `heads_per_question` (média), `distractors` e `haystack_sha256` (`null` com `N = 0`); a `stdout` mostra a média e a linha `Distractors per question`.
+  - *M6.4:* a meta de D-E6-9 em código, nas respondíveis (grupos `current` e `previous` do `asks_for` do juiz): (a) `agent` com no máximo 1 `other_version`; (b) `agent` com `correct` ≥ os da `flat_dated`; (c) `agent` com `correct` no grupo `previous` ≥ (perguntas desse grupo) − 1 (3 de 4). `objective.met` só se as três passam; `summary.json` e a linha `Objective O1` mostram cada parte com os números. A meta da E5b (`MAX_AGENT_OTHER_VERSION_CURRENT`) saiu.
+  - *M6.4:* `result.json` ganha `distractors` (N), chave de `RESULT_KEYS`: um `result.json` sem ela é refeito. Ao retomar, um `result.json` completo com `distractors` diferente do pedido é `EvalError` (`question <id> in --out was run with <a> distractors, not <b>: use another --out`), antes de qualquer chamada à API e sem apagar nada; não é refeito nem pulado.
 
 ### 5.6 Dependências
 
@@ -316,20 +324,20 @@ dela (Portão do SKILL.md; `verificar_portao.py`).
 
 ### M6.4 — Juiz e distratores na avaliação
 
-- [ ] **M6.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M6.4 aprovado** (14/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M6.4.1** — Juiz: regra de abstenção da §5.5 e modelo padrão Sonnet 5.5 (D-E6-7)
-- [ ] **M6.4.2** — `--haystack` e `--distractors` no `eval`; sorteio com semente pelo `question_id`; ingestão em ordem de data; sessões sem fala do usuário fora (§5.5, D-E6-8)
-- [ ] **M6.4.3** — Relatório com `distractors`, `head`s por pergunta e a meta de D-E6-9
+- [x] **M6.4.1** — Juiz: regra de abstenção da §5.5 e modelo padrão Sonnet 5.5 (D-E6-7) *`test_the_abstention_rule_asks_for_no_record_of_what_the_question_asks_about`; `test_the_default_judge_model_is_sonnet_5_5`*
+- [x] **M6.4.2** — `--haystack` e `--distractors` no `eval`; sorteio com semente pelo `question_id`; ingestão em ordem de data; sessões sem fala do usuário fora (§5.5, D-E6-8) *`tests/evaluation/test_distractors.py`; `test_the_events_are_ingested_in_date_order_with_the_oracle_first_on_a_tie`; `test_distractors_are_ingested_and_the_summary_records_them`*
+- [x] **M6.4.3** — Relatório com `distractors`, `head`s por pergunta e a meta de D-E6-9 *`test_heads_are_counted_when_the_answers_are_given_and_averaged_in_summary_and_table`; `test_the_summary_records_distractors_and_the_haystack_hash_and_the_table_shows_them`; `test_the_objective_is_met_when_the_three_parts_hold`; `test_part_a_counts_other_version_in_all_answerable_questions_not_only_current`; `test_part_b_fails_with_fewer_correct_than_flat_dated_in_both_groups`; `test_part_c_fails_with_fewer_than_three_correct_in_four_previous_value_questions`*
 
 **Critérios de aprovação**
 
-- [ ] Mesma pergunta e mesmo `N` sorteiam as mesmas sessões; nenhuma sessão de evidência entra como distratora.
-- [ ] `--distractors` sem `--haystack` sai com erro de configuração, sem chamada à API.
-- [ ] `--distractors 0` (padrão) reproduz o `eval` da E5b (mesmos `event`s, mesma ordem).
-- [ ] Lint, formatação e suíte rápida limpos; cobertura na meta.
+- [x] Mesma pergunta e mesmo `N` sorteiam as mesmas sessões; nenhuma sessão de evidência entra como distratora. *`test_the_same_question_and_the_same_n_draw_the_same_sessions`; `test_no_evidence_session_and_no_session_without_user_turn_is_ever_a_distractor`; conferência com o `_s` real no WORKLOG*
+- [x] `--distractors` sem `--haystack` sai com erro de configuração, sem chamada à API. *`test_a_bad_combination_of_haystack_and_distractors_is_refused_before_any_call`; `test_distractors_without_haystack_or_negative_returns_1_without_calling_the_api`*
+- [x] `--distractors 0` (padrão) reproduz o `eval` da E5b (mesmos `event`s, mesma ordem). *`test_n_zero_ingests_exactly_the_oracle_events_in_their_order`; `test_a_haystack_with_zero_distractors_returns_1_without_calling_the_api`*
+- [x] Lint, formatação e suíte rápida limpos; cobertura na meta. *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M6.5 — Ensaio real e encerramento
 

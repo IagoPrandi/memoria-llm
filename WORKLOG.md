@@ -4,6 +4,54 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E6: M6.4 (Juiz e distratores na avaliação) — entregue e aprovada por critérios
+
+**Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `src/llm_memory/evaluation/dataset.py` (inteiro); `evaluation/run.py` (inteiro); `evaluation/judge.py` (linhas 1–60); `src/llm_memory/cli.py` (`_add_eval_arguments` e `run_eval_command`); `tests/evaluation/test_run.py`, `test_dataset.py`, `test_judge.py` e `tests/test_cli_eval.py` (cabeçalhos, auxiliares e testes da meta).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M6.4.1 | Frase de abstenção nova em `judge.SYSTEM`; `DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5"` (D-E6-7) |
+| M6.4.2 | `load_distractors` e `distractor_rng` em `dataset.py`; `--haystack` e `--distractors` na CLI e em `run_eval`; ingestão em ordem de data; erros do refino 3 antes da API |
+| M6.4.3 | `heads` em `result.json`; `distractors`, `haystack_sha256` e `heads_per_question` em `summary.json` e na `stdout`; meta de D-E6-9 (a, b, c) no lugar da da E5b |
+
+### Evidências (critérios da M6.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Mesmo sorteio; evidência nunca distratora | `test_the_same_question_and_the_same_n_draw_the_same_sessions`; `test_no_evidence_session_and_no_session_without_user_turn_is_ever_a_distractor`: passam |
+| `--distractors` sem `--haystack`: erro sem API | `test_a_bad_combination_of_haystack_and_distractors_is_refused_before_any_call`; `test_distractors_without_haystack_or_negative_returns_1_without_calling_the_api`: passam |
+| `N = 0` igual à E5b | `test_n_zero_ingests_exactly_the_oracle_events_in_their_order`; testes antigos de `event`s e ordem inalterados: passam |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Conferência sem custo com o `_s` real** (SHA-256 `d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442`; `N = 4`, sem chamar a API): `603deb26` (48 sessões; evidência `answer_8afdebac_1`, `answer_8afdebac_2`) sorteou `58e5adf2` (2023-08-12T03:22), `ultrachat_201507` (2023-09-08T23:53), `sharegpt_QDfpZQ4_0` (2023-10-31T04:52), `7b0dea50_1` (2023-11-29T21:01); `0ddfec37` (50 sessões; evidência `answer_a22b654d_1`, `answer_a22b654d_2`) sorteou `e4881cbd_1` (2023-11-28T09:15), `8fa624b2_9` (2023-12-30T17:17), `4374f9a6_4` (2024-01-03T10:08), `sharegpt_h0fDljQ_12` (2024-01-06T23:40). Nenhuma é de evidência; datas em ordem crescente.
+- **Mutações:** 5/5 mortas (evidência fora das candidatas; `--distractors` sem `--haystack`; menos candidatas que `N`; parte (c) da meta; conferência do `N` na retomada, `mutacao_retomada_saida.txt`); lista e saída em `C:/Users/iagoo/AppData/Local/Temp/claude/s/504437840491/scratchpad/an/m6_4/` (`mutacoes_m6_4.json`, `mutacoes_saida.txt`).
+- **Suíte:** lint e formatação limpos; testes: 1007 passaram, 11 desmarcados (`slow`), 46,1 s (após a correção); cobertura total 100%; módulos alterados `dataset.py`, `run.py`, `judge.py` e `cli.py` 100%.
+
+### Decisões de implementação e desvios
+
+- Os erros de `load_distractors` (pergunta ausente, candidatas insuficientes, registro malformado) são `DatasetError`; os de combinação de opções são `EvalError`; a CLI devolve 1 nos dois.
+- As distratoras sorteadas voltam à ordem do arquivo antes da ordenação por data, para o empate entre elas ser determinístico.
+- A parte (c) usa `max(perguntas de valor anterior − 1, 0)`: sem pergunta desse grupo a parte passa.
+- `summary.json`: `objective` ganhou `agent_other_version`, `max_other_version`, `agent_previous_correct`, `min_previous_correct` e `parts`; saíram `agent_other_version_current` e `max_other_version_current`.
+- Rodada de correção: o `result.json` registra `distractors`; retomar com outro `N` é `EvalError` com o `question_id` e os dois valores, antes da API e sem apagar a pasta (substitui o ponto acima sobre o `N` não registrado); `result.json` sem a chave é refeito.
+- Os testes de execução com distratores ficaram em `test_run.py` e os do carregamento em `test_distractors.py` (a pasta de testes não é pacote, então não há importação entre eles).
+
+**Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente: a retomada com outro N reaproveitava resultados em silêncio, agora é `EvalError`).
+
+| Conferência do orquestrador | Resultado |
+|---|---|
+| Escopo | `git diff --stat`: avaliação (`judge.py`, `dataset.py`, `run.py`), `cli.py`, testes, PRD da E6 e WORKLOG; extração, leitura, servidor MCP e armazenamento intocados |
+| Diff | Erros de N e `--haystack` antes de qualquer chamada; ordem por data estável; meta (a)/(b)/(c) de D-E6-9; conferência de N na retomada |
+| Suíte rápida | `ruff check` e `ruff format --check` limpos; 1007 passaram, 11 desmarcados, 49 s; cobertura 100% |
+| Mutações | 5 de 5 mortas (relatado pelo subagente; `<rascunho>/an/m6_4/`) |
+| Documentos | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --etapa E6 --milestone M6.4`: OK |
+
+---
+
 ## 14/12/2026 — E6: M6.3 (Leitura no modelo de *skill* e servidor MCP) — entregue e aprovada por critérios
 
 **Branch:** `e6/leitura-extracao`. Sem commit: aguarda aprovação.
