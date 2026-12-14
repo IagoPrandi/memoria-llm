@@ -4,6 +4,111 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E5b: PRD avaliacao v1.0 e M5b.1 aprovados
+
+**Branch:** `e5b/avaliacao`. Commit `docs(e5b): PRD da avaliacao e M5b.1 (reconhecimento) aprovada`, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** PRD da E5b (M5b.1, D-E5b-1, D-E5b-9); PRD mãe (cabeçalho, §13.4, D19).
+
+O responsável: “aprovado, aumentos de orçamaneto para ensaio com 26 perguntas, pode seguir”.
+
+| Item | Registro |
+|---|---|
+| M5b.1 | Aprovada pelo responsável; o critério de 50 chamadas no piloto (55 feitas) aceito na aprovação |
+| D-E5b-9 | Proposta (24 perguntas) recusada; vale a alternativa: 26 perguntas |
+| D-E5b-1 | Alterada: US$ 0,85 no total; ensaio com `--max-cost-usd 0.70`; gasto até aqui US$ 0,1494 |
+| PRD | v1.0; portão aberto para a M5b.2 |
+| PRD mãe | v1.39: D19, histórico e situação das etapas |
+
+---
+
+## 14/12/2026 — E5b: M5b.1 (Reconhecimento, piloto pago em 5 perguntas) — entregue
+
+**Branch:** `e5b/avaliacao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E5b v0.2 (§5.5, §5.6, M5b.1, D-E5b-2); `read/reader.py` (`open_memory`, `open_event`), `mcp_server.py` (descrições das ferramentas), `evaluation/dataset.py` (`load_knowledge_update`), `consolidation/run.py` (`consolidate_event`), `storage/db.py` (linhas).
+
+Custo real autorizado: “aprovado, pode rodar o piloto” (D-E5b-1: piloto até US$ 0,15).
+
+| Item | Registro |
+|---|---|
+| Script | `<rascunho>/e5b/scripts/piloto.py`; saídas em `<rascunho>/e5b/piloto/` (5 `memory.db` e `pilot.json`) |
+| Perguntas | `6071bd76`, `c4ea545c` (valor anterior); `41698283`, `2698e78f`, `b6019101` (valor atual) |
+| Gasto | US$ 0,0208 (execução interrompida: `get_memory` devolve `None` para `head`, defeito do script na `flat_dated`; 8 chamadas) + US$ 0,1286 (47 chamadas) = **US$ 0,1494, 55 chamadas** |
+| Por estágio (US$) | extração 0,0052; `consolidation` 0,0585; `succession` 0,0139; `agent` 0,0333; `flat_dated` 0,0170; juiz 0,0007 |
+| Resultado | `agent` 5/5 `correct`; `flat_dated` 5/5; `succession` 2 `correct`, 2 `abstained` (valor anterior), 1 errada (achados 15 e 16) |
+| Agente | Turnos 1, 2, 3, 1, 3; `previous` seguido nas 2 de valor anterior; 0 `turn_limit` (achado 14) |
+| Juiz | 14 de 15 rótulos e 5 de 5 `asks_for` conferidos à mão; Haiku mantido (achado 17) |
+| Credencial | 0 ocorrências na pasta de saída; nada no repositório |
+| Critério não atendido | 55 chamadas no piloto (teto 50); ensaio de 26 levaria o total a ≈ US$ 0,82 (achado 13) |
+
+### Pendências
+- Aprovação da M5b.1 (aprova o PRD; abre o portão) e D-E5b-9 (proposta: ensaio com 24 perguntas, ≈ US$ 0,77 e ≈ 281 chamadas no total).
+
+---
+
+## 14/12/2026 — E5b: PRD avaliacao v0.2 aprovado; piloto autorizado
+
+**Branch:** `e5b/avaliacao`. Sem commit: o PRD vai para o git com a aprovação da M5b.1.
+
+**Documentos abertos antes da tarefa:** PRD da E5b v0.2 (escrito nesta sessão); PRD mãe (cabeçalho, §13.4, D17, D19, D22, D25).
+
+O responsável: “aprovado, pode rodar o piloto”.
+
+| Item | Registro |
+|---|---|
+| PRD da E5b | v0.2 aprovado; D-E5b-1 a D-E5b-8 decididas como propostas |
+| PRD mãe v1.37 | D19 (E5b: US$ 0,80), D22, D17 e D25 decididas; situação das etapas |
+| Próximo | Piloto pago da M5b.1 nas 5 perguntas de D-E5b-2 (teto US$ 0,15 e 50 chamadas), scripts no rascunho |
+
+---
+
+## 13/12/2026 — E5b: PRD avaliacao v0.2 (rascunho reduzido)
+
+**Branch:** `e5b/avaliacao`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E5b v0.1 (inteiro, escrito nesta sessão); conjunto *oracle* (as 58 perguntas reservadas, lidas à mão).
+
+Nenhum custo real.
+
+O responsável: “300 chamadas não seria suficientes?” e “revise para v0.2 com 300 chamadas, matendo as três condições”.
+
+| Item | Registro |
+|---|---|
+| PRD da E5b v0.2 | Achados 11 (tipo de cada reservada, lido à mão: 12 respondíveis precisam do valor anterior, 42 do atual, 4 de abstenção) e 12 (≈ 9,5 chamadas por pergunta; piloto 5 ≈ 48, ensaio 26 ≈ 247, total ≈ 295, ≈ US$ 0,73); D-E5b-1 (US$ 0,80), D-E5b-2 (listas fixas do piloto e do ensaio), D-E5b-5 (meta (a): no máximo 1 de 12) revistas; `--subset` trocado por `--question-id` sobre as 78; M5b.1, M5b.3 e M5b.4 ajustadas |
+| PRD mãe v1.36 | Cabeçalho, histórico e situação das etapas |
+| Script | `listar_reservadas.py` no rascunho |
+| Pendências | Aprovação do PRD v0.2 e das decisões D-E5b-1 a D-E5b-8 |
+
+---
+
+## 13/12/2026 — E5b: PRD avaliacao (rascunho)
+
+**Branch:** `e5b/avaliacao` criada a partir de `feat/memoria-llm`. Sem commit: o PRD vai para o git com a aprovação da M5b.1.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skill `prd-etapas` (SKILL.md, modelos do PRD de etapa e do WORKLOG §1 e §6); `WORKLOG.md` (entrada do encerramento da E4); PRD mãe (cabeçalho, §2, §13.1 a §13.4, D17, D19, D22, D25); PRD da E5a (§1 a §4, §9, §10); PRD da E3 (achados 10–25); PRD da E4 (achado 3, D-E4-3, D-E4-4); `evaluation/run.py`, `answer.py`, `judge.py`, `pricing.py`, `dataset.py` (início), `llm.py` (cliente), `mcp_server.py` (`INSTRUCTIONS`), `read/reader.py` (assinaturas).
+
+Nenhum custo real: só leitura e medições locais.
+
+O responsável: “implemente 5b”.
+
+### Entregue
+- `docs/PRDs/PRD-E5b-avaliacao.md` v0.1: objetivo, 10 achados, escopo, princípios, especificação (§5.1 a §5.9), rastreabilidade, 4 milestones (M5b.1 piloto pago em 5 perguntas; M5b.2 chamada com ferramentas e agente; M5b.3 conjunto reservado, `flat_dated`, juiz novo, relatório e CLI; M5b.4 ensaio nas 58 e encerramento), Definition of Done, 8 decisões propostas (D-E5b-1 a D-E5b-8), riscos.
+- PRD mãe v1.34: cabeçalho, histórico e situação das etapas (“PRD em rascunho”); assume D19 (D-E5b-1), D22 (D-E5b-5), D17 (D-E5b-6) e D25 (D-E5b-7).
+
+### Medições que sustentam o PRD (scripts descartáveis `medir_e5b.py` e `medir_reservado.py` no rascunho; conjunto baixado do Hugging Face fora do repositório)
+- *Oracle* com o SHA-256 de sempre (`821a2034…`); `_s` com 277 MB (achado 1).
+- 58 perguntas reservadas (54 respondíveis, 4 de abstenção); 11 delas pedem o valor **anterior**, contra 1 das 20 usadas até aqui (achados 2 e 3).
+- Custo estimado ≈ US$ 0,0235 por pergunta com três condições; 58 perguntas ≈ US$ 1,36, piloto ≈ US$ 0,12 (achados 4 e 5).
+- `_s` ≈ US$ 0,47 por pergunta (48 sessões), datas fora de ordem em 78 de 78, 12 sessões sem fala do usuário (achado 6); distratores em pequena dose ≈ US$ 0,04 a mais por pergunta (achado 7).
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E5b-1 a D-E5b-8 (necessárias na M5b.1, exceto D-E5b-6 e D-E5b-7, na M5b.4).
+- Nenhum código da E5b antes da aprovação (`verificar_portao.py --etapa E5b`: FALHA esperada, PRD não aprovado; aponta também `.claude/skills/readme/SKILL.md`, fora do controle de versão e alheio à etapa).
+- Inconsistência antiga, não corrigida: a linha da E5a em “Situação das etapas” do PRD mãe ainda diz “próximo: M5a.4”, embora a E5a esteja concluída (cabeçalho e §13.3 dizem concluída).
+
+---
+
 ## 13/12/2026 — E4 concluída: M4.5 aprovada, merge e tag `e4-leitura-mcp`
 
 **Branch:** `e4/leitura-mcp` → `feat/memoria-llm`.
