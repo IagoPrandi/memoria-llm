@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E4** (§13.1), requisitos RF-22 a RF-26 (§7.4), RF-27 (só `serve`, §7.5), RNF-01 a RNF-03, RNF-05, RNF-07, RNF-08, risco R3, decisões D6, D7, D15, D17, D19, D21, D25 |
 | Pré-requisitos | E0, E1, E2, E5a e E3 concluídas (tags `e0-fundacao`, `e1-armazenamento`, `e2-ingestion`, `e5a-medicao-antecipada`, `e3-consolidation`) |
 | Branch | `e4/leitura-mcp`, criada a partir de `feat/memoria-llm` (tag `e4-leitura-mcp` no commit de merge) |
-| Status | **M4.3 concluída e aprovada por critérios** (13/12/2026): servidor MCP em `mcp_server.py` com as quatro ferramentas; próximo: M4.4. Antes: **M4.2 concluída e aprovada por critérios** (13/12/2026). |
+| Status | **M4.4 concluída e aprovada por critérios** (13/12/2026): `llm-memory serve` por stdio; próximo: M4.5 (ensaio real). Antes: **M4.3 concluída e aprovada por critérios** (13/12/2026). |
 
 ---
 
@@ -225,7 +225,7 @@ Regras:
 `llm-memory serve`: carrega a configuração (código 1 se inválida, mensagem em `stderr`), lê a
 credencial do `.env` e roda `build_server(...).run("stdio")` até o cliente fechar; código 0 ao
 terminar. Não consolida ao iniciar (D-E4-5). Ajuda: “start the MCP server (stdio)”. A docstring
-do módulo deixa de citar `serve` como esqueleto.
+do módulo deixa de citar `serve` como esqueleto. *M4.4:* sem subcomando a CLI segue devolvendo 2 (`EXIT_NO_COMMAND`, antes `EXIT_NOT_IMPLEMENTED`); a mensagem “not implemented” deixou de existir.
 
 Registro num cliente (exemplo para o Claude Code, documentado nesta seção e na ajuda do `serve`):
 
@@ -352,18 +352,18 @@ Objetivo: as quatro ferramentas num `MCPServer`, com `ingest_event` completo (§
 
 Objetivo: o servidor no fluxo principal (RF-27), testado por stdio real.
 
-- [ ] **M4.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M4.4 aprovado** (13/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M4.4.1** — `llm-memory serve` (§5.6): configuração, credencial, códigos 0 e 1, ajuda e docstring
-- [ ] **M4.4.2** — Teste `slow`: `serve` em subprocesso com o `stdio_client` do SDK; registra um `event` (`FakeClient` injetado por variável de teste ou fábrica) e lê o histórico de um `head` com `previous`
+- [x] **M4.4.1** — `llm-memory serve` (§5.6): configuração, credencial, códigos 0 e 1, ajuda e docstring — *`test_serve_loads_the_key_runs_over_stdio_exits_0_and_prints_nothing`, `test_serve_help_shows_the_claude_code_registration`*
+- [x] **M4.4.2** — Teste `slow`: `serve` em subprocesso com o `stdio_client` do SDK; registra um `event` (`FakeClient` injetado por variável de teste ou fábrica) e lê o histórico de um `head` com `previous` — *`test_serve_over_real_stdio_records_an_event_and_reads_the_history`*
 
 **Critérios de aprovação**
 
-- [ ] Testes de CLI para configuração inválida (código 1, mensagem em `stderr`) e para o servidor sem credencial (inicia; `ingest_event` devolve erro de credencial).
-- [ ] Teste `slow` passa e confirma que nada além do protocolo sai em `stdout`.
-- [ ] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%.
+- [x] Testes de CLI para configuração inválida (código 1, mensagem em `stderr`) e para o servidor sem credencial (inicia; `ingest_event` devolve erro de credencial). — *`test_serve_with_an_invalid_config_exits_1_on_stderr_without_starting`, `test_serve_without_a_credential_starts_and_ingest_event_returns_the_credential_error`*
+- [x] Teste `slow` passa e confirma que nada além do protocolo sai em `stdout`. — *`test_serve_over_real_stdio_records_an_event_and_reads_the_history`*
+- [x] `ruff check`, `ruff format --check` e suíte rápida limpos; cobertura ≥ 90%. — *`uv run --no-sync ruff check`, `ruff format --check` e `uv run --no-sync pytest -q -m "not slow"`*
 
 ### M4.5 — Ensaio real e encerramento
 

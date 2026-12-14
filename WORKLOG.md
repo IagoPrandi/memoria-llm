@@ -4,6 +4,55 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 13/12/2026 — E4: M4.4 (`serve` na CLI) — entregue e aprovada por critérios
+
+**Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `docs/PRDs/PRD-E4-leitura-mcp.md` (§5.2, §5.6 e a M4.4), `cli.py` (docstring, `COMMANDS`, `build_parser`, `main`, `run_ingest`, `run_consolidate`), `mcp_server.py`, `tests/test_cli.py`, `tests/test_cli_consolidate.py`, `tests/test_cli_ingest.py`, `tests/test_mcp_server.py`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M4.4.1 | `run_serve` em `cli.py`: configuração (inválida → 1 em `stderr`), `.env` (ilegível → 1), sem credencial inicia, `build_server(...).run("stdio")`, código 0; `COMMANDS["serve"]` e ajuda com o registro no Claude Code (`epilog`); docstring do módulo atualizada |
+| M4.4.2 | `tests/serve_with_fakes.py` (processo do teste: `cli.main(["serve"], client_factory=..., repo_root=...)` com `FakeClient` roteirizados) e o teste `slow` em `tests/test_cli_serve.py` |
+| Testes | `tests/test_cli_serve.py` (5 rápidos + 1 `slow`); `tests/test_cli.py` e `tests/test_cli_eval.py`: removidos os testes do esqueleto “not implemented” (de `serve`) e os que só existiam por ele |
+
+### Evidências (critérios da M4.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Configuração inválida → 1 em `stderr`, sem iniciar | `test_serve_with_an_invalid_config_exits_1_on_stderr_without_starting`, `test_serve_with_an_unreadable_dotenv_exits_1_without_its_content`: passam |
+| Sem credencial inicia; `ingest_event` devolve o erro de credencial | `test_serve_without_a_credential_starts_and_ingest_event_returns_the_credential_error`: passa (`AnthropicClient` real, sem chave, rede bloqueada) |
+| `slow` passa; nada além do protocolo em `stdout` | `test_serve_over_real_stdio_records_an_event_and_reads_the_history`: passa; o `stdio_client` registra “Failed to parse JSONRPC message” se uma linha de `stdout` não for JSON-RPC, e o teste exige zero registros de erro (`caplog`) e `stderr` do processo vazio |
+| `ruff` limpos; suíte rápida; cobertura ≥ 90% | ver Suíte |
+
+- **Suíte:** lint e formatação limpos; 916 passaram, 11 desmarcados, 47 s; cobertura total 100%; `cli.py` 100%; `slow` de `tests/test_cli_serve.py`: 1 passou, 4,9 s.
+
+### Decisões de implementação e desvios
+
+- `EXIT_NOT_IMPLEMENTED` virou `EXIT_NO_COMMAND` (2): só o caminho sem subcomando o usa; a mensagem “not implemented (E3–E4)” foi removida.
+- Sem gancho de produção para o `FakeClient`: o subprocesso do `slow` é um script de teste que chama `cli.main` com a fábrica e a raiz que ele já aceita; `serve` real só roda nesse teste.
+- Os testes rápidos trocam `MCPServer.run` por `monkeypatch` para não abrir o stdio; o servidor capturado é testado em memória com `Client(server)`.
+- `test_cli.py`: o teste de `sys.argv` passou a usar `check`; `serve` foi excluído de `test_subcommand_does_not_create_the_data_folder` (abriria o stdio).
+- A fixture `_loopback_allowed` foi copiada para `test_cli_serve.py` (sem alterar `conftest.py`).
+
+### Conferência do orquestrador (aprovação por critérios)
+
+| Condição | Conferido |
+|---|---|
+| Elegível | M4.4 é intermediária |
+| Escopo | `cli.py`, `tests/test_cli.py`, `tests/test_cli_eval.py` (só testes do esqueleto “not implemented” removidos; `python -m` e UTF-8 seguem testados com `check`), `tests/test_cli_serve.py`, `tests/serve_with_fakes.py`, PRD e WORKLOG; `mcp_server.py`, dependências e esquema intocados |
+| Suíte | `ruff check` e `ruff format --check` limpos; 916 aprovados, 11 desmarcados, 47,5 s; cobertura 100%; `slow` de `tests/test_cli_serve.py`: 1 aprovado em 9,6 s |
+| Mutações | Não exigidas (CLI, ajuda e integração; nenhuma regra nova de integridade) |
+| Integração | Diff de `cli.py` lido contra a §5.6: `.env` ilegível → 1; sem credencial inicia; `run("stdio")` sem consolidar (D-E4-5); nada em `stdout`; `EXIT_NOT_IMPLEMENTED` virou `EXIT_NO_COMMAND` (2, só sem subcomando) |
+| Nada a decidir | Nenhum desvio; nenhum custo real |
+| Documentos | `verificar_prd.py` sem FALHA; `verificar_portao.py --milestone M4.4`: OK |
+
+Esforço do subagente: medium (especificação fechada na §5.6).
+
+---
+
 ## 13/12/2026 — E4: M4.3 (Servidor MCP) — entregue e aprovada por critérios
 
 **Branch:** `e4/leitura-mcp`. Sem commit: aguarda aprovação.

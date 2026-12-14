@@ -407,7 +407,7 @@ flowchart LR
 | E2 | **Concluída** (13/12/2026): PRD v1.0; M2.1 e M2.5 aprovadas pelo responsável; M2.2 a M2.4 aprovadas por critérios; D-E2-1 a D-E2-9 decididas; Definition of Done assinada (README removido); merge `de27679` em `feat/memoria-llm`, tag `e2-ingestion` | [PRD-E2-ingestion.md](PRD-E2-ingestion.md) |
 | E5a | **PRD v1.0 e M5a.1 aprovados** (13/12/2026): D-E5a-1 a D-E5a-9 decididas; piloto em 5 perguntas (US$ 0,144): sucessão 5 de 5 `current`, plana 3 de 5; M5a.2 e M5a.3 aprovadas por critérios (13/12/2026); próximo: M5a.4 | [PRD-E5a-medicao-antecipada.md](PRD-E5a-medicao-antecipada.md) |
 | E3 | **Concluída** (13/12/2026): PRD v1.0; M3.1 e M3.5 aprovadas pelo responsável; M3.2 a M3.4 aprovadas por critérios; D-E3-1 a D-E3-9 decididas (D-E3-10 retirada); Definition of Done assinada; merge `e503c4f` em `feat/memoria-llm`, tag `e3-consolidation` | [PRD-E3-consolidation.md](PRD-E3-consolidation.md) |
-| E4 | **PRD v1.0 e M4.1 aprovados** (13/12/2026): D-E4-1 a D-E4-5 decididas; M4.2 e M4.3 aprovadas por critérios (13/12/2026); próximo: M4.4 | [PRD-E4-leitura-mcp.md](PRD-E4-leitura-mcp.md) |
+| E4 | **PRD v1.0 e M4.1 aprovados** (13/12/2026): D-E4-1 a D-E4-5 decididas; M4.2 a M4.4 aprovadas por critérios (13/12/2026); próximo: M4.5 | [PRD-E4-leitura-mcp.md](PRD-E4-leitura-mcp.md) |
 | E5b | Não iniciada | — |
 
 **Resultado e lições da E3 para a E4 e a E5b** (13/12/2026; achados 10–25 do PRD da E3):
