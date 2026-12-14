@@ -433,6 +433,23 @@ class Database:
             (id_, title) for id_, title in self._rows("SELECT id, title FROM heads ORDER BY id")
         ]
 
+    def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:
+        """`(id, title)` das `memory` legíveis com `trigger` do `event`, por `id` (achado 7).
+
+        Legível: `head`, ou `memory` das `depths` com `isolated = 0` e `merged_into` nulo
+        (D-E4-4). Só leitura.
+        """
+        rows = self._rows(
+            "SELECT h.id, h.title FROM heads h JOIN triggers t ON t.memory_id = h.id "
+            "WHERE t.event_id = ? "
+            "UNION "
+            "SELECT m.id, m.title FROM memories m JOIN triggers t ON t.memory_id = m.id "
+            "WHERE t.event_id = ? AND m.isolated = 0 AND m.merged_into IS NULL "
+            "ORDER BY 1",
+            (event_id, event_id),
+        )
+        return [(id_, title) for id_, title in rows]
+
     def ids_for_title(self, title: str) -> list[int]:
         """`id`s dos `head`s com este `title` (em NFC; a caixa conta), por `id`."""
         normalized = unicodedata.normalize("NFC", title)

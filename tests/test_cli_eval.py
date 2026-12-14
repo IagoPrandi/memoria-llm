@@ -417,10 +417,3 @@ def test_eval_appears_in_the_help_with_its_options(capsys):
         "--judge-model",
     ):
         assert fragment in out
-
-
-def test_the_serve_skeleton_still_says_not_implemented(monkeypatch, tmp_path, capsys):
-    monkeypatch.setenv(HOME_VAR, str(tmp_path / "dados"))
-
-    assert cli.main(["serve"]) == 2
-    assert capsys.readouterr().err.count("not implemented (E3–E4)") == 1

@@ -176,6 +176,10 @@ class Store:
     def heads_list(self) -> list[tuple[int, str]]:
         return self.db.heads_list()
 
+    def readable_siblings(self, event_id: int) -> list[tuple[int, str]]:
+        """`(id, title)` das `memory` legíveis com `trigger` do `event`, por `id`."""
+        return self.db.readable_siblings(event_id)
+
     def ids_for_title(self, title: str) -> list[int]:
         return self.db.ids_for_title(title)
 
