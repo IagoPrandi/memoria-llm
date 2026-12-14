@@ -4,6 +4,92 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.1 aprovada; D-E8-10 decidida
+
+**Branch:** `e8/sintese-list-heads`. Commit `docs(e8): PRD da sintese-list-heads e M8.1 (reconhecimento) aprovada`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** §5.2, M8.3 e §9 do PRD da E8.
+
+O responsável: “deixa a obrigatoriedade de ser obedecido o trigger sem verbo, aceito nesse momento aceitar o que não entrar nesse formato. o bloqueio de paráfrase deve ser mantido, devendo ser repetido.” (e, antes, “implemente e8”).
+
+| Item | Registro |
+|---|---|
+| D-E8-10 | Decidida com a alternativa: o *prompt* mantém o formato telegráfico (sem artigos nem verbos de ligação), mas a `description` fora dele é aceita por ora; a conferência contra paráfrase fica como em D-E8-3, com nova tentativa (D20) e recusa |
+| Propagação | §5.1 (`verify.py`), §5.2 (conferência) e critério da M8.3 |
+| M8.1 | Aprovada: o critério de 20% (30,2% medidos) foi respondido com o ajuste da regra; com o ajuste, 12,5% das `description`s falham na primeira tentativa |
+| PRD mãe | v1.52 |
+
+Próximo: M8.2 (esquema v3), delegada a subagente.
+
+---
+
+## 14/12/2026 — E8: M8.1 (reconhecimento) — entregue
+
+**Branch:** `e8/sintese-list-heads`. Sem commit (M8.1 aguarda o responsável).
+
+**Documentos abertos antes da tarefa:** M8.1, §2.2, §5.2 e §9 do PRD da E8; `run_c.py` do teste C (rascunho).
+
+| Item | Registro |
+|---|---|
+| Scripts | Rascunho da sessão: `m81/m81.py` (regra, `list_heads`, perguntas), `m81b.py` (variantes da regra, perguntas já usadas), `m81c.py` (falha por `event`, palavras fora); pacote importado do `.venv`, nada no repositório |
+| Regra de D-E8-3 | 140 de 464 falham (30,2%): 88 artigo ou verbo, 52 palavra fora; só palavras: 58 (12,5%), 32 de 84 `event`s (38%) — achados 9 e 10 |
+| `list_heads` | 453 `head`s, 1,01 `trigger` por `head`, máximo 2; 1,77–1,89 vez maior com síntese — achado 11 |
+| Perguntas | 121 *multi-session* sem abstenção; `6456829e` e `61f8c8f8` usadas na E7; as 8 primeiras inéditas confirmadas (abaixo) |
+| Custo | Nenhum; nenhum dado do LongMemEval no repositório |
+
+Evidências (falas do usuário):
+- `0a995998` (3): *dry cleaning* do *blazer*; botas da Zara trocadas, a buscar (duas sessões).
+- `6d550036` (2): “I led the data analysis team” (Marketing Research); “a solo project for my Data Mining class”.
+- `gpt4_59c863d7` (5): Revell F-15, Tamiya Spitfire 1/48, Tiger I 1/16 (diorama), B-29 1/72, Camaro 1/24.
+- `b5ef892d` (8 dias): “3-day solo camping trip to Big Sur”; “5-day camping trip to Y[ellowstone]”.
+- `e831120c` (3,5 semanas): “22 Marvel … movies in two weeks”; “Star Wars … in a week and a half”.
+- `3a704032` (3): “peace lily and a succulent plant two weeks ago”; “snake plant … from my sister last month”.
+- `gpt4_d84a3211` (US$ 185): luzes US$ 40; capacete US$ 120; corrente US$ 25 (20/04).
+- `aae3761f` (15 h): Outer Banks “four hours”; Washington D.C. “six hours”; Tennessee “five hours”.
+
+Pendente: aprovação da M8.1 e D-E8-10 (critério de 20% não atendido: 30,2%).
+
+---
+
+## 14/12/2026 — E8: PRD v1.0 aprovado
+
+**Branch:** `e8/sintese-list-heads`. Sem commit: o PRD vai para o git com a aprovação da M8.1.
+
+**Documentos abertos antes da tarefa:** cabeçalho, M8.1 e §9 do PRD da E8; diferença do PRD mãe; topo do WORKLOG; M7.1 no arquivo do WORKLOG da E7 (precedente).
+
+O responsável: “aprovado, concordo com as propostas da E8” e “implemente e8”.
+
+| Item | Registro |
+|---|---|
+| PRD | v1.0 aprovado; D-E8-1 a D-E8-9 decididas como propostas (D-E8-1: US$ 1,40, teto `--max-cost-usd 1.35`, só no ensaio da M8.6) |
+| PRD mãe | v1.51: cabeçalho, histórico e situação da E8 |
+
+Próximo: M8.1 (reconhecimento, sem custo), com o orquestrador.
+
+---
+
+## 14/12/2026 — E8: PRD sintese-list-heads (rascunho)
+
+**Branch:** `e8/sintese-list-heads` criada a partir de `feat/memoria-llm`. Sem commit: o PRD vai para o git com a aprovação da M8.1.
+
+**Documentos abertos antes da tarefa:** `references/modelo-prd-etapa.md` e `modelo-worklog.md` §6; `read/reader.py` (`list_heads`), `mcp_server.py` (`INSTRUCTIONS`, descrições), trechos de `storage/db.py` e `surface.py`; RF-03 a RF-07 e §13 do PRD mãe.
+
+O responsável: “assino a DoD da E7, escreva o PRD da E8”.
+
+### Entregue
+- `docs/PRDs/PRD-E8-sintese-list-heads.md` v0.1: objetivo, achados 1–8, escopo, especificação (`description` na extração conferida por código, esquema v3, `triggers` no `list_heads`, condição `agent_plain`), 6 milestones, D-E8-1 a D-E8-9 propostas, riscos.
+- PRD mãe v1.50: E8 no plano e no fluxograma, situação “PRD em rascunho”; D19 → D-E8-1, D22 → D-E8-8.
+
+### Medições que sustentam o PRD
+- Os dois testes descartáveis registrados abaixo (síntese no `open_memory`: sem efeito; no `list_heads`: C inicial 7/7 × A conferida 6/7) e a conformidade v1 × v2 da `description`.
+- Sem custo: *knowledge update* esgotadas; 119 *multi-session* inéditas; custo previsto ≈ US$ 0,17 por pergunta com 10 distratores.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E8-1 a D-E8-9.
+- Nenhum código da E8 antes da aprovação.
+
+---
+
 ## 14/12/2026 — E7 concluída: M7.5 aprovada, merge e tag `e7-harness-conferencia`
 
 **Branch:** `e7/harness-conferencia` → `feat/memoria-llm`.
