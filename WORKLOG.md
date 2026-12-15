@@ -4,6 +4,59 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.6 (integração e documentação operacional) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M9.6 é o penúltimo (intermediário) |
+| Subagente | `effort` medium: integração e documentação, especificação fechada (D-E9-16, D-E9-17) |
+| Tudo atendido | M9.6.1 a M9.6.4 e os 4 critérios com teste nomeado |
+| Suíte limpa | Reexecutada pelo orquestrador: 1317 passaram, 13 desmarcados (`slow`), 68 s; cobertura 100%; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Refinos `*M9.6:*`: `agent` e `agent_checked` obrigatórias em `--conditions` (saem da mesma chamada do *harness*; o ensaio de D-E9-6 usa as duas); `answer_session_ids` conferida em todo registro com `--full-sessions` (o `_m` a tem em todos) |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M9.6`: sem `FALHA` |
+| Publicação | Commits de código e de documentação, sem push (não pedido); `README.md` atualizado, mas fora do git (não rastreado) |
+
+Próximo: M9.7 (piloto pago, teto de US$ 6), só com autorização do responsável.
+
+**Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`, `README.md`, `docs/PRDs/PRD-E9-escala.md` (só o cabeçalho, §5.5 e a M9.6), `src/llm_memory/cli.py`, `evaluation/run.py`, `answer.py`, `dataset.py`, `harness.py`, `consolidation/candidates.py` e os testes de `eval`, de `run` e do conjunto em escala.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M9.6.1 | Ajuda da CLI (geral, `serve` e `eval`, com exemplo do `_m` e limiares) e README (seção Escala, opções do `eval`, custo ≈ US$ 4,2 por pergunta, teto do piloto US$ 6) |
+| M9.6.2 | `tests/evaluation/test_scale_rehearsal.py`: `run_eval` com as 6 condições num histórico sintético de 210 `event`s (≈ 2 s, fora do `slow`) |
+| M9.6.3 | `--conditions` e `run_eval(conditions=…)`; `scale_conditions` removido; resumo sem `agent_plain` traz `changes` e `objective` nulos |
+| M9.6.4 | `answer_session_ids` obrigatória com `--full-sessions` (`dataset._question`) |
+
+### Evidências (critérios da M9.6)
+
+| Critério | Teste e resultado |
+|---|---|
+| `--help` e ferramentas MCP citam `search_heads` | `test_the_help_of_eval_and_of_the_cli_cite_conditions_search_heads_and_the_thresholds`; `test_a_client_receives_the_new_instructions_and_read_tool_descriptions` |
+| Nenhuma mensagem do ensaio passa do teto | `test_no_message_sent_to_the_fake_client_is_above_its_ceiling`: 210 `head`s; maior mensagem em *tokens* estimados: extração 1.798, `consolidation` 1.956, leitura 4.071, resumo 149.682, resposta do histórico 149.668, juiz 552; `flat_dated` `not_run` |
+| Sem `--conditions`, as 4 da E8, mesmas chamadas; desconhecida recusada | `test_a_question_with_two_sessions_makes_exactly_12_calls_to_the_llm`; `test_conditions_unknown_repeated_or_without_the_agent_return_1_without_calling_the_api` |
+| `--full-sessions` sem `answer_session_ids` recusado; erros antigos mantidos | `test_full_sessions_without_answer_session_ids_is_refused_and_the_default_still_loads`; `test_full_sessions_without_answer_session_ids_returns_1_without_calling_the_api` |
+
+**Mutações:** 4/4 mortas (obrigatoriedade de `answer_session_ids`, padrão das condições, recusa de retomar com outras condições, `agent` e `agent_checked` obrigatórias); lista em `scratchpad/mutacoes_m9_6.json`.
+**Suíte:** lint e formatação limpos; 1317 passaram, 13 desmarcados (`slow`), 63 s; cobertura 100%.
+
+### Decisões de implementação e desvios
+
+- `--conditions` exige `agent` e `agent_checked` (saem da mesma chamada ao *harness*); `agent_plain` é opcional. Regra não prevista no PRD: a confirmar (registrada em §5.5).
+- O ensaio chama `run_eval` direto, não a CLI: a CLI exigiria um arquivo de 21 registros de ~670 mil caracteres. Tetos do ensaio: 5 mil *tokens* (`consolidation`, extração, juiz), 15 mil (leitura), `COMPACT_AT + SUMMARY_MAX` (resumo e resposta).
+- A obrigatoriedade vale para todo registro do arquivo com `--full-sessions` (todos são validados), não só para as perguntas guardadas.
+
+### Pendente
+
+- Nenhuma pendência da M9.6.
+
+---
+
 ## 15/12/2026 — E9: M9.5 aprovada
 
 **Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).

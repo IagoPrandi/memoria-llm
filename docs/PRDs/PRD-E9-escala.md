@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.5 concluída e aprovada** (15/12/2026), com D-E9-15 a D-E9-17 decididas: `compacted` (resumo antes de estourar `COMPACT_AT`, pelo modelo da `consolidation`) e `raw_truncated` (sessões mais recentes inteiras), com o custo dos resumos no teto do `eval` e à parte no `result.json`. Antes: **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
+| Status | **M9.6 concluída e aprovada por critérios** (15/12/2026): `--conditions` no `eval` (no lugar de `scale_conditions`), `answer_session_ids` obrigatória com `--full-sessions`, ajuda da CLI e README com `search_heads` e os limiares, e o ensaio sem custo num histórico sintético de 210 `event`s acima de todos os limiares. Antes: **M9.5 concluída e aprovada** (15/12/2026), com D-E9-15 a D-E9-17 decididas: `compacted` (resumo antes de estourar `COMPACT_AT`, pelo modelo da `consolidation`) e `raw_truncated` (sessões mais recentes inteiras), com o custo dos resumos no teto do `eval` e à parte no `result.json`. Antes: **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
 
 ---
 
@@ -156,6 +156,8 @@ Nomes indicativos; cada responsabilidade com testes próprios.
 - *M9.4:* `FLAT_LIMIT = 200_000` *tokens*, estimados como ⌈caracteres ÷ 3⌉ da mensagem inteira do leitor; `not_run` só com a estimativa acima do limite. Condição `not_run` no `result.json`: `status`, `answer` e `label` nulos, `calls`, *tokens* e custo zero, `estimated_tokens`; no resumo, `not_run` por condição e as médias de *tokens* e de custo por resposta só das que rodaram. Juiz: `assignment(question_id, conditions)` sorteia só entre as que rodaram (com as quatro é o sorteio da E8); `system_for(n)` e `schema_for(n)` mudam só o número de respostas.
 - *M9.4:* `result.json` ganha `full_sessions`, `sample_sessions`, `session_ids` (as sessões que entraram, em ordem de data) e `raw_context` (`chars`, `tokens`); `heads` e o custo por condição (`conditions.<c>.cost_usd`) já existiam, e cada condição ganha `status` (`answered` ou `not_run`). A ausência de qualquer uma das quatro chaves novas é o formato anterior: erro, sem migração.
 
+- *M9.6:* `--conditions` (D-E9-16) é uma lista separada por vírgulas; o padrão é `CONDITIONS` (as 4 da E8). `run_eval(conditions=…)` substitui `scale_conditions`: nomes distintos e entre `ALL_CONDITIONS`, e sempre com `agent` e `agent_checked`, que saem da mesma chamada ao *harness* (proposta do implementador, a confirmar). Sem `agent_plain`, o resumo traz `changes.agent_plain_to_agent` e `objective` nulos e a tabela diz `Objective O1: not measured`. Retomar uma saída com outras condições é erro (`other conditions`). `--full-sessions` exige `answer_session_ids` em todo registro do arquivo (D-E9-17), com a mensagem `record N lacks the keys: answer_session_ids`.
+
 ### 5.6 Compactação e contexto truncado (`evaluation/compaction.py`) — alternativa simples
 
 **`compacted`** (D-E9-10):
@@ -288,21 +290,21 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ### M9.6 — Integração e documentação operacional
 
-- [ ] **M9.6 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.6 aprovado** (15/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.6.1** — Ajuda da CLI e documentação operacional com `search_heads`, os limiares, as condições novas e o `eval` no `_m`
-- [ ] **M9.6.2** — Ensaio sem custo: `eval` com o cliente falso num histórico sintético acima de todos os limiares
-- [ ] **M9.6.3** — `--conditions` no `eval` (D-E9-16), no lugar do parâmetro provisório `scale_conditions` da M9.5
-- [ ] **M9.6.4** — `answer_session_ids` obrigatória com `--full-sessions` (D-E9-17)
+- [x] **M9.6.1** — Ajuda da CLI e documentação operacional com `search_heads`, os limiares, as condições novas e o `eval` no `_m` — *test_the_help_of_eval_and_of_the_cli_cite_conditions_search_heads_and_the_thresholds; README.md*
+- [x] **M9.6.2** — Ensaio sem custo: `eval` com o cliente falso num histórico sintético acima de todos os limiares — *tests/evaluation/test_scale_rehearsal.py*
+- [x] **M9.6.3** — `--conditions` no `eval` (D-E9-16), no lugar do parâmetro provisório `scale_conditions` da M9.5 — *test_conditions_unknown_repeated_or_without_the_agent_return_1_without_calling_the_api; test_without_agent_plain_the_condition_does_not_run_and_the_summary_has_no_o1*
+- [x] **M9.6.4** — `answer_session_ids` obrigatória com `--full-sessions` (D-E9-17) — *test_full_sessions_without_answer_session_ids_is_refused_and_the_default_still_loads*
 
 **Critérios de aprovação**
 
-- [ ] `llm-memory --help` e a descrição das ferramentas MCP citam `search_heads`.
-- [ ] No histórico sintético, nenhuma mensagem enviada ao cliente falso passa do teto de *tokens* estimado (§4, princípio 1).
-- [ ] Sem `--conditions`, o `eval` roda as 4 condições da E8 e faz as mesmas chamadas de antes; condição desconhecida é recusada.
-- [ ] Com `--full-sessions`, registro sem `answer_session_ids` é recusado; sem as opções, os erros de formato são os de antes.
+- [x] `llm-memory --help` e a descrição das ferramentas MCP citam `search_heads`. — *test_the_help_of_eval_and_of_the_cli_cite_conditions_search_heads_and_the_thresholds; test_a_client_receives_the_new_instructions_and_read_tool_descriptions*
+- [x] No histórico sintético, nenhuma mensagem enviada ao cliente falso passa do teto de *tokens* estimado (§4, princípio 1). — *test_no_message_sent_to_the_fake_client_is_above_its_ceiling*
+- [x] Sem `--conditions`, o `eval` roda as 4 condições da E8 e faz as mesmas chamadas de antes; condição desconhecida é recusada. — *test_a_question_with_two_sessions_makes_exactly_12_calls_to_the_llm; test_conditions_unknown_repeated_or_without_the_agent_return_1_without_calling_the_api*
+- [x] Com `--full-sessions`, registro sem `answer_session_ids` é recusado; sem as opções, os erros de formato são os de antes. — *test_full_sessions_without_answer_session_ids_is_refused_and_the_default_still_loads; test_full_sessions_without_answer_session_ids_returns_1_without_calling_the_api*
 
 ### M9.7 — Ensaio real e encerramento
 
