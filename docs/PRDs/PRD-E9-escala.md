@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.2 entregue, aguardando aprovação** (15/12/2026): `search.py` (FTS5 em memória, bm25) e `find_candidates` com busca acima de 60 elegíveis, 4 mutações mortas de 4. Antes: **M9.1 concluída e aprovada** (15/12/2026). |
+| Status | **M9.2 concluída e aprovada por critérios** (15/12/2026): busca FTS5 em memória e candidatos da `consolidation` por busca acima de 60 elegíveis. Antes: **M9.1 concluída e aprovada** (15/12/2026). |
 
 ---
 
@@ -205,21 +205,21 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ### M9.2 — Busca em memória e candidatos da `consolidation`
 
-- [ ] **M9.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.2 aprovado** (15/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.2.1** — `search.py`: índice FTS5 em memória dos `head`s, termos da consulta (§5.2) e ordem por bm25 — *test_search_orders_by_bm25_breaks_ties_by_id_and_respects_the_limit*
-- [ ] **M9.2.2** — `find_candidates` com busca acima do limiar de D-E9-2 e `title` igual sempre incluído — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
+- [x] **M9.2.1** — `search.py`: índice FTS5 em memória dos `head`s, termos da consulta (§5.2) e ordem por bm25 — *test_search_orders_by_bm25_breaks_ties_by_id_and_respects_the_limit*
+- [x] **M9.2.2** — `find_candidates` com busca acima do limiar de D-E9-2 e `title` igual sempre incluído — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
 
 **Critérios de aprovação**
 
-- [ ] Com até o limiar, a mensagem da chamada 1 é idêntica à da E8. — *test_up_to_the_threshold_every_eligible_head_is_a_candidate_even_if_unrelated*
-- [ ] Acima dele, a chamada 1 recebe no máximo `K_PER_NODE` por `memory` nova, mais os de `title` igual. — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
-- [ ] `head` de `title` igual entra mesmo sem aparecer na busca (mutação). — *test_a_head_with_the_same_title_enters_even_if_the_search_does_not_return_it*
-- [ ] Irmãs do lote continuam fora dos candidatos (RF-15; mutação). — *test_above_the_threshold_the_siblings_of_the_batch_stay_out*
-- [ ] Busca com 5.000 `head`s em até 1 s (RNF-05), em teste marcado como lento. — *test_the_search_over_5000_heads_takes_at_most_one_second*
-- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+- [x] Com até o limiar, a mensagem da chamada 1 é idêntica à da E8. — *test_up_to_the_threshold_every_eligible_head_is_a_candidate_even_if_unrelated*
+- [x] Acima dele, a chamada 1 recebe no máximo `K_PER_NODE` por `memory` nova, mais os de `title` igual. — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
+- [x] `head` de `title` igual entra mesmo sem aparecer na busca (mutação). — *test_a_head_with_the_same_title_enters_even_if_the_search_does_not_return_it*
+- [x] Irmãs do lote continuam fora dos candidatos (RF-15; mutação). — *test_above_the_threshold_the_siblings_of_the_batch_stay_out*
+- [x] Busca com 5.000 `head`s em até 1 s (RNF-05), em teste marcado como lento. — *test_the_search_over_5000_heads_takes_at_most_one_second*
+- [x] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%. — *`ruff check`, `ruff format --check`, `pytest -m "not slow"`*
 
 ### M9.3 — `search_heads` no *harness* e no MCP
 

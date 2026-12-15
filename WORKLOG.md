@@ -4,9 +4,23 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
-## 15/12/2026 — E9: M9.2 (busca em memória e candidatos da `consolidation`) — entregue
+## 15/12/2026 — E9: M9.2 (busca em memória e candidatos da `consolidation`) — entregue e aprovada por critérios
 
-**Branch:** `e9/escala`. Sem commit: aguarda aprovação.
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M9.2 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.2, D-E9-1, D-E9-2) |
+| Tudo atendido | M9.2.1, M9.2.2 e os 6 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1130 passaram, 12 desmarcados (`slow`), 59 s; cobertura `search.py` e `candidates.py` 100%; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E9 aberta. `Store.head_triggers` (leitura em uma consulta, sem mudar o esquema) e `STOPWORDS`: refinos `*M9.2:*` que não mudam regra decidida |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M9.2`: sem `FALHA` |
+| Publicação | Commits `d739a4f` (código), `f13212a` (documentos da entrega, por engano antes das marcações) e o das marcações; sem push (não pedido) |
+
+Próximo: M9.3 (`search_heads` no *harness* e no MCP), delegada a subagente novo na mesma tarefa.
+
+**Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).
 
 **Documentos abertos antes da tarefa:** `src/llm_memory/consolidation/candidates.py`, trecho de `consolidation/run.py` (chamada de `find_candidates`), `storage/db.py` (`consolidated_heads`, `head_descriptions`, `triggers_of`), `storage/store.py`, `tests/consolidation/test_candidates.py`, `tests/consolidation/conftest.py` e `support.py`, `tests/conftest.py`.
 
@@ -41,7 +55,7 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ### Pendente
 
-- Aprovação da M9.2.
+- Nenhuma pendência da M9.2.
 
 ---
 
