@@ -28,11 +28,23 @@ from llm_memory.storage import Database, Layout, StorageError, Store
 
 INSTRUCTIONS = (
     "Long-term memory about the user, kept as chains of versions. list_heads gives the current "
-    "memories (heads) by title; titles only help you choose, they are not the memory. A head "
+    "memories (heads) by title and, for each, `triggers`: a terse synthesis of each passage the "
+    "memory came from; titles and triggers help you choose, they are not the memory. A head "
     "with `previous` has older versions of the same fact, which were replaced and are not in the "
-    "list. To recall: pick every memory whose title relates to the question and open it with "
+    "list. To recall: pick every memory whose title or triggers relate to the question and open "
+    "it with "
     "open_memory before answering; it loads the memory, its excerpts and the full text and date "
-    "of every event (conversation) it came from. When the question is about an earlier, "
+    "of every event (conversation) it came from. Triggers only point to a memory: never answer "
+    "from them, or conclude that something is missing, without opening the memory. "
+    "A trigger that starts with [paraphrase] has words that are not in the passage it came from: "
+    "rely on it even less and open the memory. For counts, "
+    "totals, amounts or lists, open every candidate memory. When an opened memory, including the "
+    "full text of its events (open_event when an event comes back truncated), does not state the "
+    "information asked, go back: open its `previous` and repeat the same search there (the "
+    "memory, then its events), version after version, until you find the information, reach the "
+    "first version (one without `previous`), or reach a memory or event that explicitly states "
+    "that the information does not exist. Only then say you don't know. "
+    "When the question is about an earlier, "
     "previous, original or former value, about what came before something, or about how "
     "something changed, follow `previous` (open_memory on that id) until you reach the version "
     "asked for, and answer with the value that memory states; never compute or guess an older "
@@ -44,13 +56,14 @@ INSTRUCTIONS = (
 # Descrições das ferramentas de leitura: o servidor e o agente da avaliação (E5b) usam este texto.
 READ_TOOL_DESCRIPTIONS = {
     "list_heads": (
-        "List every head memory as {id, title}, plus `previous` (id) when the head has older "
-        "versions."
+        "List every head memory as {id, title, triggers}, plus `previous` (id) when the head has "
+        "older versions."
     ),
     "open_memory": (
         "Open one memory: title, state, `previous` (id and title of the older version it "
-        "replaced or branched from), its triggers (event ids with excerpts) and the date and "
-        "text of each event it came from (cut around the excerpts when the event is long)."
+        "replaced or branched from), its triggers (event id, description, whether the description "
+        "is a paraphrase, and excerpts) and the "
+        "date and text of each event it came from (cut around the excerpts when the event is long)."
     ),
     "open_event": (
         "Open one event whole: its full text, metadata and the readable memories it triggered. "

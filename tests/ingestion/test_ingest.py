@@ -12,7 +12,11 @@ SENTINEL = "sentinel-text-must-not-appear"
 
 
 def reply(*memories):
-    return {"memories": [{"title": t, "excerpts": list(e)} for t, e in memories]}
+    return {
+        "memories": [
+            {"title": t, "description": " ".join(e) or t, "excerpts": list(e)} for t, e in memories
+        ]
+    }
 
 
 GOOD_1 = ("Ana moved to Santos.", ["decidiu se mudar para Santos"])
@@ -50,6 +54,10 @@ def test_a_literal_reply_saves_the_event_and_its_memories(store):
     ).fetchone()
     assert row[:3] == (TEXT, "2026-01-02", "chat")
     assert row[3].endswith("Z")
+    assert [store.triggers_of(i)[0].description for i in result.memory_ids] == [
+        "decidiu se mudar para Santos",
+        "Bia continua em Recife",
+    ]
 
 
 def test_the_text_is_normalized_before_the_call_and_the_save(store):
@@ -100,6 +108,45 @@ def test_a_paraphrase_after_two_retries_saves_only_the_other_memory(store):
     assert result.discard_reasons == ("excerpts not literal",)
     assert [store.get_head(i).title for i in result.memory_ids] == [GOOD_2[0]]
     assert counts(store)[0] == 1
+
+
+def test_a_persistent_foreign_word_in_the_description_saves_the_memory_marked_as_paraphrase(
+    store,
+):
+    """D-E8-15: a paráfrase persistente grava a `memory` com `paraphrase = 1`, sem descartá-la."""
+    foreign = {"title": GOOD_1[0], "description": "will move", "excerpts": GOOD_1[1]}
+    good_2 = {"title": GOOD_2[0], "description": " ".join(GOOD_2[1]), "excerpts": GOOD_2[1]}
+    client = FakeClient([{"memories": [foreign, good_2]}] * 3)
+
+    result = ingest(store, client, TEXT)
+
+    assert (result.calls, result.discarded, result.discard_reasons) == (3, 0, ())
+    assert [store.get_head(i).title for i in result.memory_ids] == [GOOD_1[0], GOOD_2[0]]
+    assert [store.triggers_of(i)[0].paraphrase for i in result.memory_ids] == [True, False]
+    assert [store.triggers_of(i)[0].description for i in result.memory_ids][0] == "will move"
+    assert counts(store)[0] == 1
+    assert counts(store)[1] == 2
+
+
+def test_a_memory_only_with_paraphrase_is_saved_and_the_event_is_not_lost(store):
+    foreign = {"title": GOOD_1[0], "description": "will move", "excerpts": GOOD_1[1]}
+    client = FakeClient([{"memories": [foreign]}] * 3)
+
+    result = ingest(store, client, TEXT)
+
+    assert result.discarded == 0
+    assert store.triggers_of(result.memory_ids[0])[0].paraphrase is True
+
+
+def test_an_empty_description_never_reaches_the_storage(store):
+    empty = {"title": GOOD_1[0], "description": "", "excerpts": GOOD_1[1]}
+    client = FakeClient([{"memories": [empty]}] * 3)
+
+    with pytest.raises(NoValidMemoryError) as error:
+        ingest(store, client, TEXT)
+
+    assert counts(store) == (0, 0, 0, 0)
+    assert error.value.reasons == ("invalid description",)
 
 
 def test_all_memories_discarded_save_nothing(store):

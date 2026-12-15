@@ -15,7 +15,9 @@ from llm_memory.llm import FakeClient
 
 
 def extraction(title: str, excerpt: str) -> FakeClient:
-    return FakeClient([{"memories": [{"title": title, "excerpts": [excerpt]}]}])
+    return FakeClient(
+        [{"memories": [{"title": title, "description": title, "excerpts": [excerpt]}]}]
+    )
 
 
 SCRIPTED = iter(

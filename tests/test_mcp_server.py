@@ -56,7 +56,9 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
     """Um `event` com as `memory` dadas, `new_root` (ou `pending` se `root` for falso)."""
     text = ". ".join(excerpt for _, excerpts in memories for excerpt in excerpts)
     with Store.open(Layout(config.home)) as store:
-        _, ids = store.add_event_with_heads(text, "2026-12-01", "chat", RECEIVED, list(memories))
+        _, ids = store.add_event_with_heads(
+            text, "2026-12-01", "chat", RECEIVED, [(t, "d", e, False) for t, e in memories]
+        )
         if root:
             for memory_id in ids:
                 store.record_new_root(
@@ -65,7 +67,9 @@ def seed(config: Config, *memories: tuple[str, list[str]], root: bool = True) ->
 
 
 def extraction(*memories: tuple[str, list[str]]) -> FakeClient:
-    return FakeClient([{"memories": [{"title": t, "excerpts": e} for t, e in memories]}])
+    return FakeClient(
+        [{"memories": [{"title": t, "description": t, "excerpts": e} for t, e in memories]}]
+    )
 
 
 def clients(*scripted: FakeClient):
@@ -140,23 +144,43 @@ def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(confi
         "open it with open_memory before answering; it loads the memory, its excerpts and the "
         "full text and date of every event (conversation) it came from."
     ) in instructions
+    assert (
+        "list_heads gives the current memories (heads) by title and, for each, `triggers`: a "
+        "terse synthesis of each passage the memory came from; titles and triggers help you "
+        "choose, they are not the memory."
+    ) in instructions
+    assert "pick every memory whose title or triggers relate to the question" in instructions
     assert "never compute or guess an older value from the current one" in instructions
     assert instructions.endswith("To remember a conversation, call ingest_event with its text.")
     assert READ_TOOL_DESCRIPTIONS == {
         "list_heads": (
-            "List every head memory as {id, title}, plus `previous` (id) when the head has older "
-            "versions."
+            "List every head memory as {id, title, triggers}, plus `previous` (id) when the head "
+            "has older versions."
         ),
         "open_memory": (
             "Open one memory: title, state, `previous` (id and title of the older version it "
-            "replaced or branched from), its triggers (event ids with excerpts) and the date and "
-            "text of each event it came from (cut around the excerpts when the event is long)."
+            "replaced or branched from), its triggers (event id, description, whether the "
+            "description is a paraphrase, and excerpts) and the "
+            "date and text of each event it came from (cut around the excerpts when the event is "
+            "long)."
         ),
         "open_event": (
             "Open one event whole: its full text, metadata and the readable memories it "
             "triggered. Use it when open_memory returned the event truncated."
         ),
     }
+
+
+def test_the_instructions_explain_the_paraphrase_prefix_right_after_the_triggers_sentence():
+    pointer = "Triggers only point to a memory: never answer from them"
+    sentence = (
+        "A trigger that starts with [paraphrase] has words that are not in the passage it came "
+        "from: rely on it even less and open the memory."
+    )
+
+    assert sentence in INSTRUCTIONS
+    assert INSTRUCTIONS.index(pointer) < INSTRUCTIONS.index(sentence)
+    assert INSTRUCTIONS.index(sentence) < INSTRUCTIONS.index("For counts")
 
 
 # ------------------------------------------------------------------------ leitura
@@ -172,7 +196,10 @@ def test_the_three_read_tools_return_structured_results(config):
     event = call(server, "open_event", {"id": 1})
 
     assert heads.structured_content == {
-        "heads": [{"id": 1, "title": OLD[0]}, {"id": 2, "title": NEW[0]}]
+        "heads": [
+            {"id": 1, "title": OLD[0], "triggers": ["d"]},
+            {"id": 2, "title": NEW[0], "triggers": ["d"]},
+        ]
     }  # `previous` fica de fora do `head` que não a tem
     assert memory.structured_content == {
         "id": 1,
@@ -180,7 +207,7 @@ def test_the_three_read_tools_return_structured_results(config):
         "state": "head",
         "consolidated": True,
         "previous": None,
-        "triggers": [{"event_id": 1, "excerpts": OLD[1]}],
+        "triggers": [{"event_id": 1, "description": "d", "paraphrase": False, "excerpts": OLD[1]}],
         "events": [{"id": 1, "date": "2026-12-01", "text": OLD[1][0], "truncated": False}],
     }
     assert event.structured_content == {
@@ -198,7 +225,7 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     long_text = "needle " + "a" * EVENT_FULL_LIMIT
     with Store.open(Layout(config.home)) as store:
         _, (new_id,) = store.add_event_with_heads(
-            long_text, None, None, RECEIVED, [(NEW[0], ["needle"])]
+            long_text, None, None, RECEIVED, [(NEW[0], "d", ["needle"], False)]
         )
         store.record_supersede(new_id, 1, linked_by="ingestion", model="m", decided_at=RECEIVED)
     server = build_server(config, clients())
@@ -207,7 +234,9 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     memory = call(server, "open_memory", {"id": new_id})
     event = call(server, "open_event", {"id": 2})
 
-    assert heads.structured_content == {"heads": [{"id": new_id, "title": NEW[0], "previous": 1}]}
+    assert heads.structured_content == {
+        "heads": [{"id": new_id, "title": NEW[0], "triggers": ["d"], "previous": 1}]
+    }
     content = memory.structured_content
     assert (content["previous"], content["previous_title"]) == (1, OLD[0])
     assert content["events"] == [
@@ -345,7 +374,15 @@ def prepare(config, how: str):
         server = build_server(config, clients())
         return server, "ingest_event", {"text": "   "}, None
     if how == "no_valid_memory":
-        reply = {"memories": [{"title": NEW[0], "excerpts": ["Ana resolveu ir para Santos"]}]}
+        reply = {
+            "memories": [
+                {
+                    "title": NEW[0],
+                    "description": NEW[0],
+                    "excerpts": ["Ana resolveu ir para Santos"],
+                }
+            ]
+        }
         bad = FakeClient([reply] * 3)  # a extração tenta de novo duas vezes
         server = build_server(config, clients(bad, FakeClient([])))
         return server, "ingest_event", {"text": TEXT}, "no valid memory was extracted"
@@ -396,7 +433,9 @@ def test_an_unexpected_exception_does_not_leak_its_message(config):
 
 class SlowExtraction(FakeClient):
     def __init__(self):
-        super().__init__([{"memories": [{"title": NEW[0], "excerpts": NEW[1]}]}])
+        super().__init__(
+            [{"memories": [{"title": NEW[0], "description": NEW[0], "excerpts": NEW[1]}]}]
+        )
 
     def complete_json(self, *, system, messages, schema):
         time.sleep(0.15)

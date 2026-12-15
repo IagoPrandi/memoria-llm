@@ -28,7 +28,11 @@ def home(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv(HOME_VAR, str(path))
     with Store.open(Layout(path)) as store:
         store.add_event_with_heads(
-            "Ana mora no Rio.", None, None, "2026-12-13T00:00:00Z", [("Ana lives in Rio.", ["Ana"])]
+            "Ana mora no Rio.",
+            None,
+            None,
+            "2026-12-13T00:00:00Z",
+            [("Ana lives in Rio.", "d", ["Ana"], False)],
         )
     return path
 
@@ -179,5 +183,5 @@ def test_eval_help_names_the_four_conditions(capsys):
         cli.main(["eval", "--help"])
 
     out = " ".join(capsys.readouterr().out.split())
-    for condition in ("succession", "agent", "agent_checked", "flat_dated"):
+    for condition in ("agent_plain", "agent", "agent_checked", "flat_dated"):
         assert condition in out

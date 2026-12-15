@@ -1,4 +1,4 @@
-"""Execução e relatório da E5b/E7 (PRD E5b, §5.7; PRD E7, §5.4): só `FakeClient`, rede bloqueada."""
+"""Execução e relatório da E5b/E7/E8 (PRD E5b, §5.7; PRD E7, §5.4; PRD E8, §5.5): `FakeClient`."""
 
 import hashlib
 import json
@@ -11,10 +11,9 @@ import pytest
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
+    AGENT_PLAIN,
     CONDITIONS,
     FLAT_DATED,
-    SUCCESSION,
-    SYSTEM,
     SYSTEM_FLAT_DATED,
 )
 from llm_memory.evaluation.dataset import (
@@ -52,10 +51,16 @@ OLD = ("The user swims 20 laps.", ["I swim 20 laps"])
 NEW = ("The user swims 40 laps.", ["I swim 40 laps"])
 LINK_2_TO_1 = {"links": [{"memory": "2", "related": ["1"]}]}  # chamada 1 da `consolidation`
 SUPERSEDE_2_OVER_1 = {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]}
-# 2 de extração, 2 de consolidação (só o 2.º event tem candidato), 5 de leitura (`succession`, 2
-# turnos de leitura e 1 de conferência do *harness*, `flat_dated`) e 1 de juiz
-CALLS = 10
-CALLS_BY_STAGE = [2, 2, 5, 1]  # a chamada do *harness* (3 turnos) conta uma vez
+# 2 de extração, 2 de consolidação (só o 2.º event tem candidato), 7 de leitura (as duas chamadas
+# do *harness*, `agent_plain` e `agent`/`agent_checked`, de 2 turnos de leitura e 1 de conferência
+# cada, e `flat_dated`) e 1 de juiz
+CALLS = 12
+CALLS_BY_STAGE = [2, 2, 7, 1]  # cada chamada do *harness* (3 turnos) conta uma vez
+PLAIN_TURNS = [  # leitura (2 turnos) e conferência (1 turno) da `agent_plain`
+    scripted_turn(tool_calls=[("open_memory", {"id": 2})]),
+    scripted_turn("ANSWER-PLAIN-INITIAL"),
+    scripted_turn("ANSWER-PLAIN"),
+]
 AGENT_TURNS = [  # leitura (2 turnos) e conferência (1 turno)
     scripted_turn(tool_calls=[("open_memory", {"id": 2})]),
     scripted_turn("ANSWER-AGENT"),
@@ -88,20 +93,25 @@ def make_dataset(*questions: Question, default=None) -> Dataset:
 
 
 def extraction_reply(*memories):
-    return {"memories": [{"title": title, "excerpts": excerpts} for title, excerpts in memories]}
+    return {
+        "memories": [
+            {"title": title, "description": title, "excerpts": excerpts}
+            for title, excerpts in memories
+        ]
+    }
 
 
 def judge_reply(
     question_id,
     *,
-    succession="correct",
+    agent_plain="correct",
     agent="correct",
     agent_checked="correct",
     flat_dated="other_version",
     asks="current",
 ):
     labels = {
-        SUCCESSION: succession,
+        AGENT_PLAIN: agent_plain,
         AGENT: agent,
         AGENT_CHECKED: agent_checked,
         FLAT_DATED: flat_dated,
@@ -116,13 +126,13 @@ def judge_reply(
     }
 
 
-def scripts(*question_ids, judge=None, agent=None) -> dict[str, list]:
-    """Respostas das 10 chamadas por pergunta com duas sessões, agrupadas por estágio."""
+def scripts(*question_ids, judge=None, agent=None, plain=None) -> dict[str, list]:
+    """Respostas das 12 chamadas por pergunta com duas sessões, agrupadas por estágio."""
     script: dict[str, list] = {stage: [] for stage in STAGES}
     for question_id in question_ids:
         script["extraction"] += [extraction_reply(OLD), extraction_reply(NEW)]
         script["consolidation"] += [LINK_2_TO_1, SUPERSEDE_2_OVER_1]
-        script["answer"] += [{"answer": "ANSWER-SUC"}, *(agent or AGENT_TURNS)]
+        script["answer"] += [*(plain or PLAIN_TURNS), *(agent or AGENT_TURNS)]
         script["answer"].append({"answer": "ANSWER-FLAT"})
         script["judge"].append((judge or {}).get(question_id) or judge_reply(question_id))
     return script
@@ -155,10 +165,10 @@ def out(tmp_path):
     return tmp_path / "saida"
 
 
-# --- as dez chamadas por pergunta ---------------------------------------------------------
+# --- as doze chamadas por pergunta ---------------------------------------------------------
 
 
-def test_a_question_with_two_sessions_makes_exactly_10_calls_to_the_llm(out):
+def test_a_question_with_two_sessions_makes_exactly_12_calls_to_the_llm(out):
     clients = clients_for(scripts("q1"))
 
     run(make_dataset(make_question()), out, clients)
@@ -185,10 +195,12 @@ def test_the_calls_come_in_order_when_one_client_serves_every_stage(out):
         ["memories"],
         ["links"],
         ["decisions"],
-        ["answer"],  # succession
-        "tools",  # harness, leitura, turno 1
-        "tools",  # harness, leitura, turno 2
-        "tools",  # harness, conferência (a mesma chamada dá `agent` e `agent_checked`)
+        "tools",  # harness sem `triggers` (`agent_plain`), leitura, turno 1
+        "tools",  # leitura, turno 2
+        "tools",  # conferência (a resposta conferida é a `agent_plain`)
+        "tools",  # harness com `triggers`, leitura, turno 1
+        "tools",  # leitura, turno 2
+        "tools",  # conferência (a mesma chamada dá `agent` e `agent_checked`)
         ["answer"],  # flat_dated
         ["label_a", "label_b", "label_c", "label_d", "asks_for"],
     ]
@@ -201,7 +213,7 @@ def test_a_question_with_one_session_makes_none_to_the_consolidation(out):
 
     run(make_dataset(make_question(sessions=1)), out, clients)
 
-    assert [len(clients[stage].calls) for stage in STAGES] == [1, 0, 5, 1]
+    assert [len(clients[stage].calls) for stage in STAGES] == [1, 0, 7, 1]
 
 
 def test_the_events_are_ingested_in_order_with_source_and_occurred_at(out):
@@ -222,18 +234,29 @@ def test_the_events_are_ingested_in_order_with_source_and_occurred_at(out):
     ]
 
 
-def test_succession_gets_only_the_heads_and_flat_dated_also_the_superseded_memory_with_dates(out):
+def test_agent_plain_gets_list_heads_without_triggers_and_agent_with_them(out):
     clients = clients_for(scripts("q1"))
 
     run(make_dataset(make_question()), out, clients)
 
     calls = clients["answer"].calls
-    succession, flat_dated = calls[0]["messages"][0]["content"], calls[4]["messages"][0]["content"]
-    assert "[2] The user swims 40 laps." in succession
-    assert "The user swims 20 laps." not in succession
+    plain, agent = calls[0]["messages"][0]["content"], calls[3]["messages"][0]["content"]
+    assert '"title": "The user swims 40 laps."' in plain
+    assert '"triggers"' not in plain
+    assert '"triggers"' in agent
+    assert calls[0]["system"] == calls[3]["system"]  # o mesmo *harness*, só o `list_heads` muda
+
+
+def test_flat_dated_gets_the_superseded_memory_too_with_dates(out):
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(make_question()), out, clients)
+
+    calls = clients["answer"].calls
+    flat_dated = calls[6]["messages"][0]["content"]
     assert "[1] (2023-05-02) The user swims 20 laps." in flat_dated
     assert "[2] (2023-06-20) The user swims 40 laps." in flat_dated
-    assert (calls[0]["system"], calls[4]["system"]) == (SYSTEM, SYSTEM_FLAT_DATED)
+    assert calls[6]["system"] == SYSTEM_FLAT_DATED
 
 
 def test_flat_dated_gets_every_extracted_memory_once_including_the_merged_one(out):
@@ -247,8 +270,7 @@ def test_flat_dated_gets_every_extracted_memory_once_including_the_merged_one(ou
     run(make_dataset(make_question()), out, clients)
 
     calls = clients["answer"].calls
-    succession, flat_dated = calls[0]["messages"][0]["content"], calls[4]["messages"][0]["content"]
-    assert "[2]" not in succession  # `merged` não é `head`
+    flat_dated = calls[6]["messages"][0]["content"]
     assert flat_dated.count("[1] (2023-05-02) The user swims 20 laps.") == 1
     assert (
         flat_dated.count("[2] (2023-06-20) The user swims 40 laps.") == 1
@@ -261,7 +283,7 @@ def test_the_reader_never_receives_the_evidence_or_the_expected_answer(out):
 
     run(make_dataset(make_question()), out, clients)
 
-    for call in clients["answer"].calls:  # as três condições, inclusive os turnos do `agent`
+    for call in clients["answer"].calls:  # as quatro condições, inclusive os turnos do *harness*
         text = call["system"] + call["messages"][0]["content"]
         assert "EVIDENCE-OLD-MARKER" not in text
         assert "EXPECTED-ANSWER-MARKER" not in text
@@ -277,7 +299,7 @@ def test_the_judge_gets_the_four_answers_without_memories_or_condition_names(out
 
     (call,) = clients["judge"].calls
     content = call["messages"][0]["content"]
-    for answer in ("ANSWER-SUC", "ANSWER-AGENT", "ANSWER-AGENT-CHECKED", "ANSWER-FLAT"):
+    for answer in ("ANSWER-PLAIN", "ANSWER-AGENT", "ANSWER-AGENT-CHECKED", "ANSWER-FLAT"):
         assert answer in content
     assert "Memories:" not in content  # sem diagnóstico da `surface`
     assert "swims" not in content
@@ -305,7 +327,7 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
     assert "diagnostic" not in result
     assert list(result["conditions"]) == list(CONDITIONS)
     for condition, (answer, label, calls) in {
-        SUCCESSION: ("ANSWER-SUC", "correct", 1),
+        AGENT_PLAIN: ("ANSWER-PLAIN", "correct", 3),  # a chamada inteira; só a conferida é julgada
         AGENT: ("ANSWER-AGENT", "correct", 2),  # só a fase de leitura
         AGENT_CHECKED: ("ANSWER-AGENT-CHECKED", "correct", 3),  # a chamada inteira
         FLAT_DATED: ("ANSWER-FLAT", "other_version", 1),
@@ -316,10 +338,12 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
         assert found["cost_usd"] == pytest.approx(
             cost_usd(MODELS["answer"], 100 * calls, 10 * calls)
         )
-    checked = result["conditions"][AGENT_CHECKED]
-    assert checked["limit"] is None
-    assert checked["read"] == {"turns": 2, "tool_calls": [["open_memory", 2]]}
-    assert checked["check"] == {"turns": 1, "tool_calls": []}
+    for name in (AGENT_PLAIN, AGENT_CHECKED):
+        checked = result["conditions"][name]
+        assert checked["limit"] is None
+        assert checked["read"] == {"turns": 2, "tool_calls": [["open_memory", 2]]}
+        assert checked["check"] == {"turns": 1, "tool_calls": []}
+    assert "ANSWER-PLAIN-INITIAL" not in json.dumps(result)  # a inicial da `agent_plain` não conta
     assert (
         not {"limit", "read", "check", "turns", "tool_calls"} & result["conditions"][AGENT].keys()
     )
@@ -330,7 +354,8 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
         assert usage["input_tokens"] == 100 * calls
         assert usage["output_tokens"] == 10 * calls
         assert usage["cost_usd"] == pytest.approx(stage_cost(stage, calls))
-    # a leitura do `agent` está dentro da `agent_checked`: a etapa e a pergunta contam uma vez
+    # a leitura do `agent` está dentro da `agent_checked`: a etapa e a pergunta contam uma vez, e a
+    # `agent_plain` entra com a chamada inteira
     assert result["stages"]["answer"]["cost_usd"] == pytest.approx(
         sum(found["cost_usd"] for name, found in result["conditions"].items() if name != AGENT)
     )
@@ -401,13 +426,15 @@ def test_the_summary_separates_current_previous_and_abstention_by_the_judge(out)
             "q3",
             "q4_abs",
             judge={
-                "q1": judge_reply("q1", succession="correct", agent="correct", flat_dated="wrong"),
-                "q2": judge_reply("q2", succession="other_version", agent="wrong", asks="previous"),
+                "q1": judge_reply("q1", agent_plain="correct", agent="correct", flat_dated="wrong"),
+                "q2": judge_reply(
+                    "q2", agent_plain="other_version", agent="wrong", asks="previous"
+                ),
                 "q3": judge_reply("q3", agent="other_version", flat_dated="correct"),
                 # `asks_for` não conta na `_abs`: o grupo é `abstention`
                 "q4_abs": judge_reply(
                     "q4_abs",
-                    succession="abstained",
+                    agent_plain="abstained",
                     agent="abstained",
                     agent_checked="abstained",
                     flat_dated="wrong",
@@ -420,7 +447,7 @@ def test_the_summary_separates_current_previous_and_abstention_by_the_judge(out)
     summary = run(dataset, out, clients)
 
     assert summary["labels"] == {
-        SUCCESSION: {
+        AGENT_PLAIN: {
             "current": {**ZERO, "correct": 2},
             "previous": {**ZERO, "other_version": 1},
             "abstention": {**ZERO, "abstained": 1},
@@ -448,9 +475,13 @@ def test_the_summary_separates_current_previous_and_abstention_by_the_judge(out)
         "current": 2,
         "previous": 1,
     }
-    assert summary["changes"] == {"improved": 2, "worsened": 0, "same": 2, "other": 0}
+    assert summary["changes"] == {
+        "agent_plain_to_agent": {"improved": 0, "worsened": 1, "same": 2, "other": 1},
+        "agent_to_agent_checked": {"improved": 2, "worsened": 0, "same": 2, "other": 0},
+    }
     assert summary["outcomes"] == {**NO_OUTCOMES, "supersede": 4, "new_root": 4}
     assert summary["refusals"] == 0
+    assert (summary["paraphrase_triggers"], summary["discarded_memories"]) == (0, 0)
     assert "diagnostic" not in summary
 
 
@@ -468,9 +499,10 @@ def test_the_summary_has_hash_models_date_calls_tokens_and_costs_and_is_written_
         "by_stage": {s: 2 * n for s, n in zip(STAGES, CALLS_BY_STAGE, strict=True)},
     }
     assert summary["limit"] == {"read": 0, "check": 0}
-    # *tokens* de entrada médios por resposta: o `agent` gasta 2 turnos de 100 e a conferida, 3
+    # *tokens* de entrada médios por resposta: o `agent` gasta 2 turnos de 100 e a conferida, 3; a
+    # `agent_plain` é uma chamada inteira de 3 turnos
     assert summary["input_tokens_per_answer"] == {
-        SUCCESSION: 100,
+        AGENT_PLAIN: 300,
         AGENT: 200,
         AGENT_CHECKED: 300,
         FLAT_DATED: 100,
@@ -486,7 +518,7 @@ def test_the_summary_has_hash_models_date_calls_tokens_and_costs_and_is_written_
     assert cost["per_question"] == pytest.approx(cost["total"] / 2)
     assert cost["per_answer"] == pytest.approx(
         {
-            SUCCESSION: stage_cost("answer", 1),
+            AGENT_PLAIN: stage_cost("answer", 3),  # chamada própria, contada uma vez
             AGENT: stage_cost("answer", 2),  # só a leitura, já contida na `agent_checked`
             AGENT_CHECKED: stage_cost("answer", 3),  # a chamada inteira
             FLAT_DATED: stage_cost("answer", 1),
@@ -504,17 +536,15 @@ def test_with_no_consolidation_call_the_cost_per_consolidation_is_null(out):
     assert "per consolidation call: n/a" in format_summary(summary)
 
 
-# --- meta do O1 (D-E7-6) ------------------------------------------------------------------
+# --- meta do O1 (D-E8-8) ------------------------------------------------------------------
 
 
 def objective_of(out, labels_by_question):
-    """Meta do O1; `labels_by_question`: id -> (`agent`, `agent_checked`, `flat_dated`)."""
+    """Meta do O1; `labels_by_question`: id -> (`agent_plain`, `agent`, `agent_checked`)."""
     questions = [make_question(question_id) for question_id in labels_by_question]
     judge = {
-        question_id: judge_reply(
-            question_id, agent=agent, agent_checked=checked, flat_dated=flat_dated
-        )
-        for question_id, (agent, checked, flat_dated) in labels_by_question.items()
+        question_id: judge_reply(question_id, agent_plain=plain, agent=agent, agent_checked=checked)
+        for question_id, (plain, agent, checked) in labels_by_question.items()
     }
     summary = run(
         make_dataset(*questions), out, clients_for(scripts(*labels_by_question, judge=judge))
@@ -522,64 +552,80 @@ def objective_of(out, labels_by_question):
     return summary, format_summary(summary)
 
 
-def test_the_objective_is_met_with_no_regression_and_as_many_correct_as_the_flat_dated(out):
+def test_the_objective_is_met_in_a_tie_with_no_regression(out):
     summary, table = objective_of(
         out,
         {
             "q1": ("correct", "correct", "correct"),  # igual
-            "q2": ("wrong", "correct", "wrong"),  # melhorou
-            "q3": ("wrong", "abstained", "correct"),  # outra mudança, sem `correct`
+            "q2": ("wrong", "wrong", "correct"),  # a conferência melhorou
+            "q3": ("wrong", "abstained", "wrong"),  # outra mudança, sem `correct`
         },
     )
 
-    assert summary["changes"] == {"improved": 1, "worsened": 0, "same": 1, "other": 1}
+    assert summary["changes"] == {
+        "agent_plain_to_agent": {"improved": 0, "worsened": 0, "same": 2, "other": 1},
+        "agent_to_agent_checked": {"improved": 1, "worsened": 0, "same": 1, "other": 1},
+    }
     assert summary["objective"] == {
         "worsened": 0,
-        "agent_checked_correct": 2,
-        "flat_dated_correct": 2,  # empate com a `flat_dated`: passa
-        "parts": {"no_regression": True, "flat_dated": True},
+        "agent_plain_correct": 1,
+        "agent_correct": 1,  # empate com a `agent_plain`: passa
+        "parts": {"agent_at_least_plain": True, "no_regression": True},
         "met": True,
     }
+    assert "Agent_plain to agent: 0 improved, 0 worsened, 2 same, 1 other change" in table
     assert "Agent to agent_checked: 1 improved, 0 worsened, 1 same, 1 other change" in table
-    assert "Objective O1: met (a: correct in agent that stopped being correct" in table
-    assert "agent_checked correct 2 vs flat_dated correct 2)" in table
+    assert "Objective O1: met (a: agent correct 1 vs agent_plain correct 1" in table
+    assert "stopped being correct in agent 0, limit 0)" in table
 
 
-def test_one_regression_from_correct_fails_part_a_even_with_more_correct_than_flat_dated(out):
+def test_one_regression_fails_part_b_even_with_more_correct_than_agent_plain(out):
     summary, table = objective_of(
         out,
         {
             "q1": ("correct", "wrong", "wrong"),  # piorou
-            "q2": ("wrong", "correct", "wrong"),
-            "q3": ("wrong", "correct", "wrong"),
+            "q2": ("wrong", "correct", "correct"),
+            "q3": ("wrong", "correct", "correct"),
         },
     )
 
-    assert summary["changes"]["worsened"] == 1
-    assert summary["objective"]["parts"] == {"no_regression": False, "flat_dated": True}
+    assert summary["changes"]["agent_plain_to_agent"]["worsened"] == 1
+    assert summary["objective"]["parts"] == {"agent_at_least_plain": True, "no_regression": False}
     assert summary["objective"]["met"] is False
     assert "Objective O1: not met" in table
 
 
-def test_one_correct_fewer_than_the_flat_dated_fails_part_b(out):
+def test_agent_below_agent_plain_fails_part_a(out):
     summary, _ = objective_of(
         out,
         {
-            "q1": ("wrong", "correct", "correct"),
-            "q2": ("wrong", "wrong", "correct"),
+            "q1": ("correct", "wrong", "correct"),
+            "q2": ("correct", "correct", "correct"),
         },
     )
 
-    assert summary["objective"]["agent_checked_correct"] == 1
-    assert summary["objective"]["flat_dated_correct"] == 2
-    assert summary["objective"]["parts"] == {"no_regression": True, "flat_dated": False}
+    assert summary["objective"]["agent_plain_correct"] == 2
+    assert summary["objective"]["agent_correct"] == 1
+    assert summary["objective"]["parts"] == {"agent_at_least_plain": False, "no_regression": False}
     assert summary["objective"]["met"] is False
+
+
+def test_the_regression_of_agent_checked_does_not_count_in_the_objective(out):
+    summary, _ = objective_of(out, {"q1": ("wrong", "correct", "wrong")})
+
+    assert summary["changes"]["agent_to_agent_checked"]["worsened"] == 1
+    assert summary["objective"]["met"] is True
 
 
 def test_a_change_between_two_labels_that_are_not_correct_is_not_a_regression(out):
     summary, _ = objective_of(out, {"q1": ("wrong", "abstained", "wrong")})
 
-    assert summary["changes"] == {"improved": 0, "worsened": 0, "same": 0, "other": 1}
+    assert summary["changes"]["agent_plain_to_agent"] == {
+        "improved": 0,
+        "worsened": 0,
+        "same": 0,
+        "other": 1,
+    }
     assert summary["objective"]["parts"]["no_regression"] is True
 
 
@@ -592,12 +638,10 @@ def test_heads_are_counted_when_the_answers_are_given_and_averaged_in_summary_an
                 "extraction": [extraction_reply(OLD), extraction_reply(NEW), extraction_reply(OLD)],
                 "consolidation": [LINK_2_TO_1, SUPERSEDE_2_OVER_1],
                 "answer": [
-                    {"answer": "S"},
+                    *PLAIN_TURNS,
                     *AGENT_TURNS,
                     {"answer": "F"},
-                    {"answer": "S"},
-                    scripted_turn("A"),
-                    scripted_turn("A"),
+                    *[scripted_turn("A")] * 4,
                     {"answer": "F"},
                 ],
                 "judge": [judge_reply("q1"), judge_reply("q2")],
@@ -628,26 +672,30 @@ def test_the_table_shows_groups_conditions_tokens_calls_costs_objective_models_h
     assert "Questions: 1 (1 current value, 0 previous value, 0 abstention)" in table
     for group in ("current", "previous", "abstention"):
         assert f"Labels, {group} questions" in table
-    assert re.search(r"^succession +1 +0 +0 +0$", table, flags=re.M)
+    assert re.search(r"^agent_plain +1 +0 +0 +0$", table, flags=re.M)
     assert re.search(r"^agent +1 +0 +0 +0$", table, flags=re.M)
     assert re.search(r"^agent_checked +1 +0 +0 +0$", table, flags=re.M)
     assert re.search(r"^flat_dated +0 +1 +0 +0$", table, flags=re.M)
     assert (
-        "Mean input tokens per answer: succession 100, agent 200, agent_checked 300, flat_dated 100"
-        in table
+        "Mean input tokens per answer: agent_plain 300, agent 200, agent_checked 300, "
+        "flat_dated 100" in table
     )
-    assert "Calls: total 10, extraction 2, consolidation 2, answer 5, judge 1" in table
+    assert "Calls: total 12, extraction 2, consolidation 2, answer 7, judge 1" in table
     assert (
         "Outcomes: merge 0, supersede 1, branch 0, late_event 0, new_root 1 (refusals: 0)" in table
     )
+    assert "Extraction: 0 triggers marked as paraphrase, 0 memories discarded" in table
     assert f"total {summary['cost']['total']:.4f}" in table
     assert "Cost per event (extraction): US$ " in table
     assert "per question: US$ " in table
-    assert "Cost per answer: succession US$ " in table
-    assert "agent is the read phase, already inside agent_checked" in table
+    assert "Cost per answer: agent_plain US$ " in table
+    assert (
+        "agent_plain is its own call; agent is the read phase, already inside agent_checked"
+        in table
+    )
     assert "Objective O1: " in table
     for hidden in (
-        "ANSWER-SUC",
+        "ANSWER-PLAIN",
         "ANSWER-AGENT",
         "ANSWER-AGENT-CHECKED",
         "swims",
@@ -769,12 +817,34 @@ def test_a_result_json_of_the_old_format_is_redone(out):
     assert "diagnostic" not in read_result(out)
 
 
-def test_a_result_json_without_agent_checked_is_an_error_and_is_not_migrated(out):
+def test_a_result_json_in_the_e7_format_is_an_error_and_is_not_migrated(out):
     dataset = make_dataset(make_question())
     run(dataset, out, clients_for(scripts("q1")))
     path = out / "q1" / RESULT_NAME
     old = read_result(out)
-    del old["conditions"][AGENT_CHECKED]
+    old["conditions"] = {  # E7: `succession`, `agent`, `agent_checked` e `flat_dated`
+        "succession": old["conditions"][AGENT_PLAIN],
+        **{name: found for name, found in old["conditions"].items() if name != AGENT_PLAIN},
+    }
+    path.write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="question q1 in --out has a result.json in the E7 format"):
+        run(dataset, out, clients)
+
+    assert total_calls(clients) == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == old  # a pasta fica como estava
+
+
+def test_a_result_json_without_the_paraphrase_counts_is_an_error_and_is_not_migrated(out):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    old = {
+        key: value
+        for key, value in read_result(out).items()
+        if key not in ("paraphrase_triggers", "discarded_memories")
+    }
     path.write_text(json.dumps(old), encoding="utf-8")
     clients = clients_for(scripts("q1"))
 
@@ -782,7 +852,27 @@ def test_a_result_json_without_agent_checked_is_an_error_and_is_not_migrated(out
         run(dataset, out, clients)
 
     assert total_calls(clients) == 0
-    assert json.loads(path.read_text(encoding="utf-8")) == old  # a pasta fica como estava
+    assert json.loads(path.read_text(encoding="utf-8")) == old
+
+
+def test_marked_triggers_and_discarded_memories_are_counted_by_question_and_in_the_summary(out):
+    marked = {"title": OLD[0], "description": "invented words", "excerpts": OLD[1]}
+    discarded = {"title": "Other fact.", "description": "Other", "excerpts": ["not in the text"]}
+    script = scripts("q1")
+    script["extraction"] = [{"memories": [marked, discarded]}] * 3 + [extraction_reply(NEW)]
+    clients = clients_for(script)
+
+    summary = run(make_dataset(make_question()), out, clients)
+
+    result = read_result(out)
+    assert result["memory_ids"] == [[1], [2]]  # a marcada foi gravada; a recusada, não
+    assert (result["paraphrase_triggers"], result["discarded_memories"]) == (1, 1)
+    assert (summary["paraphrase_triggers"], summary["discarded_memories"]) == (1, 1)
+    assert "Extraction: 1 triggers marked as paraphrase, 1 memories discarded" in format_summary(
+        summary
+    )
+    with Store.open(Layout(out / "q1")) as store:
+        assert [store.triggers_of(i)[0].paraphrase for i in (1, 2)] == [True, False]
 
 
 def test_a_result_json_without_heads_is_redone(out):
@@ -1000,7 +1090,7 @@ def test_an_llm_error_names_the_question_and_leaves_it_to_be_redone(out):
     dataset = make_dataset(make_question())
     script = scripts("q1")
     script["answer"] = [
-        {"answer": "ANSWER-SUC"},
+        *PLAIN_TURNS,
         LLMError("Anthropic API returned HTTP status 500"),  # 1.º turno do `agent`
     ]
 
@@ -1060,12 +1150,9 @@ def test_a_refused_proposal_stays_pending_and_is_listed_in_refusals(out):
     assert summary["outcomes"] == {**NO_OUTCOMES, "new_root": 1}
     assert summary["refusals"] == 1
     assert "(refusals: 1)" in format_summary(summary)
-    # sem `supersede`, as duas condições de texto recebem as mesmas `memory`
-    calls = clients["answer"].calls
-    ids = [
-        re.findall(r"^\[(\d+)\]", calls[n]["messages"][0]["content"], flags=re.M) for n in (0, 4)
-    ]
-    assert ids[0] == ids[1] == ["1", "2"]
+    # sem `supersede`, a `flat_dated` recebe as duas `memory`, ambas `head`
+    flat_dated = clients["answer"].calls[6]["messages"][0]["content"]
+    assert re.findall(r"^\[(\d+)\]", flat_dated, flags=re.M) == ["1", "2"]
 
 
 # --- distratores do `_s` (M6.4, D-E6-8) ---------------------------------------------------
@@ -1120,9 +1207,7 @@ def test_the_events_are_ingested_in_date_order_with_the_oracle_first_on_a_tie(tm
             ]
         ),
         "consolidation": FakeClient([{"links": []}] * 5),  # sem relação: nenhuma decisão
-        "answer": FakeClient(
-            [{"answer": "S"}, scripted_turn("A"), scripted_turn("A"), {"answer": "F"}]
-        ),
+        "answer": FakeClient([*[scripted_turn("A")] * 4, {"answer": "F"}]),
         "judge": FakeClient([judge_reply("q1")]),
     }
 

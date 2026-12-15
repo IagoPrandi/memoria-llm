@@ -22,7 +22,7 @@ def add_event(store: Store, memories: list[tuple[str, str]]) -> tuple[int, list[
         None,
         None,
         "2026-12-13T00:00:00Z",
-        [(title, [excerpt]) for title, excerpt in memories],
+        [(title, "d", [excerpt], False) for title, excerpt in memories],
     )
 
 

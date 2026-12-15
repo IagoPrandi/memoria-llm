@@ -13,6 +13,9 @@ from llm_memory.storage import Store
 EVENT_FULL_LIMIT = 20000
 EVENT_WINDOW = 1000
 _GAP = "[…]"
+PARAPHRASE_PREFIX = (
+    "[paraphrase] "  # D-E8-15: abre a `description` de `trigger` marcado no `list_heads`
+)
 
 
 class ReadError(Exception):
@@ -25,6 +28,9 @@ class HeadItem(TypedDict):
 
 
 class HeadListItem(HeadItem):
+    # `description`s por `event_id` (D-E8-4), com `[paraphrase] ` na marcada (D-E8-15); ausente sem
+    # triggers
+    triggers: NotRequired[list[str]]
     previous: NotRequired[int]  # só quando o `head` tem `previous`
 
 
@@ -34,6 +40,8 @@ class HeadList(TypedDict):
 
 class TriggerView(TypedDict):
     event_id: int
+    description: str
+    paraphrase: bool
     excerpts: list[str]
 
 
@@ -67,11 +75,20 @@ def _items(rows: list[tuple[int, str]]) -> list[HeadItem]:
     return [{"id": id_, "title": title} for id_, title in rows]
 
 
-def list_heads(store: Store) -> HeadList:
-    """Todos os `head`s (`pending` incluídos), por `id`."""
+def list_heads(store: Store, *, with_triggers: bool = True) -> HeadList:
+    """Todos os `head`s (`pending` incluídos), por `id`, cada um com as `description`s dos seus
+    `trigger`s em ordem de `event_id` (D-E8-4), com o prefixo `[paraphrase] ` nas marcadas
+    (D-E8-15); `with_triggers=False` devolve o formato sem elas.
+    """
     heads: list[HeadListItem] = []
+    descriptions = store.head_descriptions() if with_triggers else {}
     for id_, title, previous in store.heads_with_previous():
         head: HeadListItem = {"id": id_, "title": title}
+        if with_triggers:
+            head["triggers"] = [
+                f"{PARAPHRASE_PREFIX}{description}" if paraphrase else description
+                for description, paraphrase in descriptions[id_]
+            ]
         if previous is not None:
             head["previous"] = previous
         heads.append(head)
@@ -144,7 +161,15 @@ def open_memory(store: Store, memory_id: int) -> MemoryView:
         "state": state,
         "consolidated": consolidated,
         "previous": previous,
-        "triggers": [{"event_id": t.event_id, "excerpts": list(t.excerpts)} for t in triggers],
+        "triggers": [
+            {
+                "event_id": t.event_id,
+                "description": t.description,
+                "paraphrase": t.paraphrase,
+                "excerpts": list(t.excerpts),
+            }
+            for t in triggers
+        ],
         "events": [_event_text(store, memory_id, t.event_id, t.excerpts) for t in triggers],
     }
     if previous is not None:

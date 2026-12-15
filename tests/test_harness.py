@@ -25,11 +25,13 @@ QUESTION = "Where did I live before?"
 QUESTION_DATE = "2026/12/14"
 CHECK_TEXT = (
     "Before I accept it, check your answer against the question. Does every part of it answer "
-    "exactly what was asked, as stated by the memories or events you opened, without inferring "
-    "anything? Check in particular any period, date, place, person or occurrence the question "
-    "names: the memories must state it, not just be compatible with it. If something is not "
-    "stated, use the tools to look further (for example, follow `previous` or open an event), or "
-    "say you don't know. Then give only your final answer."
+    "exactly what was asked, as stated by the memories or events you opened? Keep the ordinary "
+    "meaning of the user's own words (a solo project is one the user leads; a kit used in a "
+    'diorama is a kit; "last month" said recently is within the last month). If the '
+    "information asked is not in what you opened, search further as the instructions say (the "
+    "events, then `previous`, version after version). Change the answer only if an opened memory "
+    "or event contradicts it or the fact asked is not there at all; do not turn a definite count "
+    "into a range or a doubt. Then give only your final answer."
 )
 
 
@@ -51,11 +53,15 @@ def store(tmp_path):
 @pytest.fixture
 def world(store) -> World:
     event, (old,) = store.add_event_with_heads(
-        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", ["I live in Rio"])]
+        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", "d", ["I live in Rio"], False)]
     )
     store.record_new_root(old, **DECISION)
     _, (home,) = store.add_event_with_heads(
-        "Now I live in Lisbon.", None, None, STAMP, [("Lives in Lisbon", ["I live in Lisbon"])]
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "d", ["I live in Lisbon"], False)],
     )
     store.record_supersede(home, old, **DECISION)
     _, (merged, isolated) = store.add_event_with_heads(
@@ -63,7 +69,10 @@ def world(store) -> World:
         None,
         None,
         STAMP,
-        [("Likes sun", ["Lisbon is sunny"]), ("Rio was hot", ["Rio was hot"])],
+        [
+            ("Likes sun", "d", ["Lisbon is sunny"], False),
+            ("Rio was hot", "d", ["Rio was hot"], False),
+        ],
     )
     store.record_merge(merged, home, **DECISION)
     store.record_late_event(isolated, old, **DECISION)
@@ -119,7 +128,16 @@ def test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_c
             "role": "user",
             "content": "Today is 2026/12/14.\n\nResult of list_heads:\n"
             + json.dumps(
-                {"heads": [{"id": world.home, "title": "Lives in Lisbon", "previous": world.old}]}
+                {
+                    "heads": [
+                        {
+                            "id": world.home,
+                            "title": "Lives in Lisbon",
+                            "triggers": ["d", "d"],
+                            "previous": world.old,
+                        }
+                    ]
+                }
             )
             + "\n\nQuestion: Where did I live before?",
         }
@@ -129,6 +147,23 @@ def test_every_answer_is_checked_the_second_request_carries_the_answer_and_the_c
         {"role": "assistant", "content": [{"type": "text", "text": "In Rio."}]},
         {"role": "user", "content": CHECK},
     ]
+
+
+def test_the_first_message_leaves_the_triggers_out_when_asked(store, world):
+    fake = FakeClient((scripted_turn("In Rio."), scripted_turn("In Rio.")))
+
+    answer(fake, store, QUESTION, QUESTION_DATE, with_triggers=False)
+
+    sent = fake.calls[0]["messages"][0]["content"]
+    assert '"triggers"' not in sent
+    assert json.dumps({"id": world.home, "title": "Lives in Lisbon", "previous": world.old}) in sent
+
+
+def test_the_harness_reads_the_same_instructions_text_as_the_mcp_server(store, world):
+    fake, _ = ask(store, scripted_turn("In Rio."), scripted_turn("In Rio."))
+
+    assert fake.calls[0]["system"].endswith(INSTRUCTIONS)
+    assert "`triggers`: a terse synthesis" in fake.calls[0]["system"]
 
 
 def test_an_idk_answer_is_checked_too(store, world):

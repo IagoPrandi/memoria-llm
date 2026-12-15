@@ -5,7 +5,7 @@ from time import perf_counter
 import pytest
 
 from llm_memory.read import ReadError, list_heads, open_event, open_memory
-from llm_memory.read.reader import EVENT_FULL_LIMIT, EVENT_WINDOW
+from llm_memory.read.reader import EVENT_FULL_LIMIT, EVENT_WINDOW, PARAPHRASE_PREFIX
 from llm_memory.storage import Layout, Store
 
 STAMP = "2026-12-13T00:00:00Z"
@@ -37,11 +37,15 @@ class World:
 @pytest.fixture
 def world(store) -> World:
     first_event, (old,) = store.add_event_with_heads(
-        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", ["I live in Rio"])]
+        "I live in Rio.", "2020", "chat", STAMP, [("Lives in Rio", "d", ["I live in Rio"], False)]
     )
     store.record_new_root(old, **DECISION)
     _, (home,) = store.add_event_with_heads(
-        "Now I live in Lisbon.", None, None, STAMP, [("Lives in Lisbon", ["Now I live in Lisbon"])]
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "d", ["Now I live in Lisbon"], False)],
     )
     store.record_supersede(home, old, **DECISION)
     batch_event, (pending, merged, isolated) = store.add_event_with_heads(
@@ -50,9 +54,9 @@ def world(store) -> World:
         None,
         STAMP,
         [
-            ("Likes sun", ["Lisbon is sunny"]),
-            ("Likes Lisbon", ["I like Lisbon"]),
-            ("Rio was hot", ["Rio was hot"]),
+            ("Likes sun", "d", ["Lisbon is sunny"], False),
+            ("Likes Lisbon", "d", ["I like Lisbon"], False),
+            ("Rio was hot", "d", ["Rio was hot"], False),
         ],
     )
     store.record_merge(merged, home, **DECISION)
@@ -62,6 +66,97 @@ def world(store) -> World:
 
 def test_list_heads_returns_every_head_by_id_pending_included(store, world):
     assert list_heads(store) == {
+        "heads": [
+            {
+                "id": world.home,
+                "title": "Lives in Lisbon",
+                "triggers": ["d", "d"],
+                "previous": world.old,
+            },
+            {"id": world.pending, "title": "Likes sun", "triggers": ["d"]},
+        ]
+    }
+
+
+def test_list_heads_gives_the_descriptions_of_a_merged_head_by_event_id(store):
+    _, (home,) = store.add_event_with_heads(
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "from the move", ["Now"], False)],
+    )
+    store.record_new_root(home, **DECISION)
+    _, (merged,) = store.add_event_with_heads(
+        "I like Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Likes Lisbon", "from the opinion", ["I like"], False)],
+    )
+    store.record_merge(merged, home, **DECISION)
+
+    assert list_heads(store) == {
+        "heads": [
+            {
+                "id": home,
+                "title": "Lives in Lisbon",
+                "triggers": ["from the move", "from the opinion"],
+            }
+        ]
+    }
+
+
+def test_list_heads_prefixes_the_marked_descriptions_and_keeps_triggers_as_strings(store):
+    _, (home,) = store.add_event_with_heads(
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "user likes jazz", ["Now"], True)],
+    )
+    store.record_new_root(home, **DECISION)
+    _, (merged,) = store.add_event_with_heads(
+        "I like Lisbon.", None, None, STAMP, [("Likes Lisbon", "I like", ["I like"], False)]
+    )
+    store.record_merge(merged, home, **DECISION)
+
+    assert list_heads(store) == {
+        "heads": [
+            {
+                "id": home,
+                "title": "Lives in Lisbon",
+                "triggers": ["[paraphrase] user likes jazz", "I like"],
+            }
+        ]
+    }
+    assert PARAPHRASE_PREFIX == "[paraphrase] "
+
+
+def test_a_marked_trigger_copied_by_a_merge_keeps_the_mark_in_list_heads_and_open_memory(store):
+    _, (home,) = store.add_event_with_heads(
+        "Now I live in Lisbon.",
+        None,
+        None,
+        STAMP,
+        [("Lives in Lisbon", "from move", ["Now"], False)],
+    )
+    store.record_new_root(home, **DECISION)
+    _, (merged,) = store.add_event_with_heads(
+        "I like Lisbon.", None, None, STAMP, [("Likes Lisbon", "jazz", ["I like"], True)]
+    )
+    store.record_merge(merged, home, **DECISION)
+
+    assert list_heads(store)["heads"][0]["triggers"] == ["from move", "[paraphrase] jazz"]
+    triggers = open_memory(store, home)["triggers"]
+    assert [(t["description"], t["paraphrase"]) for t in triggers] == [
+        ("from move", False),
+        ("jazz", True),
+    ]
+
+
+def test_list_heads_without_triggers_has_the_format_without_the_key(store, world):
+    assert list_heads(store, with_triggers=False) == {
         "heads": [
             {"id": world.home, "title": "Lives in Lisbon", "previous": world.old},
             {"id": world.pending, "title": "Likes sun"},
@@ -85,8 +180,18 @@ def test_open_memory_of_a_consolidated_head(store, world):
         "previous": world.old,
         "previous_title": "Lives in Rio",
         "triggers": [
-            {"event_id": world.first_event + 1, "excerpts": ["Now I live in Lisbon"]},
-            {"event_id": world.batch_event, "excerpts": ["I like Lisbon"]},
+            {
+                "event_id": world.first_event + 1,
+                "description": "d",
+                "paraphrase": False,
+                "excerpts": ["Now I live in Lisbon"],
+            },
+            {
+                "event_id": world.batch_event,
+                "description": "d",
+                "paraphrase": False,
+                "excerpts": ["I like Lisbon"],
+            },
         ],
         "events": [
             {
@@ -124,7 +229,14 @@ def test_open_memory_of_the_depths_is_consolidated_and_exposes_no_successor(stor
         "state": "depths",
         "consolidated": True,
         "previous": None,
-        "triggers": [{"event_id": world.first_event, "excerpts": ["I live in Rio"]}],
+        "triggers": [
+            {
+                "event_id": world.first_event,
+                "description": "d",
+                "paraphrase": False,
+                "excerpts": ["I live in Rio"],
+            }
+        ],
         "events": [
             {"id": world.first_event, "date": "2020", "text": "I live in Rio.", "truncated": False}
         ],
@@ -170,13 +282,14 @@ def test_open_memory_leaves_the_database_file_unchanged(store, world, tmp_path):
 
 def test_open_memory_events_come_in_event_id_order_with_the_date_of_occurred_at(store):
     first, (_,) = store.add_event_with_heads(
-        "one A", "2026-12-01T10:00:00Z", None, STAMP, [("Shared", ["A"])]
+        "one A", "2026-12-01T10:00:00Z", None, STAMP, [("Shared", "d", ["A"], False)]
     )
     second, (shared,) = store.add_event_with_heads(
-        "two B", None, None, STAMP, [("Shared again", ["B"])]
+        "two B", None, None, STAMP, [("Shared again", "d", ["B"], False)]
     )
     store.db.conn.execute(
-        "INSERT INTO triggers (event_id, memory_id, excerpts) VALUES (?, ?, ?)",
+        "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+        "VALUES (?, ?, ?, 'd', 0)",
         (first, shared, '["one"]'),
     )
 
@@ -225,7 +338,7 @@ def test_readable_siblings_leaves_out_merged_and_isolated(store, world):
 
 def long_event(store, text: str, excerpts: list[str], occurred_at=None) -> tuple[int, int]:
     event_id, (memory_id,) = store.add_event_with_heads(
-        text, occurred_at, None, STAMP, [("Long", excerpts)]
+        text, occurred_at, None, STAMP, [("Long", "d", excerpts, False)]
     )
     return event_id, memory_id
 
@@ -351,7 +464,9 @@ def test_a_previous_that_does_not_exist_is_a_read_error(store, world, monkeypatc
 
 @pytest.mark.slow
 def test_list_heads_with_5000_heads_takes_under_one_second(store):
-    store.add_event_with_heads("x", None, None, STAMP, [(f"Title {n}", ["x"]) for n in range(5000)])
+    store.add_event_with_heads(
+        "x", None, None, STAMP, [(f"Title {n}", "d", ["x"], False) for n in range(5000)]
+    )
 
     start = perf_counter()
     result = list_heads(store)

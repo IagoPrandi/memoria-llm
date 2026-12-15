@@ -69,8 +69,9 @@ def apply_exit(
     )
     if kind == "merged":
         db.conn.execute(
-            "INSERT INTO triggers (event_id, memory_id, excerpts) "
-            "SELECT event_id, ?, excerpts FROM triggers WHERE memory_id = ?",
+            "INSERT INTO triggers (event_id, memory_id, excerpts, description, paraphrase) "
+            "SELECT event_id, ?, excerpts, description, paraphrase FROM triggers "
+            "WHERE memory_id = ?",
             (successor, leaving),
         )
     elif kind == "superseded":
