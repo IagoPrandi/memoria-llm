@@ -7,12 +7,17 @@ si e aos seus ponteiros, nunca sucessores nem o caminho até a raiz (D6, RF-26).
 
 from typing import Literal, NotRequired, TypedDict
 
+from llm_memory.search import EmptyQueryError, SearchIndex, head_documents
 from llm_memory.storage import Store
 
 # D-E6-3: acima de `EVENT_FULL_LIMIT` caracteres o `event` sai cortado em volta dos `excerpts`.
 EVENT_FULL_LIMIT = 20000
 EVENT_WINDOW = 1000
 _GAP = "[…]"
+# D-E9-4: `search_heads` devolve `DEFAULT_SEARCH_LIMIT` entradas por padrão e no máximo
+# `MAX_SEARCH_LIMIT`.
+DEFAULT_SEARCH_LIMIT = 20
+MAX_SEARCH_LIMIT = 50
 PARAPHRASE_PREFIX = (
     "[paraphrase] "  # D-E8-15: abre a `description` de `trigger` marcado no `list_heads`
 )
@@ -75,24 +80,67 @@ def _items(rows: list[tuple[int, str]]) -> list[HeadItem]:
     return [{"id": id_, "title": title} for id_, title in rows]
 
 
+def _head_item(
+    id_: int,
+    title: str,
+    previous: int | None,
+    descriptions: list[tuple[str, bool]] | None,
+) -> HeadListItem:
+    """A entrada do `head` em `list_heads` e `search_heads`; `descriptions` `None` é o formato sem
+    `triggers`."""
+    head: HeadListItem = {"id": id_, "title": title}
+    if descriptions is not None:
+        head["triggers"] = [
+            f"{PARAPHRASE_PREFIX}{description}" if paraphrase else description
+            for description, paraphrase in descriptions
+        ]
+    if previous is not None:
+        head["previous"] = previous
+    return head
+
+
 def list_heads(store: Store, *, with_triggers: bool = True) -> HeadList:
     """Todos os `head`s (`pending` incluídos), por `id`, cada um com as `description`s dos seus
     `trigger`s em ordem de `event_id` (D-E8-4), com o prefixo `[paraphrase] ` nas marcadas
     (D-E8-15); `with_triggers=False` devolve o formato sem elas.
     """
-    heads: list[HeadListItem] = []
     descriptions = store.head_descriptions() if with_triggers else {}
-    for id_, title, previous in store.heads_with_previous():
-        head: HeadListItem = {"id": id_, "title": title}
-        if with_triggers:
-            head["triggers"] = [
-                f"{PARAPHRASE_PREFIX}{description}" if paraphrase else description
-                for description, paraphrase in descriptions[id_]
-            ]
-        if previous is not None:
-            head["previous"] = previous
-        heads.append(head)
-    return {"heads": heads}
+    return {
+        "heads": [
+            _head_item(id_, title, previous, descriptions[id_] if with_triggers else None)
+            for id_, title, previous in store.heads_with_previous()
+        ]
+    }
+
+
+def search_heads(
+    store: Store, query: str, limit: int = DEFAULT_SEARCH_LIMIT, *, with_triggers: bool = True
+) -> HeadList:
+    """Os `limit` `head`s que melhor casam com as palavras de `query`, por bm25 (D-E9-4), com as
+    mesmas entradas do `list_heads`. O índice é montado a cada chamada (D-E9-1). `limit` fora de
+    1 a `MAX_SEARCH_LIMIT` e consulta sem termo válido são `ReadError`.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise ReadError("limit must be an integer")
+    if not 1 <= limit <= MAX_SEARCH_LIMIT:
+        raise ReadError(f"limit must be from 1 to {MAX_SEARCH_LIMIT}")
+    heads = {id_: (title, previous) for id_, title, previous in store.heads_with_previous()}
+    documents = head_documents(store, [(id_, title) for id_, (title, _) in heads.items()])
+    try:
+        with SearchIndex(documents) as index:
+            found = index.search(query, limit)
+    except EmptyQueryError as error:
+        raise ReadError(
+            "the query has no valid term: use words of 3 or more letters, other than "
+            "common words such as 'the' or 'and'"
+        ) from error
+    descriptions = store.head_descriptions() if with_triggers else {}
+    return {
+        "heads": [
+            _head_item(id_, *heads[id_], descriptions[id_] if with_triggers else None)
+            for id_ in found
+        ]
+    }
 
 
 def _cut(text: str, excerpts: tuple[str, ...], memory_id: int, event_id: int) -> str:

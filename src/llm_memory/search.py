@@ -3,13 +3,15 @@ operação, e consulta ordenada por bm25.
 
 O índice é um SQLite `:memory:` com uma tabela FTS5; nada vai ao esquema do banco. Cada documento
 é um texto arbitrário ligado a um `id` (a `consolidation` indexa `title`, `description`s e
-`excerpts` dos `trigger`s; o `reader` reutiliza a API na M9.3). Sem FTS5 a montagem falha com
-`SearchError`; não há degradação silenciosa.
+`excerpts` dos `trigger`s; o `reader` reutiliza a API na M9.3, via
+`head_documents`). Sem FTS5 a montagem falha com `SearchError`; não há degradação silenciosa.
 """
 
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+
+from llm_memory.storage import Store
 
 MIN_TERM_LENGTH = 3
 
@@ -53,6 +55,20 @@ def match_expression(text: str) -> str:
     if not terms:
         raise EmptyQueryError("the query has no valid term")
     return " OR ".join(f'"{term}"' for term in terms)
+
+
+def head_documents(store: Store, heads: Sequence[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Documento de cada `head` de `heads` (`(id, title)`): `title`, `description`s e `excerpts`
+    dos seus `trigger`s. Base do índice da `consolidation` e do `search_heads` (M9.2, M9.3)."""
+    triggers = store.head_triggers()
+    documents = []
+    for id_, title in heads:
+        parts = [title]
+        for trigger in triggers.get(id_, ()):
+            parts.append(trigger.description)
+            parts.extend(trigger.excerpts)
+        documents.append((id_, "\n".join(parts)))
+    return documents
 
 
 class SearchIndex:

@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from llm_memory.llm import LLMClient
-from llm_memory.search import EmptyQueryError, SearchIndex
+from llm_memory.search import EmptyQueryError, SearchIndex, head_documents
 from llm_memory.storage.errors import StorageError
 from llm_memory.storage.store import Store
 
@@ -101,7 +101,7 @@ def find_candidates(store: Store, batch: Sequence[Node]) -> list[tuple[int, str]
         return eligible
     new_titles = {node.title for node in batch}
     chosen = {id_ for id_, title in eligible if title in new_titles}
-    with SearchIndex(_documents(store, eligible)) as index:
+    with SearchIndex(head_documents(store, eligible)) as index:
         for node in batch:
             try:
                 chosen.update(index.search(_query_of(node), K_PER_NODE))
@@ -112,19 +112,6 @@ def find_candidates(store: Store, batch: Sequence[Node]) -> list[tuple[int, str]
 
 def _query_of(node: Node) -> str:
     return " ".join((node.title, *node.excerpts))
-
-
-def _documents(store: Store, heads: Sequence[tuple[int, str]]) -> list[tuple[int, str]]:
-    """Documento de cada `head`: `title`, `description`s e `excerpts` dos seus `trigger`s."""
-    triggers = store.head_triggers()
-    documents = []
-    for id_, title in heads:
-        parts = [title]
-        for trigger in triggers.get(id_, ()):
-            parts.append(trigger.description)
-            parts.extend(trigger.excerpts)
-        documents.append((id_, "\n".join(parts)))
-    return documents
 
 
 def call_1_message(batch: Sequence[Node], candidates: Sequence[tuple[int, str]]) -> str:
