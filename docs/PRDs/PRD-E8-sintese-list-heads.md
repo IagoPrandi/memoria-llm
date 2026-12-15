@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.9 aprovada por critérios** (14/12/2026); M8.10 aguarda orçamento. Antes: M8.8 interrompida (14/12/2026). |
+| Status | **M8.10 aprovada; desvio da meta aceito pelo responsável; M8.11 (teste amplo) proposta, aguardando D-E8-17** (14/12/2026). Antes: M8.10 entregue (14/12/2026). |
 
 ---
 
@@ -86,6 +86,12 @@ Fonte: um `llm-memory eval` real (8 perguntas de D-E8-9, 10 distratores, `--max-
 | 22 | **Com os textos novos, o `agent` não piora e abre a memória certa** | Teste descartável (M8.7.3), 8 bancos da M8.6, juiz único sobre as 4 respostas: `agent_plain` 5, `agent` 6, `agent_checked` 7, `flat_dated` 5 `correct`. `gpt4_d84a3211`: o `agent` abriu `memory` 26, 58 e 64 e a conferência seguiu `previous` até a 33 (US$ 120): respondeu US$ 185, `correct` (na M8.6 o `agent` errou). `6d550036`: o `agent` acertou na M8.6 e agora errou (1 projeto; esperado 2), a conferência corrigiu. Limite de turnos atingido: 0 de 8 | A regra de D-E8-11 corrige a piora do achado 20 sem custo de turnos; o rótulo do `agent` em `6d550036` varia entre execuções (uma amostra por condição) |
 | 23 | **A conferência deixa de piorar e passa a corrigir** | `agent` → `agent_checked`: 0 pioras e 1 melhora (`6d550036`, de 1 para 2 projetos); as outras 7 mantêm o rótulo. `agent_checked` passa de 4 (M8.6) para 7 `correct`; só `0a995998` segue `wrong` nas 4 condições. Custo médio por resposta: leitura US$ 0,0251, com conferência US$ 0,0477 (M8.6: 0,0163 e 0,0457) | O `CHECK` novo (D-E8-12) elimina o excesso de cautela do achado 21 nesta amostra; 8 perguntas não excluem piora em outras (ressalva de D-E8-13) |
 | 24 | **Ensaio da M8.8 interrompido por `description` recusada** | `eval` código 1, 216 s: `0a995998` (US$ 0,1352) e `6d550036` (0,1633) completas; em `gpt4_59c863d7`, um `event` teve as 2 `memory`s descartadas por `invalid description` depois das novas tentativas e a ingestão parou (“no valid memory was extracted; nothing was saved”). Extração com 16–17 chamadas para ≈ 13 `event`s por pergunta. Gasto ≈ US$ 0,31 | A regra de D-E8-3/D-E8-10 pode apagar um `event` inteiro; as palavras recusadas não são registradas (achado 15). Diagnóstico antes de rodar de novo (D-E8-14) |
+| 25 | **Ensaio da M8.10 completo; meta (a) e (b) não atingidas** | `eval` código 0, 841 s, 8 de 8 `result.json`, US$ 1,3479 (extração 0,0744; consolidação 0,5689; resposta 0,6769; juiz 0,0277). `correct`: `agent_plain` 7, `agent` 6, `agent_checked` 7, `flat_dated` 7. (a) 6 < 7; (b) 1 piora (`6d550036`); (c) 0 pioras, 1 melhora. Limite de turnos 0 | O1 não atingido por 1 pergunta. A conferência recupera a perda (7 = `agent_plain`) |
+| 26 | **A piora do `agent` é o excesso de cautela sem conferência, sem relação com `previous`** | `6d550036`: o `agent` respondeu 1 projeto (“Data Mining is solo, so it isn't a project you're leading”); `agent_plain` e `agent_checked` abriram as mesmas `memory`s (45, 26) e deram 2. Mesmo erro da M8.6 e da M8.7.3 (3 de 3 ensaios). `gpt4_d84a3211`: `agent` US$ 185, `correct` | A leitura sem conferência erra esta pergunta de forma estável; a regra de D-E8-11 não a toca |
+| 27 | **`0a995998` segue `wrong` nas 4 condições** | Todas respondem 2 (blazer, botas); esperado 3. Abriram `memory` 25, 26, 6 (não a 15). 1 recusa de consolidação (`memory` 26: “rule 4: head 17 already received a merge or a supersede”) | Já `wrong` na M8.6 e na M8.7.3; não é regressão |
+| 28 | **9 `trigger`s marcados como paráfrase, 0 `memory`s descartadas** | Em 6 de 8 bancos. Lidas 3: `0a995998` “…return date unknown” (“unknown” não está no *excerpt*: paráfrase leve); `6d550036` “user plans ask parents history…; research style design date” (paráfrase de fato, palavras inferidas); `b5ef892d` “15 feb;wore;…” de “February 15th” (data só abreviada: falso positivo) | A marca não apaga nada; a regra de palavras tem falso positivo em datas abreviadas |
+| 29 | **O5 com a síntese** | Entrada média por resposta: `agent_plain` 14.558 tokens, `agent` 12.298, `agent_checked` 19.710, `flat_dated` 4.854. Custo: 0,0319; 0,0266; 0,0424; 0,0103. Por pergunta US$ 0,1685; `list_heads` médio 62,8 `head`s | A síntese reduz 16% da entrada do `agent` frente a `agent_plain`; a conferência custa +60% sobre o `agent` |
+| 30 | **Causa do falso positivo de data (revisão da M8.10)** | Leitura dos 9 marcados: 2 falsos positivos, `b5ef892d` “15 feb” de “February 15th” e `gpt4_d84a3211` “20 April” de “April 20th”; o *token* do trecho é `15th`/`20th`, e o número sozinho não aparecia. `0a995998`: as 4 condições respondem 2 (blazer e botas novas), o gabarito diz 3 (conta “devolver” e “buscar” as botas já trocadas); `flat_dated`, com as conversas inteiras, também responde 2 | Corrigido sem custo de API (abaixo, *M8.10*); `0a995998` é limite do gabarito, não da memória nem da leitura |
 
 ## 3. Escopo
 
@@ -129,7 +135,7 @@ src/llm_memory/
 
 - Esquema: cada `memory` com `title`, `description`, `excerpts` (os três obrigatórios).
 - *Prompt* (texto da v2 do achado 4): “`description`: a terse synthesis of the excerpts. Use only words that appear in the excerpts or in the title: no paraphrase, no synonyms, no labels (such as "location", "purpose", "interest"), and nothing taken from the rest of the event. Write only the needed facts as segments separated by ";", without articles (a, an, the) or linking verbs (is, are, was, were, be). Start with when it happened if the excerpts say it (for example "17 jan 2020"); then subject, verb and complement ("Ana moved Rio de Janeiro"); then values and qualifiers from the excerpts (amount, duration, period, occurrence, place). Example: "17 jan 2020;Ana moved Rio de Janeiro". More detail than the title comes from more segments, never from words not in the excerpts.”
-- Conferência (D-E8-3, D-E8-10): `description` não vazia; toda palavra (sequência de letras ou dígitos, sem diferenciar maiúsculas) aparece no texto normalizado dos `excerpts` ou do `title`, com a exceção das abreviaturas de mês (`jan` … `dec`) quando o mês aparece por extenso. Falha entra no mesmo pedido de nova tentativa dos `excerpts` (D20: até 2), com o índice e a regra violada, sem repetir o texto.
+- Conferência (D-E8-3, D-E8-10): `description` não vazia; toda palavra (sequência de letras ou dígitos, sem diferenciar maiúsculas) aparece no texto normalizado dos `excerpts` ou do `title`, com a exceção das abreviaturas de mês (`jan` … `dec`) quando o mês aparece por extenso. *M8.10 (responsável, 14/12/2026):* ordinal inglês do trecho (`15th`, `1st`) torna conhecido também o número sozinho (`15`); o inverso não vale (achado 30; `test_a_number_passes_only_when_the_excerpt_has_it_with_an_english_ordinal_suffix`). Falha entra no mesmo pedido de nova tentativa dos `excerpts` (D20: até 2), com o índice e a regra violada, sem repetir o texto.
 - Recusa depois das novas tentativas: a `memory` não é gravada e a recusa sai no resultado da ingestão, como hoje.
 - *M8.3:* a palavra é `[^\W_]+` após NFC e minúsculas (inclui letras acentuadas: `sao` não vale por `são`). `Refusal` ganhou `description_error` (`description is empty` ou `description has words that are not in the excerpts or the title`, sem o texto); o motivo de descarte novo é `invalid description`. A mensagem de nova tentativa passou a ser geral ("Some memories did not pass the checks") e lista, por `memory`, todas as regras violadas (título, `excerpts`, `description`), com o índice e sem texto; o pedido final manda copiar os `excerpts` e escrever a `description` só com palavras dos `excerpts` ou do `title`. A `description` aceita é gravada como veio (sem NFC).
 
@@ -338,9 +344,56 @@ Mesmo desenho da M8.6 (8 perguntas de D-E8-9, 10 distratores), com o código da 
 
 ### M8.10 — Ensaio real e encerramento (proposta)
 
-- [ ] **M8.10 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M8.10 aprovado** (14/12/2026) com a M8.10.5 e o checklist da §8 transferidos para a M8.11 — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta (a), (b) e (c)), com o código da M8.9; orçamento de D-E8-16 (US$ 1,40, `--max-cost-usd 1.20`). Definition of Done passa para cá.
+
+**Submilestones**
+
+- [x] **M8.10.1** — `eval` nas 8 perguntas dentro de D-E8-16 — *código 0, 841 s, 8 de 8, US$ 1,3479 (achado 25)*
+- [x] **M8.10.2** — Rótulos, mudanças e paráfrases conferidos à mão — *rótulos certos; 1 `wrong` fixo (0a995998) e 1 piora (6d550036); 3 paráfrases lidas (achados 26 a 28)*
+- [x] **M8.10.3** — O1 contra a meta (a, b, c) e O5 — *(a) e (b) não atingidas; (c) atingida; O5 no achado 29*
+- [x] **M8.10.4** — `ask`, suíte 3.12/3.13, `check`, credencial — *`ask` gpt4_d84a3211 US$ 185 correto, `memory.db` com o mesmo hash; 1.128 passam em 3.12 (130 s) e 3.13 (80 s), cobertura 100%; `check` sem problemas nos 8 bancos; credencial 0*
+- [ ] **M8.10.5** — PRD mãe e Definition of Done, sem nota — ***Transferido para a M8.11** na aprovação da M8.10 (responsável, 14/12/2026): o responsável pediu um teste mais amplo antes do encerramento*
+
+**Critérios de aprovação**
+
+- [x] 8 de 8 `result.json` ou faltas explicadas. — *8 de 8*
+- [x] Gasto dentro de D-E8-16. — *US$ 1,3479 de 1,40 (teto 1,20 conferido entre perguntas); `ask` ≈ US$ 0,05*
+- [x] Meta (a), (b) e (c) atingida ou desvio explicado. — *(a) 6 < 7 e (b) 1 piora: desvio no achado 26; (c) 0 pioras. **Desvio aceito pelo responsável em 14/12/2026***
+- [x] `check` sem problemas. — *8 de 8 bancos*
+- [x] Nenhuma credencial. — *busca literal: 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, saída do ensaio (com `.db`) e `git log --all -p`*
+- [ ] Checklist da §8 assinado pelo responsável. ***Transferido para a M8.11** (14/12/2026)*
+
+### M8.11 — Teste amplo com perguntas inéditas e encerramento (proposta, pedido do responsável)
+
+- [ ] **M8.11 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+Pedido do responsável (14/12/2026): “faça um teste mais amplo com novas perguntas”. Sem código novo: o `eval` da M8.10 (código com a correção `22209dd`, achado 30) em 15 perguntas nunca usadas nos ensaios do projeto (nenhum id citado nos PRDs nem no WORKLOG), 10 distratores, tipos que a E8 ainda não mediu. Sorteio com `random.Random(811)` entre as não usadas, sem abstenção (todas as 78 de `knowledge-update` já foram usadas):
+
+| Tipo | Perguntas |
+|---|---|
+| `multi-session` (6) | `1c549ce4`, `36b9f61e`, `a4996e51`, `a96c20ee`, `8cf4d046`, `09ba9854` |
+| `temporal-reasoning` (6) | `gpt4_f420262c`, `bbf86515`, `gpt4_d6585ce8`, `gpt4_b4a80587`, `2a1811e2`, `gpt4_e414231e` |
+| `single-session-user` (3) | `d52b4f67`, `ec81a493`, `1faac195` |
+
+Meta (D-E8-17): na resposta entregue, `agent_checked` ≥ `agent_plain` e 0 pioras de `agent_plain` para `agent_checked`; (a) e (b) de D-E8-8 medidas e relatadas, sem bloquear. Definition of Done passa para cá.
+
+**Submilestones**
+
+- [ ] **M8.11.1** — `eval` nas 15 perguntas dentro de D-E8-17
+- [ ] **M8.11.2** — Rótulos, mudanças e paráfrases conferidos à mão, por tipo de pergunta
+- [ ] **M8.11.3** — Meta de D-E8-17, (a) e (b) de D-E8-8 e O5
+- [ ] **M8.11.4** — `check`, credencial, suíte 3.12/3.13 com os lentos
+- [ ] **M8.11.5** — PRD mãe e Definition of Done, sem nota
+
+**Critérios de aprovação**
+
+- [ ] 15 de 15 `result.json` ou faltas explicadas.
+- [ ] Gasto dentro de D-E8-17.
+- [ ] Meta de D-E8-17 atingida ou desvio explicado com as causas conferidas à mão.
+- [ ] `check` sem problemas; nenhuma credencial.
+- [ ] Checklist da §8 assinado pelo responsável.
 
 ### Resumo e sequência
 
@@ -355,20 +408,21 @@ Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta 
 | M8.7 Ajuste (proposta) | M8.6; D-E8-11 a D-E8-13 | 0,25 d |
 | M8.8 Novo ensaio (interrompido) | M8.7; D-E8-13 | 0,25 d |
 | M8.9 Paráfrase marcada | M8.8; D-E8-15 | 0,5 d |
-| M8.10 Ensaio e encerramento | M8.9 | 0,25 d |
+| M8.10 Ensaio | M8.9 | 0,25 d |
+| M8.11 Teste amplo e encerramento (proposta) | M8.10; D-E8-17 | 0,25 d |
 | **Total** | | **≈ 2,25 dias úteis** (macroetapa nova, sem estimativa no PRD mãe) |
 
 ## 8. Definition of Done da E8
 
-- [ ] Todos os critérios de M8.1–M8.6 marcados, com evidência. — *M8.1 a M8.5 aprovadas; M8.6 aguarda aprovação*
+- [ ] Todos os critérios de M8.1–M8.6 marcados, com evidência. — *M8.1 a M8.10 aprovadas; M8.11 proposta*
 - [ ] Toda `description` gravada passou pela conferência; recusa sempre visível, sem *fallback*. — *testes da M8.3; no ensaio o `eval` não registra as descartadas (achado 15)*
 - [ ] `list_heads` com a síntese no servidor MCP e no *harness*. — *M8.4; no ensaio, `agent` com síntese e `agent_plain` sem*
-- [ ] O1 medido nas 8 perguntas com 10 distratores, com e sem síntese, antes e depois da conferência; meta de D-E8-8 atingida ou desvio explicado. — *medido (`summary.json`); meta não atingida, desvio nos achados 13 e 14*
-- [ ] O5 medido com a síntese. — *achado 16 (`summary.json`, `cost.per_answer`, `input_tokens_per_answer`)*
+- [ ] O1 medido nas 8 perguntas com 10 distratores, com e sem síntese, antes e depois da conferência; meta de D-E8-8 atingida ou desvio explicado. — *medido na M8.10 (`summary.json`); (a) e (b) não atingidas, (c) atingida; desvio no achado 26*
+- [ ] O5 medido com a síntese. — *achado 29 (M8.10: `summary.json`, `cost.per_answer`, `input_tokens_per_answer`)*
 - [ ] `consolidation` sem mudança de comportamento. — *`git diff --stat feat/memoria-llm...HEAD -- src/llm_memory/consolidation` vazio*
 - [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. — *busca literal: 0 ocorrências (ver critérios da M8.6)*
-- [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README).
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [ ] Documentação suficiente para quem retomar o projeto sem contexto adicional (PRDs e WORKLOG; sem README). — *PRD da E8 e WORKLOG atualizados na M8.10*
+- [ ] Merge e tag realizados; PRD mãe atualizado. — *pendente: responsável (merge, tag) e orquestrador (PRD mãe)*
 
 ## 9. Decisões
 
@@ -389,6 +443,7 @@ Mesmo desenho e critérios da M8.8 (8 perguntas de D-E8-9, 10 distratores, meta 
 | D-E8-13 (D19) | Qual o orçamento do ajuste? | M8.7, M8.8 | **Decidido em 14/12/2026** (responsável confirmou a proposta): US$ 0,60 na M8.7.3 e US$ 1,40 na M8.8 (`--max-cost-usd 1.20`). **Proposta**: US$ 0,60 no teste descartável da M8.7 (8 perguntas × `agent`/`agent_checked` ≈ US$ 0,06 + juiz) e US$ 1,40 no novo ensaio com `--max-cost-usd 1.20` (o teto é conferido entre perguntas e uma pergunta custou até US$ 0,16, achado 18): **US$ 2,00** a mais. Ressalva: 8 perguntas não garantem ausência de piora em outras; o ajuste é medido nas mesmas perguntas que o motivaram |
 | D-E8-14 | Como seguir depois da interrupção da M8.8 (achado 24)? | M8.8 | Proposta **substituída pelo responsável em 14/12/2026** por D-E8-15 (marcar em vez de bloquear). Proposta: (1) diagnóstico de até US$ 0,05: extrair de novo só as sessões de `gpt4_59c863d7` com o *prompt* atual, registrando as palavras recusadas, para ver se é paráfrase de fato ou artefato da regra (por exemplo `s` de “user's”, números escritos de outro jeito); (2) se for artefato, corrigir a regra num submilestone com teste, sem afrouxar o bloqueio de paráfrase; (3) novo ensaio completo das 8 perguntas, US$ 1,40 com `--max-cost-usd 1.20`. Total ≈ US$ 1,45 a mais (o saldo de D-E8-13, ≈ US$ 1,09, não cobre as 8) |
 | D-E8-15 | Paráfrase bloqueia ou marca o `trigger`? | M8.9 | **Decidido pelo responsável em 14/12/2026:** marca. A conferência de palavras de D-E8-3 continua e continua pedindo nova tentativa (D20, até 2); se a paráfrase persiste, a `memory` é gravada e o `trigger` leva `paraphrase = 1` em vez de ser descartado. `description` vazia continua recusada. Altera D-E8-3 e D-E8-10. Implementação proposta pelo orquestrador: coluna `triggers.paraphrase` (0/1, NOT NULL), esquema v4 sem migração; `list_heads` mostra a `description` marcada com o prefixo `[paraphrase] `; `open_memory` leva `paraphrase` em cada `trigger`; uma frase nas `INSTRUCTIONS`; o `eval` conta `trigger`s marcados e `memory`s descartadas (achado 15) |
+| D-E8-17 (D19) | Tamanho, meta e orçamento do teste amplo? | M8.11 | **Proposta**: 15 perguntas inéditas (tabela da M8.11); meta na resposta entregue (`agent_checked` ≥ `agent_plain`, 0 pioras de `agent_plain` para `agent_checked`), (a) e (b) relatadas; orçamento US$ 2,80 com `--max-cost-usd 2.50`, uma execução (M8.10: US$ 0,17 por pergunta; duas perguntas têm 5 sessões e custam mais). Alternativa menor: 10 perguntas (4, 4 e 2), US$ 1,90 com `--max-cost-usd 1.60` |
 | D-E8-16 (D19) | Orçamento da M8.10? | M8.10 | **Decidido em 14/12/2026** (responsável confirmou a proposta): US$ 1,40, `--max-cost-usd 1.20`, uma execução |
 
 ## 10. Riscos

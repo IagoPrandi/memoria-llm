@@ -4,6 +4,81 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.10 aprovada; M8.11 (teste amplo) proposta
+
+**Branch:** `e8/sintese-list-heads`. Commit `docs(e8): M8.10 aprovada; desvio aceito; M8.11 proposta`.
+
+**Documentos abertos antes da tarefa:** PRD da E8 (M8.10, §8, decisões), PRD mãe (Situação das etapas), dados do LongMemEval oracle.
+
+O responsável: “aceito o desvio, aprovo a M8.10. faça um teste mais amplo com novas perguntas”.
+
+| Item | Registro |
+|---|---|
+| M8.10 | Aprovada; M8.10.5 e checklist da §8 transferidos para a M8.11; merge e tag esperam a M8.11 |
+| Desvio aceito | Meta (a) e (b) de D-E8-8 não atingidas na `6d550036` (achado 26); a resposta entregue não piorou |
+| Perguntas da M8.11 | 15 inéditas (92 ids citados em PRDs e WORKLOG excluídos), `random.Random(811)`: 6 `multi-session`, 6 `temporal-reasoning`, 3 `single-session-user`; `knowledge-update` esgotado |
+| D-E8-17 | Aberta: 15 perguntas, US$ 2,80, `--max-cost-usd 2.50`; alternativa 10 perguntas, US$ 1,90 |
+
+---
+
+## 14/12/2026 — E8: correção do falso positivo de data (pedido do responsável)
+
+**Branch:** `e8/sintese-list-heads`. Commit `fix(e8): número com sufixo ordinal do trecho conta na conferência da description`.
+
+**Documentos abertos antes da tarefa:** PRD da E8 (linhas 92–93, 137), WORKLOG (topo), `summary.json` e `result.json` da M8.10.
+
+**Pedido do responsável:** O responsável: “sim, corrija o falso positivo da data”.
+
+| Item | Registro |
+|---|---|
+| Causa | `[^\W_]+` deixa `15th` como uma palavra; a `description` “15 feb” traz `15`, que não estava no trecho. Dois casos nos 9 marcados: `b5ef892d` (“15 feb”) e `gpt4_d84a3211` (“20 April”) (achado 30) |
+| Correção | [verify.py](src/llm_memory/ingestion/verify.py): `_ORDINAL` e uma linha em `_check_description` que acrescenta o número sem sufixo às palavras conhecidas |
+| Teste | `test_a_number_passes_only_when_the_excerpt_has_it_with_an_english_ordinal_suffix` (3 casos: `15th`; `1st`, `2nd`, `3rd`; `16` ausente continua marcado) |
+| Mutação | 1/1 morta, relatada pelo subagente (Sonnet, esforço médio: regra fechada e pequena); lista em `scratchpad/m810fix/mutacoes.json` |
+| Suíte (orquestrador) | ruff e formatação limpos; 1.120 aprovados, 11 desmarcados (lentos), 52 s, cobertura 100% |
+| Custo real | nenhum; o ensaio da M8.10 não foi refeito (a correção só tira a marca de dois `trigger`s, não muda a leitura) |
+| `0a995998` | Limite do gabarito: 3 conta “devolver” e “buscar” as botas já trocadas; as 4 condições, inclusive `flat_dated`, respondem 2 (achado 30) |
+
+---
+
+## 14/12/2026 — E8: M8.10 (Ensaio real e encerramento) — entregue
+
+**Branch:** `e8/sintese-list-heads`. Sem commit; só PRD da E8 e WORKLOG alterados. Dados em `scratchpad/m810/`.
+
+**Custo real autorizado:** D-E8-16: US$ 1,40; `--max-cost-usd 1.20`; uma execução.
+
+| Item | Registro |
+|---|---|
+| `eval` | Código 0, 841 s, 8 de 8 perguntas, uma execução; hashes dos dados conferem |
+| Custo | US$ 1,3479: extração 0,0744; consolidação 0,5689; resposta 0,6769; juiz 0,0277 (US$ 0,1685 por pergunta) |
+| `correct` (de 8) | `agent_plain` 7; `agent` 6; `agent_checked` 7; `flat_dated` 7 |
+| Meta (a), (b), (c) | (a) não (6 < 7); (b) não (1 piora: `6d550036`); (c) sim (0 pioras, 1 melhora) |
+| Mudanças | `agent_plain`→`agent`: 1 piora (`6d550036`); `agent`→`agent_checked`: 1 melhora (a mesma) |
+| Conferência à mão | Rótulos corretos. `6d550036`: `agent` diz 1 projeto (“solo”), mesmo erro da M8.6 e M8.7.3; abriu as mesmas `memory`s que `agent_plain`; `previous` não foi necessário. `0a995998` `wrong` nas 4 (2 × 3), já era |
+| Limite de turnos | 0 de 8 (leitura e conferência) |
+| Paráfrases e descartes | 9 `trigger`s marcados, 0 `memory`s descartadas; 3 lidos: 1 paráfrase leve (“unknown”), 1 paráfrase de fato, 1 falso positivo (“15 feb”) |
+| O5 | Entrada por resposta: 14.558 / 12.298 / 19.710 / 4.854 tokens; custo US$ 0,0319 / 0,0266 / 0,0424 / 0,0103 (`agent_plain` / `agent` / `agent_checked` / `flat_dated`) |
+| `ask` real | `gpt4_d84a3211`, `--date 2023-05-05`: US$ 185 (correto), 21.335 tokens de entrada, ≈ US$ 0,05; `memory.db` com o mesmo hash antes e depois |
+| `check` | “no problems found” nos 8 bancos; hashes dos 8 `memory.db` iguais |
+| Suíte | 1.128 passam em 3.12 (130 s) e 3.13 (80 s), cobertura 100%; `ruff` e formatação limpos; `.venv` em 3.13 |
+| Credencial | 0 em `src/`, `tests/`, `docs/`, `WORKLOG.md`, `m810/` (com `.db`) e `git log --all -p` |
+| Escopo | `git diff --stat feat/memoria-llm...HEAD -- src/llm_memory/consolidation` vazio |
+
+### Decisões de implementação e desvios
+
+- Desvio da meta: (a) e (b) falham só por `6d550036` no `agent` (leitura sem conferência), erro estável em 3 ensaios; a conferência o corrige (achados 25 e 26). Decisão sobre a meta é do responsável.
+- Falso positivo na conferência de palavras: data abreviada (“February 15th” → “15 feb”) é marcada como paráfrase (achado 28).
+- O `result.json` guarda as chamadas de ferramenta do `agent` dentro de `agent_checked.read`; o `agent` não repete o campo.
+- Nenhum código, teste ou configuração alterado.
+
+### Pendente
+
+- Aprovação da M8.10 e Definition of Done da E8 pelo responsável.
+- Merge e tag.
+- PRD mãe pelo orquestrador.
+
+---
+
 ## 14/12/2026 — E8: D-E8-16 decidida; M8.10 autorizada
 
 **Branch:** `e8/sintese-list-heads`.
