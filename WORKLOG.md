@@ -4,6 +4,60 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.3 (`search_heads` no *harness* e no MCP) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M9.3 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.3, §5.4, D-E9-3, D-E9-4) |
+| Tudo atendido | M9.3.1 a M9.3.3 e os 5 critérios com teste nomeado (evidências abaixo) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1170 passaram, 12 desmarcados (`slow`), 65 s; cobertura `reader.py`, `harness.py`, `mcp_server.py` e `search.py` 100%; mutações 4/5 mortas (relatado pelo subagente). A viva (termos sem aspas no `MATCH`) é equivalente: depois da tokenização `[^\W_]+` e da minúscula só sobram palavras alfanuméricas, e `and`/`or`/`not`/`near` minúsculos não são operadores do FTS5; a regra do critério (tokenização) morreu |
+| Nada a decidir | Nenhuma D-E9 aberta. Requisição idêntica à E8 até o limiar e texto de `SEARCH_INSTRUCTIONS`: refino `*M9.3:*` previsto na §5.3 ("texto exato fixado na M9.3") e no princípio 2 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M9.3`: sem `FALHA` |
+| Publicação | Commits de código e de documentação, sem push (não pedido) |
+
+Próximo: M9.4 (avaliação em escala), delegada a subagente novo na mesma tarefa.
+
+**Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `search.py`; `consolidation/candidates.py` (l. 90-130); `read/reader.py` e `read/__init__.py`; `harness.py`; `mcp_server.py`; `tests/read/test_reader.py`, `tests/test_harness.py`, `tests/test_mcp_server.py` (trechos).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M9.3.1 | `read/reader.py`: `search_heads(store, query, limit=20, *, with_triggers=True)` (índice montado a cada chamada; mesmas entradas do `list_heads` via `_head_item`; `limit` não inteiro ou fora de 1..50 e consulta sem termo viram `ReadError`); `search.py`: `head_documents` (movida de `candidates._documents`, sem duplicar) |
+| M9.3.2 | `harness.py`: `LIST_LIMIT = 150`, `SEARCH_TOOL`, `SEARCH_INSTRUCTIONS`; acima do limiar, primeira mensagem só com a contagem, `TOOLS` com `search_heads` e instruções no `SYSTEM`; erro da busca volta como `is_error` |
+| M9.3.3 | `mcp_server.py`: ferramenta `search_heads(query, limit=20)`; descrição de `list_heads` indica `search_heads`; `SearchError` (sem FTS5) vira `ToolError` |
+| Testes | `tests/read/test_reader.py` (8 funções novas), `tests/test_harness.py` (4), `tests/test_mcp_server.py` (1 nova, catálogo e erros ajustados) |
+
+### Evidências (critérios da M9.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Até `LIST_LIMIT`, primeira mensagem idêntica à da E8 | `test_up_to_the_list_limit_the_request_is_the_one_of_e8` (150 `head`s): `system`, `tools` e mensagem iguais aos da E8 |
+| Acima, nenhuma entrada de `head` | `test_above_the_list_limit_the_first_message_has_only_the_count_and_search_is_offered` (151): só a contagem |
+| Sem termo válido, erro de ferramenta | `test_a_query_without_a_valid_term_is_a_read_error`, `test_a_wrong_search_is_an_error_result_and_the_loop_continues`, `..._tool_error_with_its_message[search]`: `ReadError`, `is_error` no *harness*, `ToolError` no MCP |
+| Nenhum operador do FTS5 chega ao `MATCH` | `test_no_fts5_operator_of_the_query_reaches_the_match` (11 consultas, entre elas `title:`, `foo*`, `-x`, `NEAR(..)`, aspas e parênteses soltos): sem erro do SQLite, semântica de OR de palavras |
+
+- **Mutações** (`mutacoes_m9_3.json`, 5 regras): mortas 4/5. Sem o filtro de palavras (`\S+`), `test_no_fts5_operator_of_the_query_reaches_the_match` falha; com `<` no lugar de `<=`, `test_up_to_the_list_limit_...` falha; com a lista na mensagem acima do limiar, `test_above_the_list_limit_...` falha; com teto 500, `test_search_heads_refuses_a_limit_outside_1_to_50[51]` falha. Viva: termos sem aspas no `MATCH` (equivalente: a tokenização só deixa letras e dígitos, e `AND`, `OR`, `NOT` caem como palavras vazias ou curtas; `near` sem parênteses é palavra comum no FTS5, conferido); as aspas ficam como defesa em profundidade. Código restaurado.
+- **Suíte:** lint e formatação limpos; 1170 passaram, 12 desmarcados (`slow`), 55,5 s; cobertura total 100%; `reader.py` 100%, `harness.py` 100%, `mcp_server.py` 100%.
+
+### Decisões de implementação e desvios
+
+- **Requisição idêntica à da E8 até 150:** `INSTRUCTIONS` e `READER_SYSTEM` não mudam; o texto de busca é a constante nova `SEARCH_INSTRUCTIONS`, acrescentada ao `SYSTEM` só acima do limiar (refino `*M9.3:*` na §5.3 do PRD, com o texto exato).
+- **Contagem:** `heads_with_previous()` conta todos os `head`s (`pending` incluídos), os mesmos do `list_heads`; a busca indexa todos eles.
+- **`SearchError`** entra em `_tool_errors` do MCP (ambiente sem FTS5 é erro esperado, com mensagem); no *harness* sobe ao chamador, sem *fallback*.
+- **`with_triggers`:** `search_heads` no *harness* devolve as entradas no formato do `list_heads` da condição (`agent_plain` sem `triggers`).
+
+### Pendente
+
+- Nenhuma pendência da M9.3.
+
+---
+
 ## 15/12/2026 — E9: M9.2 (busca em memória e candidatos da `consolidation`) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).

@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.2 concluída e aprovada por critérios** (15/12/2026): busca FTS5 em memória e candidatos da `consolidation` por busca acima de 60 elegíveis. Antes: **M9.1 concluída e aprovada** (15/12/2026). |
+| Status | **M9.3 concluída e aprovada por critérios** (15/12/2026): `search_heads` no `reader`, no *harness* (acima de `LIST_LIMIT` = 150 `head`s) e no MCP. Antes: **M9.2 concluída e aprovada por critérios** (15/12/2026). |
 
 ---
 
@@ -135,6 +135,7 @@ Nomes indicativos; cada responsabilidade com testes próprios.
 - Acima: a primeira mensagem diz quantos `head`s há e não traz a lista; o agente usa `search_heads`.
 - `search_heads(query, limit)`: `limit` padrão 20, máximo 50 (D-E9-4); devolve, em ordem de bm25, as mesmas entradas do `list_heads` (`id`, `title`, `previous`, `description`s com a marca `[paraphrase]`); consulta sem termo válido devolve erro de ferramenta.
 - Instruções: buscar várias vezes, com palavras da pergunta e com nomes concretos que a resposta pode usar (itens, lugares, pessoas), antes de concluir que não há registro (achado 6). Texto exato fixado na M9.3.
+- *M9.3:* a requisição inteira do *harness* fica idêntica à da E8 até `LIST_LIMIT` `head`s (`SYSTEM`, `TOOLS` com só `open_memory` e `open_event`, primeira mensagem). Acima dele, a primeira mensagem é «Today is <data>.», linha em branco, «The memory has <n> heads.», linha em branco, «Question: <pergunta>» (nenhuma entrada), `TOOLS` ganha `search_heads` (`query` string, `limit` inteiro opcional) e o `SYSTEM` ganha, depois de `READER_SYSTEM` e `INSTRUCTIONS` (que não mudam), o texto de `SEARCH_INSTRUCTIONS` (`harness.py`), fixado assim: «This memory has too many heads to list: the first message gives only their number, not the heads. Find the heads with search_heads(query, limit): it returns the heads whose title or triggers best match the words of the query, best first, in the format list_heads would use (id, title, triggers, previous); limit is 20 by default and 50 at most. The search matches words, not meaning, and a head that shares no word with the query is not returned. So search several times before you conclude that nothing is recorded: with words of the question, and with the concrete names the answer may use (items, places, people, brands, species, titles). For counts, totals or lists, search for each name that could count and ask for 50 results. Then open the candidates with open_memory, as above.» `search_heads` indexa todos os `head`s (`pending` incluídos), com o mesmo documento da `consolidation` (`head_documents`, em `search.py`); `limit` não inteiro ou fora de 1 a 50 também é `ReadError`.
 
 ### 5.4 MCP (`mcp_server.py`) — RF-25
 
@@ -223,21 +224,21 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ### M9.3 — `search_heads` no *harness* e no MCP
 
-- [ ] **M9.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.3 aprovado** (15/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.3.1** — `search_heads` no `reader`, com as entradas do `list_heads` e os limites de D-E9-4
-- [ ] **M9.3.2** — *Harness*: ferramenta, limiar `LIST_LIMIT` da lista inicial e instruções novas (texto fixado aqui)
-- [ ] **M9.3.3** — MCP: `search_heads` exposta; descrição de `list_heads` atualizada
+- [x] **M9.3.1** — `search_heads` no `reader`, com as entradas do `list_heads` e os limites de D-E9-4 — *`test_search_heads_returns_the_list_heads_entries_in_bm25_order`, `test_search_heads_limit_defaults_to_20_and_the_cap_is_50`, `test_search_heads_refuses_a_limit_outside_1_to_50`*
+- [x] **M9.3.2** — *Harness*: ferramenta, limiar `LIST_LIMIT` da lista inicial e instruções novas (texto fixado aqui) — *`test_above_the_list_limit_the_first_message_has_only_the_count_and_search_is_offered`, `test_search_heads_in_the_harness_returns_the_entries_of_the_list_in_both_phases`*
+- [x] **M9.3.3** — MCP: `search_heads` exposta; descrição de `list_heads` atualizada — *`test_search_heads_returns_the_list_heads_entries_best_first_and_honours_the_limit`, `test_a_client_receives_the_new_instructions_and_read_tool_descriptions`*
 
 **Critérios de aprovação**
 
-- [ ] Com até `LIST_LIMIT` `head`s, a primeira mensagem do *harness* é idêntica à da E8.
-- [ ] Acima dele, a primeira mensagem não traz nenhuma entrada de `head`.
-- [ ] Consulta sem termo válido devolve erro de ferramenta.
-- [ ] Nenhum operador do FTS5 vindo da consulta chega ao `MATCH` (mutação).
-- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+- [x] Com até `LIST_LIMIT` `head`s, a primeira mensagem do *harness* é idêntica à da E8. — *`test_up_to_the_list_limit_the_request_is_the_one_of_e8` (150 `head`s)*
+- [x] Acima dele, a primeira mensagem não traz nenhuma entrada de `head`. — *`test_above_the_list_limit_the_first_message_has_only_the_count_and_search_is_offered` (151 `head`s)*
+- [x] Consulta sem termo válido devolve erro de ferramenta. — *`test_a_query_without_a_valid_term_is_a_read_error`, `test_a_wrong_search_is_an_error_result_and_the_loop_continues`, `test_each_expected_error_reaches_the_client_as_a_tool_error_with_its_message[search]`*
+- [x] Nenhum operador do FTS5 vindo da consulta chega ao `MATCH` (mutação). — *`test_no_fts5_operator_of_the_query_reaches_the_match`; mutação: `mutacoes_m9_3.json`, regra 1 morta*
+- [x] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%. — *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M9.4 — Avaliação em escala
 
