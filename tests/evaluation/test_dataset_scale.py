@@ -214,6 +214,20 @@ def test_full_sessions_make_the_event_text_the_whole_session_and_the_default_sta
     ]
 
 
+def test_full_sessions_without_answer_session_ids_is_refused_and_the_default_still_loads(
+    tmp_path,
+):
+    record = scale_record("ku-1", sessions=2, evidence=("s1",))
+    del record["answer_session_ids"]
+    path = write(tmp_path, [record])
+
+    with pytest.raises(DatasetError, match="record 1 lacks the keys: answer_session_ids"):
+        load_dataset(path, answerable=1, abstention=0, full_sessions=True)
+    plain = load_dataset(path, answerable=1, abstention=0)
+
+    assert [e.text for e in plain.questions[0].events] == ["user said s0", "user said s1"]
+
+
 def test_a_session_with_only_assistant_turns_is_valid_with_full_sessions_only(tmp_path):
     record = scale_record("ku-1", sessions=1, evidence=())
     record["haystack_sessions"] = [[{"role": "assistant", "content": "only me"}]]

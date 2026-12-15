@@ -1570,7 +1570,7 @@ def run_scale(out, clients, **kwargs):
         make_dataset(make_question()),
         out,
         clients,
-        scale_conditions=SCALE,
+        conditions=ALL_CONDITIONS,
         compact_at=WINDOW,
         **kwargs,
     )
@@ -1612,7 +1612,7 @@ def test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_a
         clients=clients,
         models=models,
         max_cost_usd=100.0,
-        scale_conditions=SCALE,
+        conditions=ALL_CONDITIONS,
         compact_at=WINDOW,
         now=NOW,
     )
@@ -1676,7 +1676,7 @@ def test_a_window_that_holds_every_session_leaves_both_conditions_with_all_and_n
     script["consolidation"].pop()  # sem resumo
     clients = clients_for(script)
 
-    run(make_dataset(make_question()), out, clients, scale_conditions=SCALE, compact_at=1000)
+    run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=1000)
 
     result = read_result(out)
     assert result["compaction"]["summaries"] == 0
@@ -1723,6 +1723,30 @@ def test_the_judge_gets_the_six_answers_and_the_summary_has_the_scale_conditions
     assert summary["not_run"] == dict.fromkeys(ALL_CONDITIONS, 0)
     assert summary["compact_at"] == WINDOW
     assert summary["input_tokens_per_answer"][COMPACTED] == 100
+
+
+FIVE = tuple(c for c in ALL_CONDITIONS if c != AGENT_PLAIN)  # o ensaio da M9.7 (D-E9-16)
+
+
+def test_without_agent_plain_the_condition_does_not_run_and_the_summary_has_no_o1(out):
+    script = scale_scripts("q1")
+    script["answer"] = script["answer"][3:]  # as 3 chamadas da `agent_plain`
+    order = assignment("q1", FIVE)
+    script["judge"] = [{**{f"label_{x}": "correct" for x in "abcde"}, "asks_for": "current"}]
+    clients = clients_for(script)
+
+    summary = run(make_dataset(make_question()), out, clients, conditions=FIVE, compact_at=WINDOW)
+
+    result = read_result(out)
+    assert list(result["conditions"]) == list(FIVE)
+    assert len(clients["answer"].calls) == 3 + 1 + 2  # harness, flat_dated, compacted e raw
+    assert "five candidate answers" in clients["judge"].calls[0]["system"]
+    assert len(order) == 5 and AGENT_PLAIN not in summary["labels"]
+    assert summary["changes"]["agent_plain_to_agent"] is None
+    assert summary["objective"] is None
+    table = format_summary(summary)
+    assert "Objective O1: not measured" in table
+    assert "Agent_plain to agent" not in table
 
 
 def test_the_summary_and_the_table_show_the_compaction_cost_apart_and_in_the_total(out):
@@ -1794,7 +1818,14 @@ def test_the_ceiling_counts_what_the_earlier_questions_spent_before_a_summary(ou
     # o teto cobre a 1.ª pergunta inteira (então ela roda), mas não a 2.ª antes do resumo
     ceiling = result["cost_usd"] + spent * 0.5
     with pytest.raises(CostCeilingError):
-        run(dataset, out, clients, scale_conditions=SCALE, compact_at=WINDOW, max_cost_usd=ceiling)
+        run(
+            dataset,
+            out,
+            clients,
+            conditions=ALL_CONDITIONS,
+            compact_at=WINDOW,
+            max_cost_usd=ceiling,
+        )
 
     assert (out / "q1" / RESULT_NAME).exists()
     assert not (out / "q2" / RESULT_NAME).exists()
@@ -1805,15 +1836,16 @@ def test_a_session_above_the_window_is_an_eval_error_with_the_question_id(out):
     clients = clients_for(scale_scripts("q1"))
 
     with pytest.raises(EvalError, match="question q1: a session of .* does not fit"):
-        run(make_dataset(make_question()), out, clients, scale_conditions=SCALE, compact_at=10)
+        run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=10)
 
 
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"scale_conditions": ("succession",)}, "scale conditions must be distinct"),
-        ({"scale_conditions": (COMPACTED, COMPACTED)}, "scale conditions must be distinct"),
-        ({"scale_conditions": SCALE, "compact_at": 0}, "window must be at least 1"),
+        ({"conditions": (*CONDITIONS, "succession")}, "--conditions must be distinct"),
+        ({"conditions": (*CONDITIONS, COMPACTED, COMPACTED)}, "--conditions must be distinct"),
+        ({"conditions": (AGENT_PLAIN, FLAT_DATED)}, "must include agent and agent_checked"),
+        ({"conditions": ALL_CONDITIONS, "compact_at": 0}, "window must be at least 1"),
     ],
 )
 def test_bad_scale_arguments_are_refused_before_anything_is_created(out, kwargs, message):
@@ -1826,12 +1858,24 @@ def test_bad_scale_arguments_are_refused_before_anything_is_created(out, kwargs,
     assert not out.exists()
 
 
+def test_resuming_with_fewer_conditions_is_an_error_that_keeps_the_folder(out):
+    run_scale(out, clients_for(scale_scripts("q1")))
+    before = read_result(out)
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="other conditions"):
+        run(make_dataset(make_question()), out, clients)
+
+    assert total_calls(clients) == 0
+    assert read_result(out) == before
+
+
 def test_resuming_with_other_scale_conditions_is_an_error_that_keeps_the_folder(out):
     run(make_dataset(make_question()), out, clients_for(scripts("q1")))
     before = read_result(out)
     clients = clients_for(scale_scripts("q1"))
 
-    with pytest.raises(EvalError, match="other scale conditions"):
+    with pytest.raises(EvalError, match="other conditions"):
         run_scale(out, clients)
 
     assert total_calls(clients) == 0

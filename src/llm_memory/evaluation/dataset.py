@@ -317,6 +317,9 @@ def _question(
     # onde todas as sessões são de evidência, é a primeira sessão (como antes da E9); no `_m` e com
     # amostra, a primeira sessão do arquivo pode não ser de evidência. Sem a chave, vale a primeira.
     answer_ids = _answer_ids(record, position)
+    # M9.6 (D-E9-17): sem `answer_session_ids`, `older` cairia na 1.ª sessão do arquivo, sem aviso
+    if full_sessions and answer_ids is None:
+        raise DatasetError(f"record {position} lacks the keys: answer_session_ids")
     evidence_sessions = [
         index for index in order if answer_ids is None or session_ids[index] in answer_ids
     ]

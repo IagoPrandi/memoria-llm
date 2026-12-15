@@ -26,6 +26,7 @@ from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
     AGENT_PLAIN,
+    ALL_CONDITIONS,
     COMPACTED,
     CONDITIONS,
     FLAT_DATED,
@@ -132,7 +133,7 @@ def run_eval(
     haystack: Path | None = None,
     distractors: int = 0,
     flat_limit: int = FLAT_LIMIT,
-    scale_conditions: Sequence[str] = (),
+    conditions: Sequence[str] = CONDITIONS,
     compact_at: int = COMPACT_AT,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
@@ -146,10 +147,12 @@ def run_eval(
     os erros de configuração e de entrada saem antes de qualquer chamada à API. As sessões
     inteiras e a amostra (M9.4) são do `dataset` (`full_sessions`, `sample_sessions`), que já traz
     os `event`s prontos; não se combinam com `distractors`. `flat_limit` é o `FLAT_LIMIT`, em
-    *tokens* estimados, acima do qual `flat_dated` fica `not_run`. `scale_conditions` (M9.5) são as
-    condições `compacted` e `raw_truncated` que rodam além das quatro, com a janela `compact_at`;
-    a `compacted` resume com o cliente e o modelo da `consolidation`, e cada resumo confere o teto
-    de custo antes da chamada.
+    *tokens* estimados, acima do qual `flat_dated` fica `not_run`. `conditions` (M9.6, D-E9-16) são
+    as condições que rodam (padrão, as quatro da E8): distintas, entre `ALL_CONDITIONS` e com
+    `agent` e `agent_checked`, que saem da mesma chamada ao *harness*; `agent_plain` pode faltar
+    (sem ela, o resumo não traz a mudança `agent_plain` para `agent` nem o objetivo O1).
+    `compacted` e `raw_truncated` (M9.5) usam a janela `compact_at`; a `compacted` resume com o
+    cliente e o modelo da `consolidation`, e cada resumo confere o teto de custo antes da chamada.
     """
     if distractors < 0:
         raise EvalError("--distractors must be zero or a positive number")
@@ -161,13 +164,15 @@ def run_eval(
         raise EvalError(
             "--distractors cannot be combined with --full-sessions or --sample-sessions"
         )
-    unknown = [c for c in scale_conditions if c not in SCALE_CONDITIONS]
-    if unknown or len(set(scale_conditions)) != len(scale_conditions):
+    unknown = [c for c in conditions if c not in ALL_CONDITIONS]
+    if unknown or len(set(conditions)) != len(conditions):
         raise EvalError(
-            f"scale conditions must be distinct and among {', '.join(SCALE_CONDITIONS)}: "
-            f"got {', '.join(scale_conditions)}"
+            f"--conditions must be distinct and among {', '.join(ALL_CONDITIONS)}: "
+            f"got {', '.join(conditions)}"
         )
-    extra = tuple(c for c in SCALE_CONDITIONS if c in scale_conditions)
+    if AGENT not in conditions or AGENT_CHECKED not in conditions:
+        raise EvalError(f"--conditions must include {AGENT} and {AGENT_CHECKED}")
+    selected = tuple(c for c in ALL_CONDITIONS if c in conditions)
     if compact_at < 1:
         raise EvalError("the compaction window must be at least 1 token")
     if not 0 < max_cost_usd < math.inf:
@@ -202,10 +207,10 @@ def run_eval(
                     f"question {question.question_id} in --out was run with another session "
                     "option (--full-sessions or --sample-sessions): use another --out"
                 )
-            if tuple(c for c in SCALE_CONDITIONS if c in existing["conditions"]) != extra:
+            if tuple(c for c in ALL_CONDITIONS if c in existing["conditions"]) != selected:
                 raise EvalError(
-                    f"question {question.question_id} in --out was run with other scale "
-                    "conditions (compacted, raw_truncated): use another --out"
+                    f"question {question.question_id} in --out was run with other conditions "
+                    "(--conditions): use another --out"
                 )
             results[question.question_id] = existing
     spent = sum(result["cost_usd"] for result in results.values())
@@ -223,7 +228,7 @@ def run_eval(
             distractors,
             dataset,
             flat_limit,
-            extra=extra,
+            selected=selected,
             compact_at=compact_at,
             spent=spent,
             max_cost_usd=max_cost_usd,
@@ -241,7 +246,7 @@ def run_eval(
         haystack_sha256,
         dataset,
         flat_limit,
-        (*CONDITIONS, *extra),
+        selected,
         compact_at,
     )
     _write_json(out / SUMMARY_NAME, summary)
@@ -342,7 +347,7 @@ def _run_question(
     dataset: Dataset,
     flat_limit: int,
     *,
-    extra: tuple[str, ...] = (),
+    selected: tuple[str, ...] = CONDITIONS,
     compact_at: int = COMPACT_AT,
     spent: float = 0.0,
     max_cost_usd: float = math.inf,
@@ -412,7 +417,7 @@ def _run_question(
             not_heads = [m for ids in memory_ids for m in ids if m not in heads]
             answer_model = models["answer"]
             conditions: dict[str, dict] = {}
-            for condition in CONDITIONS:
+            for condition in (c for c in CONDITIONS if c in selected):
                 if condition == AGENT_PLAIN:
                     # Chamada ao *harness* só da `agent_plain`: `list_heads` sem `triggers`, no
                     # mesmo banco; só a resposta conferida é a condição (a inicial não é julgada).
@@ -456,7 +461,7 @@ def _run_question(
                         "estimated_tokens": estimated,
                         **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
                     }
-            for condition in extra:
+            for condition in (c for c in SCALE_CONDITIONS if c in selected):
                 if condition == COMPACTED:
 
                     def before_summary(calls: int, input_tokens: int, output_tokens: int) -> None:
@@ -504,7 +509,7 @@ def _run_question(
     except (LLMError, IngestionError, StorageError, CompactionError) as error:
         raise EvalError(f"question {question.question_id}: {error}") from error
 
-    for condition in (*CONDITIONS, *extra):
+    for condition in selected:
         conditions[condition]["label"] = verdict.labels.get(condition)  # `None` se `not_run`
         if condition != AGENT:  # a leitura do `agent` já está em `agent_checked`: conta uma vez
             _count(
@@ -632,17 +637,27 @@ def _summarize(
         "cost_usd": sum(result["compaction"]["cost_usd"] for result in results),
     }
     total = sum(by_stage.values()) + compaction["cost_usd"]
+    with_plain = AGENT_PLAIN in conditions  # sem ela não há mudança nem objetivo O1 a medir
     changes = {
-        "agent_plain_to_agent": _changes(results, AGENT_PLAIN, AGENT),
+        "agent_plain_to_agent": _changes(results, AGENT_PLAIN, AGENT) if with_plain else None,
         "agent_to_agent_checked": _changes(results, AGENT, AGENT_CHECKED),
     }
-    agent_plain_correct = sum(labels[AGENT_PLAIN][g][CORRECT] for g in GROUPS)
-    agent_correct = sum(labels[AGENT][g][CORRECT] for g in GROUPS)
-    worsened = changes["agent_plain_to_agent"]["worsened"]
-    parts = {  # D-E8-8: (a) `agent` com tantos `correct` quanto `agent_plain`; (b) nenhuma piora
-        "agent_at_least_plain": agent_correct >= agent_plain_correct,
-        "no_regression": worsened == 0,
-    }
+    objective = None
+    if with_plain:
+        agent_plain_correct = sum(labels[AGENT_PLAIN][g][CORRECT] for g in GROUPS)
+        agent_correct = sum(labels[AGENT][g][CORRECT] for g in GROUPS)
+        worsened = changes["agent_plain_to_agent"]["worsened"]
+        parts = {  # D-E8-8: (a) `agent` com tantos `correct` quanto `agent_plain`; (b) sem piora
+            "agent_at_least_plain": agent_correct >= agent_plain_correct,
+            "no_regression": worsened == 0,
+        }
+        objective = {
+            "worsened": worsened,
+            "agent_plain_correct": agent_plain_correct,
+            "agent_correct": agent_correct,
+            "parts": parts,
+            "met": all(parts.values()),
+        }
     return {
         "dataset_sha256": sha256,
         "date": date,
@@ -707,13 +722,7 @@ def _summarize(
                 for condition in conditions
             },
         },
-        "objective": {
-            "worsened": worsened,
-            "agent_plain_correct": agent_plain_correct,
-            "agent_correct": agent_correct,
-            "parts": parts,
-            "met": all(parts.values()),
-        },
+        "objective": objective,
     }
 
 
@@ -785,6 +794,7 @@ def format_summary(summary: dict) -> str:
                 ("Agent_plain to agent", changes["agent_plain_to_agent"]),
                 ("Agent to agent_checked", changes["agent_to_agent_checked"]),
             )
+            if change is not None
         ),
         "Mean input tokens per answer: "
         + ", ".join(f"{c} {_number(v)}" for c, v in summary["input_tokens_per_answer"].items()),
@@ -815,10 +825,17 @@ def format_summary(summary: dict) -> str:
         + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items())
         + f" ({AGENT_PLAIN} is its own call; agent is the read phase, already inside "
         f"{AGENT_CHECKED}: do not add those two)",
-        f"Objective O1: {'met' if objective['met'] else 'not met'} "
-        f"(a: agent correct {objective['agent_correct']} vs agent_plain correct "
-        f"{objective['agent_plain_correct']}, needs at least as many; b: correct in agent_plain "
-        f"that stopped being correct in agent {objective['worsened']}, limit 0)",
+        *(
+            [
+                f"Objective O1: {'met' if objective['met'] else 'not met'} "
+                f"(a: agent correct {objective['agent_correct']} vs agent_plain correct "
+                f"{objective['agent_plain_correct']}, needs at least as many; b: correct in "
+                f"agent_plain that stopped being correct in agent {objective['worsened']}, "
+                "limit 0)"
+            ]
+            if objective is not None
+            else [f"Objective O1: not measured ({AGENT_PLAIN} did not run)"]
+        ),
     ]
     return "\n".join(lines)
 
