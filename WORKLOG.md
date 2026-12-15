@@ -4,6 +4,36 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.1 aprovada
+
+**Branch:** `e9/escala`.
+
+O responsável: “aprovo a M9.1, não siga para o próximo”.
+
+| Item | Registro |
+|---|---|
+| Marcações | M9.1.1 a M9.1.5 e os 3 critérios com evidência (achados 14–19) |
+| Decisões | D-E9-6: piloto `1e043500`, teto de US$ 6; perguntas 2 e 3 (`4f54b7c9`, `gpt4_b5700ca9`) só com nova autorização. D-E9-14: retenção de detalhes, sem reusar *knowledge-update* |
+| Portão | Aberto para a M9.2; não iniciada, por ordem do responsável |
+
+---
+
+## 15/12/2026 — E9: M9.1 (reconhecimento) — entregue
+
+**Branch:** `e9/escala`. Executada pelo orquestrador (MN.1); scripts e dados no rascunho (`recon_m91/`, `lme_m/`); nenhum código de produção.
+
+| Item | Registro |
+|---|---|
+| `_m` | SHA-256 `9d79e5524794a2e6900a3aa9cb7d9152c5a3e8319c9a87c25494ba1eacee495f`; 500 perguntas; leitura por partes com pico de 85,2 MB; 460–490 sessões por pergunta; usuário 12,5% do texto |
+| Janela | API de modelos: Sonnet 5.5 e Haiku 5.5 com 1.000.000 de entrada e 128.000 de saída |
+| Amostra | 170 sessões: mediana de 586 mil *tokens*, 4 compactações (simulação de §5.6) |
+| Perguntas | 72 *knowledge-update* já usados; propostas `1e043500` (piloto), `4f54b7c9`, `gpt4_b5700ca9`, todas com 4 compactações depois da última evidência |
+| Medição paga | Extração Haiku de 10 sessões de `1e043500`: inteiras 59 `memory`s e US$ 0,0152; só usuário 62 e US$ 0,0077; gasto US$ 0,0229 de US$ 0,20 |
+| Custo do piloto | ≈ US$ 4,2; teto proposto US$ 6 (D-E9-6) |
+| Decisão nova | D-E9-14 (retenção de detalhes, sem reusar *knowledge-update*) |
+
+---
+
 ## 15/12/2026 — PRD E9 Escala aprovado (v1.0)
 
 **Branch:** `e9/escala`.

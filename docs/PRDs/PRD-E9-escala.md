@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **PRD v1.0 aprovado** (15/12/2026): D-E9-1 a D-E9-13 decididas; M9.1 (reconhecimento) em execução, sem código de produção. Antes: **Rascunho v0.3** (15/12/2026), amostra de 170 sessões. |
+| Status | **M9.1 concluída e aprovada** (15/12/2026): D-E9-14 decidida; piloto `1e043500` com teto de US$ 6. Próximo: M9.2, só por ordem do responsável. Antes: **M9.1 entregue** (15/12/2026). |
 
 ---
 
@@ -64,6 +64,19 @@ Fonte: teste descartável no MemoryAgentBench, contexto `longmemeval_s*` (linha 
 | 11 | **O usuário fala 10% do histórico** | Nas 111 sessões: falas do usuário 160.634 caracteres, do assistente 1.372.562 (89,5%); ≈ 13.800 caracteres por sessão | Só com as falas do usuário, o `_m` tem ≈ 200 mil *tokens*, perto da janela; com as sessões inteiras, ≈ 1,5 milhão. A entrada das condições é decisão (D-E9-9) |
 | 12 | **Custo previsto por pergunta na amostra** (estimativa, a confirmar na M9.1) | 170 sessões inteiras: extração ≈ US$ 0,06 (Haiku); `consolidation` com candidatos limitados ≈ US$ 1,5 a 3,4 (US$ 0,009 a 0,02 por `event`, conforme as `memory`s que o texto do assistente gerar); compactação ≈ US$ 1,70 (≈ 4 resumos de ≈ 160 mil *tokens*, Sonnet); respostas e juiz ≈ US$ 1. No `_m` inteiro (≈ 500 sessões): ≈ US$ 11 a 20 | **≈ US$ 4 a 6 por pergunta**; piloto com teto previsto de ≈ US$ 7, fixado na aprovação da M9.1 (D-E9-6) |
 | 13 | **Tamanho da amostra** (estimativa) | Sessão inteira ≈ 13.800 caracteres, ≈ 3.500 *tokens* (achado 11). Com `COMPACT_AT` de 150 mil: 115 sessões ≈ 400 mil *tokens* (2 vezes o orçamento, ≈ 2 compactações); 170 ≈ 600 mil (3 vezes, 3 a 4); 500 ≈ 1,5 milhão (7 vezes, ≈ 10) | D-E9-13: 170 sessões; menos compactações que o `_m` inteiro, diferença esperada menor (§10) |
+
+### 2.3 Medições da M9.1 (15/12/2026)
+
+Fonte: `longmemeval_m_cleaned.json` (SHA-256 `9d79e552…ee495f`, 2.737.100.077 bytes) lido por partes num script descartável (`recon_m91/recon.py`); API de modelos; extração paga de 10 sessões (`recon_m91/extract_test.py`, US$ 0,0229 de US$ 0,20).
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 14 | **Janela de 1 milhão nos dois modelos** | API de modelos: `claude-sonnet-5-5` e `claude-haiku-5-5` com `max_input_tokens` 1.000.000 e `max_tokens` 128.000 | Orçamento de 200 mil (D-E9-12) como parâmetro do teste; `COMPACT_AT` de 150 mil coincide com o gatilho padrão da compactação do servidor da API |
+| 15 | **Leitura por partes cabe na memória** | 500 perguntas lidas com pico de 85,2 MB (`tracemalloc`), decodificação incremental da lista JSON | §5.5 viável só com a biblioteca padrão |
+| 16 | **Tamanho do `_m`** | 460 a 490 sessões por pergunta (mediana 476); mediana de 602 mil caracteres do usuário e 4,23 milhões do assistente (usuário 12,5%); ≈ 1,6 milhão de *tokens* por pergunta (caracteres ÷ 3) | Confirma os achados 9 e 11 |
+| 17 | **Amostra de 170 sessões** | Mediana de 586 mil *tokens* e 4 compactações por pergunta (simulação de §5.6) | Confirma o achado 13 |
+| 18 | **Nenhum *knowledge-update* inédito** | Os 72 *knowledge-update* respondíveis aparecem nos documentos da E5a à E8; inéditas com a última evidência antes de 2 ou mais compactações: 46 *multi-session*, 34 *temporal-reasoning*, 40 *single-session-user* | O ensaio mede a retenção de detalhes, não a troca de valor (O1 no sentido estrito fica para depois, D-E9-14) |
+| 19 | **O texto do assistente não multiplica as `memory`s** | 10 primeiras sessões da amostra de `1e043500`: inteiras 59 `memory`s, 102 mil caracteres, US$ 0,0152; só usuário 62, 12 mil, US$ 0,0077; nenhuma descartada | Piloto ≈ US$ 4,2: extração ≈ 0,26 (US$ 0,0015 por sessão); `consolidation` ≈ 1,5 a 2,0 (≈ 1.000 `memory`s, candidatos limitados); compactação ≈ 1,60; respostas ≈ 0,83 (`flat_dated` ≈ 71 mil *tokens*, cabe no orçamento) |
 
 ## 3. Escopo
 
@@ -173,21 +186,21 @@ A aprovação de cada milestone é dada pelo responsável depois de conferir os 
 
 Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). Nenhum código de produção; scripts descartáveis no rascunho. Único custo: a medição da M9.1.4, dentro do orçamento de D-E9-6. A aprovação da M9.1 é a aprovação deste PRD: o código de produção da etapa começa depois dela.
 
-- [ ] **M9.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.1 aprovado** (15/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.1.1** — `longmemeval_m_cleaned.json` baixado fora do repositório, lido por partes (pico de memória registrado); SHA-256; por pergunta: sessões, caracteres do usuário e do assistente
-- [ ] **M9.1.2** — Por pergunta inédita: amostra de 170 sessões sorteada como em §5.5, posição das sessões de evidência nela e quantas compactações ficariam entre elas e a pergunta, com `COMPACT_AT` de D-E9-10
-- [ ] **M9.1.3** — Janela de entrada do modelo de resposta conferida na documentação (pelo menos o orçamento de D-E9-12)
-- [ ] **M9.1.4** — Extração (Haiku) de 10 sessões do `_m` inteiras e só com as falas do usuário: `memory`s por sessão e custo, para fechar o achado 12 (teto de D-E9-6)
-- [ ] **M9.1.5** — Proposta das 3 perguntas do ensaio (1 piloto), com custo recalculado; ajustes registrados neste PRD
+- [x] **M9.1.1** — `longmemeval_m_cleaned.json` baixado fora do repositório, lido por partes (pico de memória registrado); SHA-256; por pergunta: sessões, caracteres do usuário e do assistente — *achados 15 e 16; `recon_m91/recon.json`*
+- [x] **M9.1.2** — Por pergunta inédita: amostra de 170 sessões sorteada como em §5.5, posição das sessões de evidência nela e quantas compactações ficariam entre elas e a pergunta, com `COMPACT_AT` de D-E9-10 — *achados 17 e 18; proposta na D-E9-6*
+- [x] **M9.1.3** — Janela de entrada do modelo de resposta conferida na documentação (pelo menos o orçamento de D-E9-12) — *achado 14*
+- [x] **M9.1.4** — Extração (Haiku) de 10 sessões do `_m` inteiras e só com as falas do usuário: `memory`s por sessão e custo, para fechar o achado 12 (teto de D-E9-6) — *achado 19; US$ 0,0229*
+- [x] **M9.1.5** — Proposta das 3 perguntas do ensaio (1 piloto), com custo recalculado; ajustes registrados neste PRD — *D-E9-6 (perguntas e teto do piloto) e D-E9-14*
 
 **Critérios de aprovação**
 
-- [ ] Custo do piloto recalculado com as sessões reais e a medição da M9.1.4.
-- [ ] Pelo menos 1 das perguntas propostas com evidência antes de pelo menos 2 compactações.
-- [ ] Nenhum dado do `_m` nem segredo dentro do repositório.
+- [x] Custo do piloto recalculado com as sessões reais e a medição da M9.1.4. — *achado 19: ≈ US$ 4,2*
+- [x] Pelo menos 1 das perguntas propostas com evidência antes de pelo menos 2 compactações. — *as 3 com 4 compactações depois da última evidência*
+- [x] Nenhum dado do `_m` nem segredo dentro do repositório. — *arquivo e bancos só no rascunho; `git status` sem arquivo novo*
 
 ### M9.2 — Busca em memória e candidatos da `consolidation`
 
@@ -328,7 +341,7 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 | D-E9-3 | Até quantos `head`s a leitura começa com a lista inteira? | M9.3 | **Proposta**: **`LIST_LIMIT` = 150** (≈ 7 mil *tokens*, achado 3). Cobre todos os bancos da E5a à E8 (≤ ≈ 70 `head`s), que ficam idênticos (§4) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-4 | Quantos resultados `search_heads` devolve? | M9.3 | **Proposta**: **20 por padrão, no máximo 50**. Os `head`s abertos ficaram até o 27º lugar com uma busca só (achado 6); 20 por consulta mantém cada turno em ≈ 1 mil *tokens* **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-5 | Quando a `flat_dated` não roda? | M9.1 | **Proposta**: acima do **orçamento de contexto de D-E9-12** (200 mil *tokens*), estimado em caracteres ÷ 3, sem chamada (`not_run`) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
-| D-E9-6 | Orçamento | M9.1 | **Proposta**: **M9.1.4 com teto de US$ 0,20** (extração de 10 sessões, duas vezes). Ensaio: 3 perguntas inéditas do `_m` (propostas na M9.1), na amostra de D-E9-13, condições `agent`, `agent_checked`, `compacted`, `raw_truncated` e `flat_dated` (`agent_plain` fora); **piloto de 1 pergunta com teto fixado ao aprovar a M9.1**, com o custo recalculado (≈ US$ 4 a 6, teto previsto de ≈ US$ 7; achado 12); as outras 2 só com nova autorização. `consolidation` no Sonnet (D18) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-6 | Orçamento | M9.1 | **Proposta**: **M9.1.4 com teto de US$ 0,20** (extração de 10 sessões, duas vezes). Ensaio: 3 perguntas inéditas do `_m` (propostas na M9.1), na amostra de D-E9-13, condições `agent`, `agent_checked`, `compacted`, `raw_truncated` e `flat_dated` (`agent_plain` fora); **piloto de 1 pergunta com teto fixado ao aprovar a M9.1**, com o custo recalculado (≈ US$ 4 a 6, teto previsto de ≈ US$ 7; achado 12); as outras 2 só com nova autorização. `consolidation` no Sonnet (D18) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) *M9.1:* perguntas propostas, inéditas e com a última evidência antes de 4 compactações: **piloto `1e043500`** (*single-session-user*, “Summer Vibes”, evidência na posição 29 de 170), `4f54b7c9` (*multi-session*, 5; posições 20 e 36) e `gpt4_b5700ca9` (*temporal-reasoning*, 4 dias; posição 30); **teto do piloto proposto: US$ 6** (estimativa ≈ US$ 4,2, achado 19) **Decidido em 15/12/2026** (responsável: “aprovo a M9.1, não siga para o próximo”) |
 | D-E9-7 | Meta da E9 (O1, D22; O5) | M9.7 | **Proposta**: (a) custo da `consolidation` por `event` nas últimas 50 sessões da amostra até 1,5 vez o das 50 primeiras depois que a busca entra (acima de 60 `head`s, D-E9-2); (b) entrada do `agent_checked` até 30 mil *tokens* por resposta; (c) `agent_checked` com pelo menos tantos `correct` quanto `compacted`, `raw_truncated` e `flat_dated` (ou `not_run`). Com 1 a 3 perguntas, o resultado é direção, não número fino **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-8 | O que fica para depois? | — | **Proposta**: *prompt caching*, *embeddings* (fora do RNF-01) e a qualidade da decisão da `consolidation` (achado 10): cada um, etapa própria se o ensaio indicar **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-9 | Qual entrada as condições recebem? | M9.1 | **Proposta**: **as sessões inteiras** (`User:` e `Assistant:`), para todas as condições, memória inclusive. É o *dataset* como vem (§4, princípio 3) e o histórico real de um agente; com a amostra, ≈ 600 mil *tokens* por pergunta, ≈ 3 vezes o orçamento (achados 11 e 13). Custo: a memória ingere ≈ 10 vezes mais texto (extração barata, `consolidation` a medir na M9.1.4). Alternativa: só as falas do usuário, como da E5a à E8: ≈ 60 mil *tokens* na amostra, abaixo do orçamento, sem compactação: o teste perde o sentido **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
@@ -336,6 +349,7 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 | D-E9-11 | Incluir o contexto truncado? | M9.5 | **Proposta**: **sim**. Uma chamada por pergunta (≈ US$ 0,30); mostra o piso e separa o que a compactação recupera do que só o recente já responde **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-12 | Orçamento de contexto das alternativas | M9.1 | **Proposta**: **200 mil *tokens*** para `compacted`, `raw_truncated` e `flat_dated`, mesmo que a janela do modelo seja maior (conferida na M9.1.3): é o tamanho em que agentes costumam trabalhar e compactar; com 1 milhão, o teste exigiria vários milhões de *tokens* de histórico. A memória fica abaixo dele por construção (D-E9-7, b) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-13 | Tamanho da amostra | M9.1 | **Decidido em 15/12/2026** (responsável: “sim, revise o PRD com a amostra de 170 sessões”): **170 sessões por pergunta**, todas as de evidência mais sorteio com semente fixa pelo `question_id`, em ordem de data; ≈ 600 mil *tokens*, ≈ 3 vezes o orçamento, 3 a 4 compactações (achado 13). Ampliar depois do piloto se a diferença não aparecer |
+| D-E9-14 | Sem *knowledge-update* inédito, o que o ensaio mede? | M9.1 | **Proposta**: **retenção de detalhes** (*single-session-user*, *multi-session*, *temporal-reasoning*), sem reusar *knowledge-update* já vistos (achado 18): as instruções e a extração foram ajustadas sobre eles, o que favoreceria a memória. A troca de valor num histórico longo fica para uma etapa com perguntas novas **Decidido em 15/12/2026** (responsável: “aprovo a M9.1, não siga para o próximo”) |
 
 ## 10. Riscos
 
