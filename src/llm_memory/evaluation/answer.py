@@ -7,6 +7,7 @@ a evidência nem a resposta esperada. (As condições `agent_plain`, `agent` e `
 *harness*, em `harness.py`.)
 """
 
+import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
@@ -19,6 +20,9 @@ AGENT = "agent"
 AGENT_CHECKED = "agent_checked"
 FLAT_DATED = "flat_dated"
 CONDITIONS = (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
+# D-E9-5 e D-E9-12: `flat_dated` não roda se a mensagem passa de 200 mil *tokens* estimados.
+FLAT_LIMIT = 200_000
+CHARS_PER_TOKEN = 3  # estimativa conservadora (§5.5): caracteres ÷ 3
 SYSTEM = (
     "Answer the user's question using only the memories below, which are what you remember about "
     "the user. Be brief: one short sentence with the answer. If the memories do not contain the "
@@ -75,15 +79,29 @@ def _block(store: Store, titles: dict[int, str], ids: list[int], dates: dict[int
     return "\n".join(lines)
 
 
-def answer_question(
-    client: LLMClient, question: Question, context: str, system: str = SYSTEM
-) -> Answer:
-    """Uma chamada ao leitor com o `system` da condição; da pergunta só saem `question_date` e
-    `question`."""
-    message = (
+def tokens_for_chars(chars: int) -> int:
+    """Estimativa de *tokens* de `chars` caracteres: ÷ 3, arredondada para cima (§5.5)."""
+    return math.ceil(chars / CHARS_PER_TOKEN)
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimativa de *tokens* de `text` (§5.5)."""
+    return tokens_for_chars(len(text))
+
+
+def build_message(question: Question, context: str) -> str:
+    """Mensagem do leitor: da pergunta só saem `question_date` e `question`."""
+    return (
         f"Today is {question.question_date}.\n\nMemories:\n{context}\n\n"
         f"Question: {question.question}"
     )
+
+
+def answer_question(
+    client: LLMClient, question: Question, context: str, system: str = SYSTEM
+) -> Answer:
+    """Uma chamada ao leitor com o `system` da condição."""
+    message = build_message(question, context)
     reply = client.complete_json(
         system=system, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )

@@ -462,6 +462,8 @@ def test_eval_appears_in_the_help_with_its_options(capsys):
         "--judge-model",
         "--haystack",
         "--distractors",
+        "--full-sessions",
+        "--sample-sessions",
     ):
         assert fragment in out
 
@@ -574,3 +576,84 @@ def test_distractors_are_ingested_and_the_summary_records_them(
     assert summary["distractors"] == 1
     assert len(summary["haystack_sha256"]) == 64
     assert "Distractors per question: 1 (haystack SHA-256: " in captured.out
+
+
+# --- M9.4: sessões inteiras e amostra de sessões -------------------------------------------
+
+
+def test_full_sessions_ingest_the_whole_session_and_the_result_records_the_option(
+    dataset_file, out, repo
+):
+    client = FakeClient(replies_for("q01"))
+
+    code = run_cli(eval_argv(dataset_file, out, "--limit", "1", "--full-sessions"), client, repo)
+
+    assert code == 0
+    assert "User: I swim 20 laps at the pool." in client.calls[0]["messages"][0]["content"]
+    result = json.loads((out / "q01" / "result.json").read_text(encoding="utf-8"))
+    assert result["full_sessions"] is True
+
+
+def test_sample_sessions_keeps_the_evidence_and_the_result_records_the_ids_and_the_size(
+    tmp_path, dataset_file, out, repo
+):
+    records = json.loads(dataset_file.read_text(encoding="utf-8"))
+    for item in records:
+        item["answer_session_ids"] = item["haystack_session_ids"]
+    dataset_file.write_text(json.dumps(records), encoding="utf-8")
+    client = FakeClient(replies_for("q01"))
+
+    code = run_cli(
+        eval_argv(dataset_file, out, "--limit", "1", "--sample-sessions", "2"), client, repo
+    )
+
+    assert code == 0
+    result = json.loads((out / "q01" / "result.json").read_text(encoding="utf-8"))
+    assert result["sample_sessions"] == 2
+    assert result["session_ids"] == ["q01_old", "q01_new"]
+
+
+def test_sample_sessions_without_answer_session_ids_returns_1_without_calling_the_api(
+    dataset_file, out, repo, capsys
+):
+    client = FakeClient([])
+
+    code = run_cli(eval_argv(dataset_file, out, "--sample-sessions", "5"), client, repo)
+
+    assert code == 1
+    assert "lacks the keys: answer_session_ids" in capsys.readouterr().err
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("value", ["0", "-3"])
+def test_a_sample_that_is_not_a_positive_number_returns_1_without_calling_the_api(
+    dataset_file, out, repo, capsys, value
+):
+    client = FakeClient([])
+
+    code = run_cli(eval_argv(dataset_file, out, "--sample-sessions", value), client, repo)
+
+    assert code == 1
+    assert "--sample-sessions must be a positive whole number" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_the_session_options_with_distractors_return_1_without_calling_the_api(
+    tmp_path, dataset_file, out, repo, capsys
+):
+    client = FakeClient([])
+    argv = eval_argv(
+        dataset_file,
+        out,
+        "--full-sessions",
+        "--haystack",
+        str(haystack_file(tmp_path)),
+        "--distractors",
+        "2",
+    )
+
+    code = run_cli(argv, client, repo)
+
+    assert code == 1
+    assert "--distractors cannot be combined with" in capsys.readouterr().err
+    assert client.calls == []

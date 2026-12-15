@@ -48,39 +48,42 @@ def write(tmp_path, records):
 def test_the_default_selection_is_the_first_18_without_abstention_and_the_first_2_abstentions(
     tmp_path,
 ):
-    """A seleção da D-E5a-3 é dado do `Dataset` (`default_ids`); `questions` traz todas."""
+    """A seleção da D-E5a-3 é dado do `Dataset` (`default_ids`); `questions` guarda só as da
+    seleção e as pedidas (M9.4.1)."""
     records = [record("other-1", kind="multi-session")]
     records += [record(f"ku-{n:02d}") for n in range(1, 11)]
     records += [record("ku-a1_abs"), record("other-2", kind="temporal-reasoning")]
     records += [record(f"ku-{n:02d}") for n in range(11, 26)]
     records += [record("ku-a2_abs"), record("ku-a3_abs")]
 
-    dataset = load_dataset(write(tmp_path, records))
+    path = write(tmp_path, records)
+
+    dataset = load_dataset(path, question_ids=("ku-a3_abs", "other-2", "ku-20"))
 
     assert dataset.default_ids == (*(f"ku-{n:02d}" for n in range(1, 19)), "ku-a1_abs", "ku-a2_abs")
     ids = [question.question_id for question in dataset.questions]
-    # Perguntas de qualquer tipo, na ordem do arquivo; só as *knowledge update* entram no padrão.
+    # Na ordem do arquivo: a seleção padrão mais as pedidas, de qualquer tipo; as demais não ficam.
     assert ids == (
-        ["other-1"]
-        + [f"ku-{n:02d}" for n in range(1, 11)]
+        [f"ku-{n:02d}" for n in range(1, 11)]
         + ["ku-a1_abs", "other-2"]
-        + [f"ku-{n:02d}" for n in range(11, 26)]
-        + ["ku-a2_abs", "ku-a3_abs"]
+        + [f"ku-{n:02d}" for n in range(11, 19)]
+        + ["ku-20", "ku-a2_abs", "ku-a3_abs"]
     )
     assert {q.question_id: q.abstention for q in dataset.questions}["ku-a3_abs"] is True
+    # Sem pedidas, só a seleção padrão; uma pergunta pedida que não existe simplesmente não vem.
+    only_default = load_dataset(path, question_ids=("missing",))
+    assert {q.question_id for q in only_default.questions} == set(dataset.default_ids)
 
 
-def test_the_selection_parameters_set_the_default_ids_and_every_question_is_loaded():
-    dataset = load_dataset(SMALL, answerable=2, abstention=1)
+def test_the_selection_parameters_set_the_default_ids_and_the_requested_question_is_kept():
+    dataset = load_dataset(SMALL, answerable=2, abstention=1, question_ids=("ms-0001",))
 
     assert dataset.default_ids == ("ku-0001", "ku-0003", "ku-0002_abs")
     assert [q.question_id for q in dataset.questions] == [
         "ku-0001",
-        "ms-0001",  # outro tipo: carregada, mas fora do padrão
+        "ms-0001",  # outro tipo: pedida, fora do padrão
         "ku-0002_abs",
         "ku-0003",
-        "ku-0004",
-        "ku-0005_abs",
     ]
 
 

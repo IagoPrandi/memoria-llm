@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -14,7 +15,9 @@ from llm_memory.evaluation.answer import (
     AGENT_PLAIN,
     CONDITIONS,
     FLAT_DATED,
+    FLAT_LIMIT,
     SYSTEM_FLAT_DATED,
+    estimate_tokens,
 )
 from llm_memory.evaluation.dataset import (
     Dataset,
@@ -23,7 +26,7 @@ from llm_memory.evaluation.dataset import (
     Question,
     SessionEvent,
 )
-from llm_memory.evaluation.judge import assignment
+from llm_memory.evaluation.judge import SYSTEM, assignment
 from llm_memory.evaluation.pricing import PricingError, cost_usd
 from llm_memory.evaluation.run import (
     RESULT_NAME,
@@ -1280,6 +1283,243 @@ def test_a_question_missing_from_the_haystack_or_with_too_few_candidates_is_refu
             haystack=path,
             distractors=distractors,
         )
+
+    assert total_calls(clients) == 0
+    assert not out.exists()
+
+
+# --- M9.4: avaliação em escala (PRD E9, §5.5) ----------------------------------------------
+
+RAN = (AGENT_PLAIN, AGENT, AGENT_CHECKED)  # as condições que rodam com `flat_dated` `not_run`
+
+
+def scripts_without_flat(*question_ids):
+    """Como `scripts`, sem a chamada de `flat_dated` e com o juiz julgando só as três respostas."""
+    script = scripts(*question_ids)
+    script["answer"] = [reply for reply in script["answer"] if reply != {"answer": "ANSWER-FLAT"}]
+    labels = ["label_a", "label_b", "label_c"]
+    script["judge"] = [
+        {**dict.fromkeys(labels, "correct"), "asks_for": "current"} for _ in question_ids
+    ]
+    return script
+
+
+def big_question(question_id="q1"):
+    """Duas sessões longas; a extração cita o texto inteiro, e o contexto de `flat_dated` cresce."""
+    text = "I swim 20 laps at the pool. " * 300
+    events = tuple(
+        SessionEvent(f"{text}{n}", f"2023-0{n}-02T07:15:00", f"longmemeval:s{n}") for n in (5, 6)
+    )
+    return replace(make_question(question_id), events=events), text
+
+
+def test_result_json_records_the_raw_context_the_sessions_the_heads_and_the_cost_by_condition(out):
+    question = make_question()
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(question), out, clients)
+
+    result = read_result(out)
+    chars = sum(len(event.text) for event in question.events)
+    assert result["raw_context"] == {"chars": chars, "tokens": math.ceil(chars / 3)}
+    assert result["session_ids"] == ["old", "new"]
+    assert result["heads"] == 1
+    assert (result["full_sessions"], result["sample_sessions"]) == (False, None)
+    for condition in CONDITIONS:
+        found = result["conditions"][condition]
+        assert found["status"] == "answered"
+        assert found["cost_usd"] == pytest.approx(
+            cost_usd(MODELS["answer"], found["input_tokens"], found["output_tokens"])
+        )
+    assert result["conditions"][FLAT_DATED]["estimated_tokens"] > 0
+
+
+def test_flat_dated_above_the_limit_is_not_run_and_makes_no_call(out):
+    clients = clients_for(scripts_without_flat("q1"))  # sem resposta para a chamada: erro se houver
+
+    run(make_dataset(make_question()), out, clients, flat_limit=1)
+
+    flat = read_result(out)["conditions"][FLAT_DATED]
+    assert flat["status"] == "not_run"
+    assert flat["answer"] is None
+    assert flat["label"] is None
+    assert (flat["calls"], flat["input_tokens"], flat["output_tokens"], flat["cost_usd"]) == (
+        0,
+        0,
+        0,
+        0.0,
+    )
+    assert flat["estimated_tokens"] > 1
+    assert len(clients["answer"].calls) == 6  # só as duas chamadas do *harness*
+    assert read_result(out)["stages"]["answer"]["calls"] == 6  # `agent_plain` e `agent_checked`
+
+
+def test_flat_dated_runs_at_the_limit_and_is_not_run_one_token_above_it(tmp_path):
+    dataset = make_dataset(make_question())
+    run(dataset, tmp_path / "ref", clients_for(scripts("q1")))
+    estimated = read_result(tmp_path / "ref")["conditions"][FLAT_DATED]["estimated_tokens"]
+
+    at_limit = clients_for(scripts("q1"))
+    run(dataset, tmp_path / "at", at_limit, flat_limit=estimated)
+    below = clients_for(scripts_without_flat("q1"))
+    run(dataset, tmp_path / "below", below, flat_limit=estimated - 1)
+
+    assert read_result(tmp_path / "at")["conditions"][FLAT_DATED]["status"] == "answered"
+    assert read_result(tmp_path / "below")["conditions"][FLAT_DATED]["status"] == "not_run"
+
+
+def test_the_default_flat_limit_is_200_thousand_tokens_estimated_as_characters_over_3():
+    assert FLAT_LIMIT == 200_000
+    assert estimate_tokens("x" * 600_000) == 200_000
+    assert estimate_tokens("x" * 600_001) == 200_001
+
+
+def test_the_judge_gets_only_the_conditions_that_ran_under_labels_a_to_c(out):
+    clients = clients_for(scripts_without_flat("q1"))
+
+    run(make_dataset(make_question()), out, clients, flat_limit=1)
+
+    (call,) = clients["judge"].calls
+    content = call["messages"][0]["content"]
+    for answer in ("ANSWER-PLAIN", "ANSWER-AGENT", "ANSWER-AGENT-CHECKED"):
+        assert answer in content
+    assert "Answer C: " in content
+    assert "Answer D" not in content
+    assert "None" not in content
+    assert "three candidate answers A, B and C" in call["system"]
+    assert list(call["schema"]["properties"]) == ["label_a", "label_b", "label_c", "asks_for"]
+    # os rótulos A, B e C seguem a ordem sorteada pelo `question_id` entre as que rodaram
+    texts = {
+        AGENT_PLAIN: "ANSWER-PLAIN",
+        AGENT: "ANSWER-AGENT",
+        AGENT_CHECKED: "ANSWER-AGENT-CHECKED",
+    }
+    lines = [line for line in content.splitlines() if line.startswith("Answer ")]
+    assert lines == [
+        f"Answer {letter}: {texts[condition]}"
+        for letter, condition in zip("ABC", assignment("q1", RAN), strict=True)
+    ]
+    labels = read_result(out)["conditions"]
+    assert [labels[c]["label"] for c in RAN] == ["correct"] * 3
+    assert labels[FLAT_DATED]["label"] is None
+
+
+def test_the_four_condition_draw_and_judge_text_are_those_of_e8(out):
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(make_question()), out, clients)
+
+    (call,) = clients["judge"].calls
+    assert call["system"] == SYSTEM
+    assert "four candidate answers A, B, C and D" in call["system"]
+    assert assignment("q1") == assignment("q1", CONDITIONS)
+
+
+def test_the_summary_counts_not_run_apart_and_averages_only_what_ran(out):
+    big, text = big_question("q-big")
+    small = make_question("q-small")
+    big_reply = extraction_reply((OLD[0], [text]))  # a mesma citação nas duas sessões
+    script = scripts("q-small", "q-big")
+    # q-small usa o roteiro de 2 sessões; q-big também, com a citação longa na extração
+    script["extraction"][2:] = [big_reply, extraction_reply((NEW[0], [text]))]
+    script["judge"][0] = judge_reply("q-small")
+    script["judge"][1] = {
+        "label_a": "wrong",
+        "label_b": "wrong",
+        "label_c": "wrong",
+        "asks_for": "current",
+    }
+    script["answer"] = [r for i, r in enumerate(script["answer"]) if i != len(script["answer"]) - 1]
+    clients = clients_for(script)
+    # o limite fica entre as duas estimativas: a pequena roda e a grande não
+    probe = make_dataset(small)
+    run(probe, out.parent / "probe", clients_for(scripts("q-small")))
+    small_tokens = read_result(out.parent / "probe", "q-small")["conditions"][FLAT_DATED][
+        "estimated_tokens"
+    ]
+
+    summary = run(make_dataset(small, big), out, clients, flat_limit=small_tokens)
+
+    assert read_result(out, "q-small")["conditions"][FLAT_DATED]["status"] == "answered"
+    assert read_result(out, "q-big")["conditions"][FLAT_DATED]["status"] == "not_run"
+    assert summary["not_run"] == {c: int(c == FLAT_DATED) for c in CONDITIONS}
+    assert summary["flat_limit"] == small_tokens
+    # `flat_dated` fica sem a pergunta `not_run`: `other_version` de uma só; nenhum `wrong` dela
+    group = summary["labels"][FLAT_DATED]["current"]
+    assert group == {"correct": 0, "other_version": 1, "wrong": 0, "abstained": 0}
+    assert summary["input_tokens_per_answer"][FLAT_DATED] == 100  # só a que rodou
+    assert summary["cost"]["per_answer"][FLAT_DATED] == pytest.approx(stage_cost("answer", 1))
+    assert summary["labels"][AGENT_PLAIN]["current"]["wrong"] == 1  # as outras contam as duas
+    table = format_summary(summary)
+    assert f"Not run (message above {small_tokens} estimated tokens): flat_dated 1" in table
+
+
+def test_the_summary_and_the_table_say_when_nothing_was_not_run(out):
+    summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    assert summary["not_run"] == dict.fromkeys(CONDITIONS, 0)
+    assert "Not run: none" in format_summary(summary)
+
+
+def test_the_summary_averages_sessions_and_raw_context_and_shows_the_session_option(out):
+    question = make_question()
+    chars = sum(len(event.text) for event in question.events)
+
+    summary = run(make_dataset(question), out, clients_for(scripts("q1")))
+
+    assert summary["sessions_per_question"] == 2
+    assert summary["raw_context_per_question"] == {"chars": chars, "tokens": math.ceil(chars / 3)}
+    assert (summary["full_sessions"], summary["sample_sessions"]) == (False, None)
+    table = format_summary(summary)
+    assert "Sessions: user turns only, all sessions" in table
+    assert f"Mean sessions per question: 2.0; raw context per question: {chars} characters" in table
+    whole = replace(make_dataset(question), full_sessions=True, sample_sessions=2)
+    done = format_summary(run(whole, out.parent / "second", clients_for(scripts("q1"))))
+    assert "Sessions: whole (User/Assistant), sample of 2 per question" in done
+
+
+@pytest.mark.parametrize("key", ["session_ids", "raw_context", "full_sessions", "sample_sessions"])
+def test_a_result_json_of_the_format_before_the_scale_is_an_error_and_is_not_migrated(out, key):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    old = {name: value for name, value in read_result(out).items() if name != key}
+    path.write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="question q1 in --out has a result.json from before the"):
+        run(dataset, out, clients)
+
+    assert total_calls(clients) == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == old
+
+
+def test_resuming_with_another_session_option_is_an_error_that_keeps_the_folder(out):
+    question = make_question()
+    run(make_dataset(question), out, clients_for(scripts("q1")))
+    before = read_result(out)
+    clients = clients_for(scripts("q1"))
+
+    for other in (
+        replace(make_dataset(question), full_sessions=True),
+        replace(make_dataset(question), sample_sessions=2),
+    ):
+        with pytest.raises(EvalError, match="was run with another session option"):
+            run(other, out, clients)
+
+    assert total_calls(clients) == 0
+    assert read_result(out) == before
+
+
+@pytest.mark.parametrize("option", [{"full_sessions": True}, {"sample_sessions": 3}])
+def test_the_session_options_do_not_combine_with_distractors_and_nothing_is_created(
+    tmp_path, out, option
+):
+    clients = clients_for(scripts("q1"))
+    dataset = replace(make_dataset(make_question()), **option)
+
+    with pytest.raises(EvalError, match="--distractors cannot be combined with"):
+        run(dataset, out, clients, haystack=tmp_path / "s.json", distractors=1)
 
     assert total_calls(clients) == 0
     assert not out.exists()

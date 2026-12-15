@@ -160,6 +160,18 @@ def _add_eval_arguments(subparser: argparse.ArgumentParser) -> None:
         help="distractor sessions drawn per question, needs --haystack (default: %(default)s)",
     )
     subparser.add_argument(
+        "--full-sessions",
+        action="store_true",
+        help="ingest whole sessions (User: and Assistant: turns), not only the user turns",
+    )
+    subparser.add_argument(
+        "--sample-sessions",
+        metavar="N",
+        type=int,
+        help="keep the evidence sessions and draw the others (fixed seed per question) up to N "
+        "per question (default: all sessions)",
+    )
+    subparser.add_argument(
         "--answer-model",
         metavar="M",
         default=DEFAULT_ANSWER_MODEL,
@@ -428,7 +440,12 @@ def run_eval_command(
             "answer": args.answer_model,
             "judge": args.judge_model,
         }
-        dataset = load_dataset(Path(args.dataset))
+        dataset = load_dataset(
+            Path(args.dataset),
+            question_ids=args.question_ids,
+            full_sessions=args.full_sessions,
+            sample_sessions=args.sample_sessions,
+        )
         load_api_key_from_dotenv(root, os.environ)
         summary = run_eval(
             dataset,

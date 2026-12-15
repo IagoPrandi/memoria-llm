@@ -1,6 +1,5 @@
-"""Execução e relatório da E5a/E5b/E6/E7/E8 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4; PRD E7,
-§5.4; PRD E8, §5.5): uma pergunta
-por vez, sem paralelismo.
+"""Execução e relatório da E5a/E5b/E6/E7/E8/E9 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4;
+PRD E7, §5.4; PRD E8, §5.5; PRD E9, §5.5, M9.4): uma pergunta por vez, sem paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
 consolidação da E3 depois de cada um; com `--distractors`, junto das sessões distratoras do `_s`,
@@ -29,11 +28,21 @@ from llm_memory.evaluation.answer import (
     AGENT_PLAIN,
     CONDITIONS,
     FLAT_DATED,
+    FLAT_LIMIT,
     SYSTEM_FLAT_DATED,
     answer_question,
     build_context,
+    build_message,
+    estimate_tokens,
+    tokens_for_chars,
 )
-from llm_memory.evaluation.dataset import Dataset, Question, SessionEvent, load_distractors
+from llm_memory.evaluation.dataset import (
+    SOURCE_PREFIX,
+    Dataset,
+    Question,
+    SessionEvent,
+    load_distractors,
+)
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
 from llm_memory.harness import HarnessAnswer, Phase
@@ -73,6 +82,11 @@ RESULT_KEYS = frozenset(
 # M8.9 (D-E8-15): `trigger`s gravados com `paraphrase = 1` e `memory` descartadas na extração.
 # Um `result.json` sem eles é de antes da M8.9: não se mistura nem se migra.
 PARAPHRASE_KEYS = ("paraphrase_triggers", "discarded_memories")
+# M9.4 (§5.5): sessões que entraram, contexto bruto e a opção das sessões. Um `result.json` sem
+# eles é do formato anterior à E9: não se mistura nem se migra.
+SCALE_KEYS = ("session_ids", "raw_context", "full_sessions", "sample_sessions")
+ANSWERED = "answered"
+NOT_RUN = "not_run"  # `flat_dated` acima de `FLAT_LIMIT`: sem chamada e sem ir ao juiz
 GROUPS = ("current", "previous", "abstention")
 CORRECT = "correct"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
@@ -105,6 +119,7 @@ def run_eval(
     limit: int | None = None,
     haystack: Path | None = None,
     distractors: int = 0,
+    flat_limit: int = FLAT_LIMIT,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
 ) -> dict:
@@ -114,7 +129,10 @@ def run_eval(
     inválido; `CostCeilingError` se o teto passou; `LLMError`, `IngestionError` e `StorageError`
     de uma pergunta sobem como `EvalError` com o `id` dela. `haystack` (o `_s`) e `distractors`
     (N sessões distratoras por pergunta, M6.4): N > 0 exige `haystack` e `haystack` exige N > 0;
-    os erros de configuração e de entrada saem antes de qualquer chamada à API.
+    os erros de configuração e de entrada saem antes de qualquer chamada à API. As sessões
+    inteiras e a amostra (M9.4) são do `dataset` (`full_sessions`, `sample_sessions`), que já traz
+    os `event`s prontos; não se combinam com `distractors`. `flat_limit` é o `FLAT_LIMIT`, em
+    *tokens* estimados, acima do qual `flat_dated` fica `not_run`.
     """
     if distractors < 0:
         raise EvalError("--distractors must be zero or a positive number")
@@ -122,6 +140,10 @@ def run_eval(
         raise EvalError("--distractors needs --haystack")
     if distractors == 0 and haystack is not None:
         raise EvalError("--haystack is only used with --distractors above zero")
+    if distractors > 0 and (dataset.full_sessions or dataset.sample_sessions is not None):
+        raise EvalError(
+            "--distractors cannot be combined with --full-sessions or --sample-sessions"
+        )
     if not 0 < max_cost_usd < math.inf:
         raise EvalError("--max-cost-usd must be a positive number")
     for model in models.values():
@@ -146,6 +168,14 @@ def run_eval(
                     f"question {question.question_id} in --out was run with "
                     f"{existing['distractors']} distractors, not {distractors}: use another --out"
                 )
+            if (existing["full_sessions"], existing["sample_sessions"]) != (
+                dataset.full_sessions,
+                dataset.sample_sessions,
+            ):
+                raise EvalError(
+                    f"question {question.question_id} in --out was run with another session "
+                    "option (--full-sessions or --sample-sessions): use another --out"
+                )
             results[question.question_id] = existing
     spent = sum(result["cost_usd"] for result in results.values())
     for question in questions:
@@ -154,7 +184,9 @@ def run_eval(
             continue
         if spent > max_cost_usd:
             raise CostCeilingError(spent, max_cost_usd)
-        result = _run_question(question, out / question.question_id, clients, models, distractors)
+        result = _run_question(
+            question, out / question.question_id, clients, models, distractors, dataset, flat_limit
+        )
         results[question.question_id] = result
         spent += result["cost_usd"]
         progress(f"question {question.question_id}: done, cost US$ {result['cost_usd']:.4f}")
@@ -166,6 +198,8 @@ def run_eval(
         (now or datetime.now(UTC)).isoformat(timespec="seconds"),
         distractors,
         haystack_sha256,
+        dataset,
+        flat_limit,
     )
     _write_json(out / SUMMARY_NAME, summary)
     return summary
@@ -202,8 +236,8 @@ def _in_date_order(
 
 def _read_complete(path: Path, question_id: str) -> dict | None:
     """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido. `EvalError`
-    é do formato da E7 (sem `agent_plain` ou com `succession`): o formato não se mistura nem se
-    migra."""
+    é do formato da E7 (sem `agent_plain` ou com `succession`), anterior à M8.9 (sem as marcas de
+    paráfrase) ou anterior à E9 (sem `SCALE_KEYS`): o formato não se mistura nem se migra."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):  # ausente, ilegível, truncado ou fora de UTF-8: a refazer
@@ -225,6 +259,11 @@ def _read_complete(path: Path, question_id: str) -> dict | None:
         raise EvalError(
             f"question {question_id} in --out has a {RESULT_NAME} from before the paraphrase "
             f"marks (without {' and '.join(PARAPHRASE_KEYS)}): use another --out"
+        )
+    if not data.keys() >= set(SCALE_KEYS):
+        raise EvalError(
+            f"question {question_id} in --out has a {RESULT_NAME} from before the scale format "
+            f"(without {', '.join(SCALE_KEYS)}): use another --out"
         )
     return data
 
@@ -257,6 +296,8 @@ def _run_question(
     clients: Mapping[str, LLMClient],
     models: Mapping[str, str],
     distractors: int,
+    dataset: Dataset,
+    flat_limit: int,
 ) -> dict:
     if folder.exists():
         shutil.rmtree(folder)
@@ -349,22 +390,36 @@ def _run_question(
                     conditions[AGENT_CHECKED] = _checked(harness, answer_model)
                 elif condition == FLAT_DATED:
                     context = build_context(store, condition, not_heads)
+                    estimated = estimate_tokens(build_message(question, context))
+                    if estimated > flat_limit:  # sem chamada: o juiz não recebe resposta dela
+                        conditions[condition] = {
+                            "status": NOT_RUN,
+                            "answer": None,
+                            "estimated_tokens": estimated,
+                            **_usage(0, 0, 0, answer_model),
+                        }
+                        continue
                     answer = answer_question(
                         clients["answer"], question, context, SYSTEM_FLAT_DATED
                     )
                     conditions[condition] = {
                         "answer": answer.text,
+                        "estimated_tokens": estimated,
                         **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
                     }
+            for entry in conditions.values():
+                entry.setdefault("status", ANSWERED)
             verdict = judge_question(
-                clients["judge"], question, {c: conditions[c]["answer"] for c in CONDITIONS}
+                clients["judge"],
+                question,
+                {c: e["answer"] for c, e in conditions.items() if e["status"] == ANSWERED},
             )
             _count(stages["judge"], 1, verdict.input_tokens, verdict.output_tokens)
     except (LLMError, IngestionError, StorageError) as error:
         raise EvalError(f"question {question.question_id}: {error}") from error
 
     for condition in CONDITIONS:
-        conditions[condition]["label"] = verdict.labels[condition]
+        conditions[condition]["label"] = verdict.labels.get(condition)  # `None` se `not_run`
         if condition != AGENT:  # a leitura do `agent` já está em `agent_checked`: conta uma vez
             _count(
                 stages["answer"],
@@ -378,6 +433,10 @@ def _run_question(
         "question_id": question.question_id,
         "is_abstention": question.abstention,
         "distractors": distractors,
+        "full_sessions": dataset.full_sessions,
+        "sample_sessions": dataset.sample_sessions,
+        "session_ids": [event.source.removeprefix(SOURCE_PREFIX) for event in question.events],
+        "raw_context": _raw_context(question),
         "event_ids": event_ids,
         "heads": len(heads),
         "memory_ids": memory_ids,
@@ -393,6 +452,12 @@ def _run_question(
     }
     _write_json(folder / RESULT_NAME, result)
     return result
+
+
+def _raw_context(question: Question) -> dict:
+    """Tamanho do contexto bruto: o texto de todos os `event`s que entraram (§5.5)."""
+    chars = sum(len(event.text) for event in question.events)
+    return {"chars": chars, "tokens": tokens_for_chars(chars)}
 
 
 def _checked(harness: HarnessAnswer, model: str) -> dict:
@@ -419,6 +484,12 @@ def _mean(total: float, count: int) -> float | None:
     return total / count if count else None
 
 
+def _ran(results: list[dict], condition: str) -> list[dict]:
+    """Os `conditions[condition]` das perguntas em que a condição rodou (sem as `not_run`)."""
+    entries = (result["conditions"][condition] for result in results)
+    return [entry for entry in entries if entry["status"] == ANSWERED]
+
+
 def _summarize(
     results: list[dict],
     sha256: str,
@@ -426,6 +497,8 @@ def _summarize(
     date: str,
     distractors: int,
     haystack_sha256: str | None,
+    dataset: Dataset,
+    flat_limit: int,
 ) -> dict:
     labels = {
         condition: {
@@ -466,6 +539,9 @@ def _summarize(
         "date": date,
         "distractors": distractors,
         "haystack_sha256": haystack_sha256,
+        "full_sessions": dataset.full_sessions,
+        "sample_sessions": dataset.sample_sessions,
+        "flat_limit": flat_limit,
         "models": dict(models),
         "questions": {
             "total": len(results),
@@ -475,6 +551,16 @@ def _summarize(
             "previous": sum(_group(result) == "previous" for result in results),
         },
         "heads_per_question": _mean(sum(result["heads"] for result in results), len(results)),
+        "sessions_per_question": _mean(
+            sum(len(result["session_ids"]) for result in results), len(results)
+        ),
+        "raw_context_per_question": {
+            unit: _mean(sum(result["raw_context"][unit] for result in results), len(results))
+            for unit in ("chars", "tokens")
+        },
+        "not_run": {
+            condition: len(results) - len(_ran(results, condition)) for condition in CONDITIONS
+        },
         "labels": labels,
         "limit": {
             phase: sum(result["conditions"][AGENT_CHECKED]["limit"] == phase for result in results)
@@ -483,8 +569,8 @@ def _summarize(
         "changes": changes,
         "input_tokens_per_answer": {
             condition: _mean(
-                sum(result["conditions"][condition]["input_tokens"] for result in results),
-                len(results),
+                sum(entry["input_tokens"] for entry in _ran(results, condition)),
+                len(_ran(results, condition)),
             )
             for condition in CONDITIONS
         },
@@ -503,8 +589,8 @@ def _summarize(
             "per_question": _mean(total, len(results)),
             "per_answer": {
                 condition: _mean(
-                    sum(result["conditions"][condition]["cost_usd"] for result in results),
-                    len(results),
+                    sum(entry["cost_usd"] for entry in _ran(results, condition)),
+                    len(_ran(results, condition)),
                 )
                 for condition in CONDITIONS
             },
@@ -546,6 +632,12 @@ def format_summary(summary: dict) -> str:
         f"Date: {summary['date']}",
         f"Distractors per question: {summary['distractors']}"
         + (f" (haystack SHA-256: {summary['haystack_sha256']})" if summary["distractors"] else ""),
+        f"Sessions: {'whole (User/Assistant)' if summary['full_sessions'] else 'user turns only'}"
+        + (
+            f", sample of {summary['sample_sessions']} per question"
+            if summary["sample_sessions"] is not None
+            else ", all sessions"
+        ),
         "Models: " + ", ".join(f"{stage}={model}" for stage, model in summary["models"].items()),
         f"Questions: {questions['total']} ({questions['current']} current value, "
         f"{questions['previous']} previous value, {questions['abstention']} abstention)",
@@ -562,6 +654,15 @@ def format_summary(summary: dict) -> str:
     lines += [
         "",
         f"Mean heads per question: {_decimal(summary['heads_per_question'])}",
+        f"Mean sessions per question: {_decimal(summary['sessions_per_question'])}; raw context "
+        f"per question: {_number(summary['raw_context_per_question']['chars'])} characters, "
+        f"{_number(summary['raw_context_per_question']['tokens'])} estimated tokens",
+        (
+            f"Not run (message above {summary['flat_limit']} estimated tokens): "
+            + ", ".join(f"{c} {n}" for c, n in summary["not_run"].items() if n)
+            if any(summary["not_run"].values())
+            else "Not run: none"
+        ),
         f"Harness limit reached: {summary['limit']['read']} in the read phase, "
         f"{summary['limit']['check']} in the check phase, of {questions['total']} questions",
         *(

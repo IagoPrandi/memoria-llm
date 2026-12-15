@@ -13,6 +13,8 @@ from llm_memory.evaluation.judge import (
     SYSTEM,
     assignment,
     judge_question,
+    schema_for,
+    system_for,
 )
 from llm_memory.evaluation.run import DEFAULT_JUDGE_MODEL
 from llm_memory.llm import FakeClient
@@ -143,3 +145,58 @@ def test_the_abstention_rule_asks_for_no_record_of_what_the_question_asks_about(
 
 def test_the_default_judge_model_is_sonnet_5_5():
     assert DEFAULT_JUDGE_MODEL == "claude-sonnet-5-5"  # D-E6-7
+
+
+# --- M9.4.3: só as condições que rodaram ----------------------------------------------------
+
+
+def test_with_three_answers_the_judge_labels_a_to_c_in_the_drawn_order_and_maps_them_back():
+    ran = {name: ANSWERS[name] for name in (AGENT_PLAIN, AGENT, AGENT_CHECKED)}
+    order = assignment("q1", tuple(ran))
+    client = FakeClient(
+        [{"label_a": "correct", "label_b": "wrong", "label_c": "abstained", "asks_for": "current"}]
+    )
+
+    verdict = judge_question(client, make_question(), ran)
+
+    (call,) = client.calls
+    listed = call["messages"][0]["content"].split("Evidence:")[1].split("\n\n", 1)[1]
+    assert listed == "\n".join(
+        f"Answer {letter}: {ran[condition]}" for letter, condition in zip("ABC", order, strict=True)
+    )
+    assert verdict.labels == dict(zip(order, ("correct", "wrong", "abstained"), strict=True))
+    assert FLAT_DATED not in verdict.labels
+    assert list(call["schema"]["properties"]) == ["label_a", "label_b", "label_c", "asks_for"]
+    assert call["schema"]["required"] == list(call["schema"]["properties"])
+
+
+def test_the_draw_of_the_conditions_that_ran_depends_only_on_the_question_id_and_those_conditions():
+    ran = (AGENT_PLAIN, AGENT, AGENT_CHECKED)
+
+    assert assignment("q1", ran) == assignment("q1", ran)
+    assert all(sorted(assignment(f"q{n}", ran)) == sorted(ran) for n in range(20))
+    assert len({assignment(f"q{n}", ran) for n in range(200)}) == 6  # as 3! permutações
+    assert assignment("q1") == assignment("q1", CONDITIONS)  # com as quatro, o sorteio da E8
+
+
+def test_the_judge_text_changes_only_in_the_number_of_answers():
+    four = "four candidate answers A, B, C and D"
+    assert four in SYSTEM
+    for count, phrase in (
+        (1, "one candidate answer A"),
+        (2, "two candidate answers A and B"),
+        (3, "three candidate answers A, B and C"),
+        (4, four),
+    ):
+        assert system_for(count) == SYSTEM.replace(four, phrase)
+    assert schema_for(4) == SCHEMA
+
+
+@pytest.mark.parametrize("answers", [{}, {"succession": "x"}, {AGENT: "x", "succession": "y"}])
+def test_answers_with_no_or_unknown_condition_are_refused_before_any_call(answers):
+    client = FakeClient([])
+
+    with pytest.raises(ValueError, match="one to four known conditions"):
+        judge_question(client, make_question(), answers)
+
+    assert client.calls == []
