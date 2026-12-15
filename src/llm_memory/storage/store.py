@@ -195,6 +195,10 @@ class Store:
     def triggers_of(self, memory_id: int) -> list[Trigger]:
         return self.db.triggers_of(memory_id)
 
+    def head_triggers(self) -> dict[int, list[Trigger]]:
+        """`trigger`s de cada `head`, por `event_id`, numa só consulta (a base da busca)."""
+        return self.db.head_triggers()
+
     def get_memory(self, memory_id: int) -> MemoryRow | None:
         return self.db.get_memory(memory_id)
 
