@@ -21,6 +21,7 @@ DESCRIPTION_EMPTY = "description is empty"
 DESCRIPTION_FOREIGN_WORDS = "description has words that are not in the excerpts or the title"
 
 _WORD = re.compile(r"[^\W_]+")  # letras (inclusive acentuadas) e dígitos
+_ORDINAL = re.compile(r"(\d+)(?:st|nd|rd|th)")  # `15th` → `15`
 _MONTHS = [
     "january",
     "february",
@@ -83,8 +84,9 @@ def _check_description(description: str, title: str, excerpts: Sequence[str]) ->
 
     Vazia é `DESCRIPTION_EMPTY` (recusa); palavra fora é `DESCRIPTION_FOREIGN_WORDS` (marca,
     D-E8-15). Não vazia; toda palavra está nos `excerpts` ou no `title`, salvo a abreviatura de mês
-    (`jan`) cujo mês aparece por extenso (`january`). Artigos e verbos de ligação não são
-    conferidos.
+    (`jan`) cujo mês aparece por extenso (`january`). Um ordinal inglês do trecho (`15th`, `1st`)
+    também torna conhecido o número sozinho (`15`); o inverso não vale. Artigos e verbos de ligação
+    não são conferidos.
     """
     words = _words(description)
     if not words:
@@ -92,6 +94,7 @@ def _check_description(description: str, title: str, excerpts: Sequence[str]) ->
     known = set(_words(title))
     for excerpt in excerpts:
         known.update(_words(excerpt))
+    known.update(match[1] for word in tuple(known) if (match := _ORDINAL.fullmatch(word)))
     months = {month[:3] for month in _MONTHS if month in known}
     if any(word not in known and word not in months for word in words):
         return DESCRIPTION_FOREIGN_WORDS

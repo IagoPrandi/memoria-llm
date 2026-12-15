@@ -336,6 +336,24 @@ def test_an_abbreviation_of_another_month_marks_the_paraphrase():
     assert result.paraphrased == (1,)
 
 
+@pytest.mark.parametrize(
+    ("description", "excerpt", "paraphrased"),
+    [
+        ("15 feb", "February 15th", ()),
+        ("1 feb;2 feb;3 feb", "February 1st, 2nd and 3rd", ()),
+        ("16 feb", "February 15th", (1,)),
+    ],
+)
+def test_a_number_passes_only_when_the_excerpt_has_it_with_an_english_ordinal_suffix(
+    description, excerpt, paraphrased
+):
+    text = f"I ran on {excerpt} for a jog."
+    result = verify_memories(text, [("Ana ran.", description, [excerpt])])
+
+    assert result.refusals == ()
+    assert result.paraphrased == paraphrased
+
+
 def test_the_description_is_refused_together_with_the_excerpts_and_does_not_repeat_text():
     result = verify_memories(SENTINEL, [(SENTINEL, SENTINEL + " other", [SENTINEL + "x"])])
 
