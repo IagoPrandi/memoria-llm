@@ -4,7 +4,14 @@ from itertools import permutations
 
 import pytest
 
-from llm_memory.evaluation.answer import AGENT, AGENT_CHECKED, AGENT_PLAIN, CONDITIONS, FLAT_DATED
+from llm_memory.evaluation.answer import (
+    AGENT,
+    AGENT_CHECKED,
+    AGENT_PLAIN,
+    ALL_CONDITIONS,
+    CONDITIONS,
+    FLAT_DATED,
+)
 from llm_memory.evaluation.dataset import EvidenceTurn, Question
 from llm_memory.evaluation.judge import (
     ASKS_FOR,
@@ -196,7 +203,31 @@ def test_the_judge_text_changes_only_in_the_number_of_answers():
 def test_answers_with_no_or_unknown_condition_are_refused_before_any_call(answers):
     client = FakeClient([])
 
-    with pytest.raises(ValueError, match="one to four known conditions"):
+    with pytest.raises(ValueError, match="one to six known conditions"):
         judge_question(client, make_question(), answers)
 
     assert client.calls == []
+
+
+def test_the_judge_labels_up_to_six_answers_with_the_scale_conditions():
+    ran = {name: ANSWERS.get(name, name.upper()) for name in ALL_CONDITIONS}
+    order = assignment("q1", ALL_CONDITIONS)
+    labels = ["correct", "wrong", "abstained", "other_version", "correct", "wrong"]
+    client = FakeClient(
+        [
+            {
+                **{
+                    f"label_{letter}": label for letter, label in zip("abcdef", labels, strict=True)
+                },
+                "asks_for": "current",
+            }
+        ]
+    )
+
+    verdict = judge_question(client, make_question(), ran)
+
+    (call,) = client.calls
+    assert "six candidate answers A, B, C, D, E and F" in call["system"]
+    assert list(call["schema"]["properties"]) == [f"label_{c}" for c in "abcdef"] + ["asks_for"]
+    assert verdict.labels == dict(zip(order, labels, strict=True))
+    assert sorted(order) == sorted(ALL_CONDITIONS)

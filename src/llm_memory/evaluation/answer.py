@@ -20,6 +20,12 @@ AGENT = "agent"
 AGENT_CHECKED = "agent_checked"
 FLAT_DATED = "flat_dated"
 CONDITIONS = (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
+# M9.5 (§5.6): alternativas simples à memória, `compacted` e `raw_truncated`, que só rodam quando
+# o `eval` as recebe (`scale_conditions`).
+COMPACTED = "compacted"
+RAW_TRUNCATED = "raw_truncated"
+SCALE_CONDITIONS = (COMPACTED, RAW_TRUNCATED)
+ALL_CONDITIONS = (*CONDITIONS, *SCALE_CONDITIONS)
 # D-E9-5 e D-E9-12: `flat_dated` não roda se a mensagem passa de 200 mil *tokens* estimados.
 FLAT_LIMIT = 200_000
 CHARS_PER_TOKEN = 3  # estimativa conservadora (§5.5): caracteres ÷ 3
@@ -29,6 +35,14 @@ SYSTEM = (
     "answer, say you don't know."
 )
 SYSTEM_FLAT_DATED = SYSTEM + " When memories contradict each other, the more recent ones prevail."
+# D-E9-15 (PRD E9): `SYSTEM` próprio da `compacted` e da `raw_truncated`, cujo contexto é histórico
+# de conversa (resumo e sessões), não memórias.
+SYSTEM_HISTORY = (
+    "Answer the user's question using only the conversation history below: a summary of the "
+    "earlier sessions, if there is one, followed by the most recent sessions. Be brief: one short "
+    "sentence with the answer. If the history does not contain the answer, say you don't know. "
+    "When the history contradicts itself, the more recent information prevails."
+)
 SCHEMA = {
     "type": "object",
     "properties": {"answer": {"type": "string"}},

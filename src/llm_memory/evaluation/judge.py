@@ -2,7 +2,8 @@
 diagnóstico da `surface`.
 
 O juiz recebe a pergunta, a resposta esperada, a evidência e as respostas das condições que
-rodaram (quatro, ou menos se uma ficou `not_run`, M9.4.3) sob os rótulos `A`, `B`, … (ordem
+rodaram (quatro, ou menos se uma ficou `not_run`, M9.4.3; até seis com `compacted` e
+`raw_truncated`, M9.5) sob os rótulos `A`, `B`, … (ordem
 sorteada com semente fixa por pergunta, sem dizer a condição de cada uma). Devolve o rótulo de cada
 condição e `asks_for`: se a pergunta pede o valor atual ou um anterior.
 """
@@ -11,7 +12,7 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from llm_memory.evaluation.answer import CONDITIONS
+from llm_memory.evaluation.answer import ALL_CONDITIONS, CONDITIONS
 from llm_memory.evaluation.dataset import Question
 from llm_memory.llm import LLMClient
 
@@ -33,13 +34,15 @@ _ANSWERS = {  # o texto do juiz só muda no número de respostas
     2: "two candidate answers A and B",
     3: "three candidate answers A, B and C",
     4: "four candidate answers A, B, C and D",
+    5: "five candidate answers A, B, C, D and E",
+    6: "six candidate answers A, B, C, D, E and F",
 }
-_LETTERS = "abcd"
+_LETTERS = "abcdef"
 _LABEL = {"type": "string", "enum": list(LABELS)}
 
 
 def system_for(count: int) -> str:
-    """Texto do juiz para `count` respostas (1 a 4); com quatro é o da E8."""
+    """Texto do juiz para `count` respostas (1 a 6); com quatro é o da E8."""
     return _SYSTEM.format(answers=_ANSWERS[count])
 
 
@@ -80,9 +83,9 @@ def assignment(question_id: str, conditions: Sequence[str] = CONDITIONS) -> tupl
 def judge_question(client: LLMClient, question: Question, answers: Mapping[str, str]) -> Verdict:
     """Julga as `answers` (condição -> texto, só as das condições que rodaram) de `question`;
     `ValueError` se `answers` tem condição desconhecida ou nenhuma resposta."""
-    conditions = [condition for condition in CONDITIONS if condition in answers]
+    conditions = [condition for condition in ALL_CONDITIONS if condition in answers]
     if not conditions or len(conditions) != len(answers):
-        raise ValueError("answers must hold one to four known conditions")
+        raise ValueError("answers must hold one to six known conditions")
     order = assignment(question.question_id, conditions)
     evidence = "\n".join(f"({turn.session} session) {turn.text}" for turn in question.evidence)
     listed = "\n".join(
