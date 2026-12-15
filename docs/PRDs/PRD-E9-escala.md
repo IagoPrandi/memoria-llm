@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.1 concluída e aprovada** (15/12/2026): D-E9-14 decidida; piloto `1e043500` com teto de US$ 6. Próximo: M9.2, só por ordem do responsável. Antes: **M9.1 entregue** (15/12/2026). |
+| Status | **M9.2 entregue, aguardando aprovação** (15/12/2026): `search.py` (FTS5 em memória, bm25) e `find_candidates` com busca acima de 60 elegíveis, 4 mutações mortas de 4. Antes: **M9.1 concluída e aprovada** (15/12/2026). |
 
 ---
 
@@ -127,6 +127,7 @@ Nomes indicativos; cada responsabilidade com testes próprios.
 - Acima disso: para cada `memory` nova do lote, consulta com as palavras do `title` e dos `excerpts` (minúsculas, alfanuméricas, 3 ou mais letras, sem palavras vazias; termos entre aspas, unidos por `OR`), os `K_PER_NODE` primeiros por bm25; união dessas listas mais os elegíveis de `title` igual ao de alguma `memory` nova (*collision* primeiro, §10.1); ordem por `id`, como hoje.
 - Sem nenhum resultado: lista vazia, e a `memory` vira `new_root` (comportamento atual quando nada se relaciona).
 - Documento indexado de cada `head`: `title`, `description`s e `excerpts` dos seus `trigger`s.
+- *M9.2:* palavras vazias = lista curta de inglês, constante `STOPWORDS` em `search.py` (artigos, preposições, pronomes e auxiliares de 3 ou mais letras); termos sem repetição; consulta sem termo válido levanta `EmptyQueryError` (a `find_candidates` a trata como nenhum resultado da busca; a M9.3 a tornará erro de ferramenta); empate de bm25 desempata pelo menor `id`. Os documentos vêm de uma só consulta (`Store.head_triggers`), pois um `triggers_of` por `head` levava 1,5 s com 5.000.
 
 ### 5.3 Leitura no *harness* (`harness.py`, `read/reader.py`) — RF-22, RF-29
 
@@ -208,16 +209,16 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 **Submilestones**
 
-- [ ] **M9.2.1** — `search.py`: índice FTS5 em memória dos `head`s, termos da consulta (§5.2) e ordem por bm25
-- [ ] **M9.2.2** — `find_candidates` com busca acima do limiar de D-E9-2 e `title` igual sempre incluído
+- [ ] **M9.2.1** — `search.py`: índice FTS5 em memória dos `head`s, termos da consulta (§5.2) e ordem por bm25 — *test_search_orders_by_bm25_breaks_ties_by_id_and_respects_the_limit*
+- [ ] **M9.2.2** — `find_candidates` com busca acima do limiar de D-E9-2 e `title` igual sempre incluído — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
 
 **Critérios de aprovação**
 
-- [ ] Com até o limiar, a mensagem da chamada 1 é idêntica à da E8.
-- [ ] Acima dele, a chamada 1 recebe no máximo `K_PER_NODE` por `memory` nova, mais os de `title` igual.
-- [ ] `head` de `title` igual entra mesmo sem aparecer na busca (mutação).
-- [ ] Irmãs do lote continuam fora dos candidatos (RF-15; mutação).
-- [ ] Busca com 5.000 `head`s em até 1 s (RNF-05), em teste marcado como lento.
+- [ ] Com até o limiar, a mensagem da chamada 1 é idêntica à da E8. — *test_up_to_the_threshold_every_eligible_head_is_a_candidate_even_if_unrelated*
+- [ ] Acima dele, a chamada 1 recebe no máximo `K_PER_NODE` por `memory` nova, mais os de `title` igual. — *test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25*
+- [ ] `head` de `title` igual entra mesmo sem aparecer na busca (mutação). — *test_a_head_with_the_same_title_enters_even_if_the_search_does_not_return_it*
+- [ ] Irmãs do lote continuam fora dos candidatos (RF-15; mutação). — *test_above_the_threshold_the_siblings_of_the_batch_stay_out*
+- [ ] Busca com 5.000 `head`s em até 1 s (RNF-05), em teste marcado como lento. — *test_the_search_over_5000_heads_takes_at_most_one_second*
 - [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
 
 ### M9.3 — `search_heads` no *harness* e no MCP

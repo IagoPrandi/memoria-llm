@@ -4,6 +4,47 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.2 (busca em memória e candidatos da `consolidation`) — entregue
+
+**Branch:** `e9/escala`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `src/llm_memory/consolidation/candidates.py`, trecho de `consolidation/run.py` (chamada de `find_candidates`), `storage/db.py` (`consolidated_heads`, `head_descriptions`, `triggers_of`), `storage/store.py`, `tests/consolidation/test_candidates.py`, `tests/consolidation/conftest.py` e `support.py`, `tests/conftest.py`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M9.2.1 | `src/llm_memory/search.py` (novo): `query_terms`, `match_expression` (termos entre aspas unidos por `OR`), `SearchIndex` (SQLite `:memory:` com FTS5; `search(texto, limit)` por bm25, empate pelo menor `id`), `SearchError` sem FTS5 e `EmptyQueryError` sem termo válido. |
+| M9.2.2 | `consolidation/candidates.py`: `K_PER_NODE = 20`, `SEARCH_THRESHOLD = 60`; `find_candidates` devolve todos até o limiar e, acima, a união dos `K_PER_NODE` primeiros por `memory` nova mais os de `title` igual, por `id`. `Store.head_triggers` / `Db.head_triggers`: os `trigger`s de todos os `head`s numa consulta. |
+| Testes | `tests/test_search.py` (5 testes), `tests/consolidation/test_candidates.py` (+6 testes, 1 deles `slow`). |
+
+### Evidências (critérios da M9.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Até o limiar, chamada 1 idêntica à da E8 | `test_up_to_the_threshold_every_eligible_head_is_a_candidate_even_if_unrelated` (60 elegíveis, nenhum relacionado): todos os 60 candidatos, como na E8; `call_1_message` não mudou. |
+| Acima, no máximo `K_PER_NODE` por `memory` nova | `test_above_the_threshold_each_new_memory_gets_at_most_k_per_node_by_bm25` (30 Toyota para a 1.ª, 3 Zebra para a 2.ª, 60 de enchimento): 20 + 3 candidatos. |
+| `title` igual entra sem aparecer na busca | `test_a_head_with_the_same_title_enters_even_if_the_search_does_not_return_it` (25 concorrentes mais curtos): 21 candidatos, o de `title` igual entre eles. |
+| Irmãs do lote fora (RF-15) | `test_above_the_threshold_the_siblings_of_the_batch_stay_out`: a irmã consolidada, de texto muito próximo, não entra. |
+| 5.000 `head`s em até 1 s | `test_the_search_over_5000_heads_takes_at_most_one_second` (`slow`): `find_candidates` completo (documentos, índice, consulta) em ~0,27 s. |
+| Sem resultado: lista vazia | `test_above_the_threshold_without_any_result_the_candidates_are_empty` (inclui consulta sem termo válido). |
+
+- **Mutações:** 4 de 4 mortas (lista em `scratchpad/mutacoes_m9_2.json`, fora do repositório). Sem a inclusão do `title` igual, falha `test_a_head_with_the_same_title_enters_even_if_the_search_does_not_return_it`; sem excluir os `event`s do lote, falham os testes de irmãs; com `<` no limiar, falha o teste do limiar (60 exatos); com `K_PER_NODE * 2`, falha o teste do limite por `memory` nova. Código restaurado.
+- **Suíte:** lint e formatação limpos; 1130 passaram, 12 desmarcados (`slow`), 61 s; cobertura total 100%; `search.py` 100%, `candidates.py` 100%.
+
+### Decisões de implementação e desvios
+
+- **Palavras vazias:** lista curta de inglês em `STOPWORDS`; anotada como refino `*M9.2:*` na §5.2 do PRD.
+- **Documentos em uma consulta:** `triggers_of` por `head` levava 1,5 s com 5.000 `head`s (estourava o RNF-05); `head_triggers` leva o conjunto todo em uma consulta. Sem mudança de esquema.
+- **Sem fallback:** FTS5 ausente levanta `SearchError`; consulta sem termo levanta `EmptyQueryError`, tratada só em `find_candidates` (nenhum resultado da busca).
+- `run.py` não mudou.
+
+### Pendente
+
+- Aprovação da M9.2.
+
+---
+
 ## 15/12/2026 — E9: M9.1 aprovada
 
 **Branch:** `e9/escala`.
