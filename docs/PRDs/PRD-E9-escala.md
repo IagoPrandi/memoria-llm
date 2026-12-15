@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.3 concluída e aprovada por critérios** (15/12/2026): `search_heads` no `reader`, no *harness* (acima de `LIST_LIMIT` = 150 `head`s) e no MCP. Antes: **M9.2 concluída e aprovada por critérios** (15/12/2026). |
+| Status | **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
 
 ---
 
@@ -150,6 +150,12 @@ Nomes indicativos; cada responsabilidade com testes próprios.
 - Juiz: recebe só as respostas das condições que rodaram (rótulos `A`, `B`, … em ordem sorteada pelo `question_id`); `not_run` não vai ao juiz. Texto do juiz igual ao da E8, exceto o número de respostas.
 - `result.json` registra, por pergunta, o tamanho do contexto bruto (caracteres e *tokens* estimados), o número de `head`s e, por condição, o custo; formato novo, o anterior não se mistura nem se migra (como D-E8-15).
 
+- *M9.4:* a escolha entre falas do usuário e sessões inteiras é a opção `--full-sessions` do `eval` (padrão desligado: o *oracle* fica idêntico); `--sample-sessions N` é o da D-E9-13. Os `event`s são montados na leitura, então as duas opções são parâmetros do `load_dataset` (`full_sessions`, `sample_sessions`, guardados no `Dataset`); `run_eval` as lê do `Dataset`, grava no `result.json` e recusa retomar uma pasta com outra opção. Não se combinam com `--distractors` (as distratoras do `_s` são só falas do usuário).
+- *M9.4:* `load_dataset(question_ids=…)` guarda as pedidas e as de `default_ids`, mas valida todos os registros (mesmos erros e posições). Registro acima de `MAX_RECORD` (2²⁸ caracteres) é recusado como arquivo fora do formato, em vez de encher a memória.
+- *M9.4:* amostra: `N` inteiro positivo; recusa, com erro e sem descartar evidência, se `answer_session_ids` falta, cita sessão fora do `haystack` ou há mais sessões de evidência que `N`; `N` maior que o `haystack` mantém todas. Semente: `random.Random(f"{question_id}:sample")` (SHA-512 do texto, estável entre processos e plataformas). `older` da evidência é a primeira sessão de `answer_session_ids` em ordem de data (na *oracle* é a primeira sessão, como antes; no `_m` a primeira do arquivo raramente é de evidência).
+- *M9.4:* `FLAT_LIMIT = 200_000` *tokens*, estimados como ⌈caracteres ÷ 3⌉ da mensagem inteira do leitor; `not_run` só com a estimativa acima do limite. Condição `not_run` no `result.json`: `status`, `answer` e `label` nulos, `calls`, *tokens* e custo zero, `estimated_tokens`; no resumo, `not_run` por condição e as médias de *tokens* e de custo por resposta só das que rodaram. Juiz: `assignment(question_id, conditions)` sorteia só entre as que rodaram (com as quatro é o sorteio da E8); `system_for(n)` e `schema_for(n)` mudam só o número de respostas.
+- *M9.4:* `result.json` ganha `full_sessions`, `sample_sessions`, `session_ids` (as sessões que entraram, em ordem de data) e `raw_context` (`chars`, `tokens`); `heads` e o custo por condição (`conditions.<c>.cost_usd`) já existiam, e cada condição ganha `status` (`answered` ou `not_run`). A ausência de qualquer uma das quatro chaves novas é o formato anterior: erro, sem migração.
+
 ### 5.6 Compactação e contexto truncado (`evaluation/compaction.py`) — alternativa simples
 
 **`compacted`** (D-E9-10):
@@ -242,24 +248,24 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ### M9.4 — Avaliação em escala
 
-- [ ] **M9.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.4 aprovado** (15/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.4.1** — `load_dataset` por partes, com o mesmo SHA-256 e os mesmos erros de formato
-- [ ] **M9.4.2** — Texto do `event` conforme D-E9-9 (`User:`/`Assistant:` com as sessões inteiras)
-- [ ] **M9.4.3** — `flat_dated` `not_run` acima de `FLAT_LIMIT`; juiz com as condições que rodaram
-- [ ] **M9.4.4** — Tamanho do contexto bruto, número de `head`s e custo por condição no `result.json`
-- [ ] **M9.4.5** — Amostra de sessões (`--sample-sessions`, D-E9-13), com as de evidência sempre incluídas
+- [x] **M9.4.1** — `load_dataset` por partes, com o mesmo SHA-256 e os mesmos erros de formato — *`test_reading_in_small_blocks_gives_the_same_dataset_and_sha256`, `test_a_file_that_is_not_valid_json_is_refused_in_any_block_size`, `test_a_file_far_larger_than_the_peak_memory_is_read_one_record_at_a_time` (`slow`)*
+- [x] **M9.4.2** — Texto do `event` conforme D-E9-9 (`User:`/`Assistant:` com as sessões inteiras) — *`test_full_sessions_make_the_event_text_the_whole_session_and_the_default_stays_user_only`, `test_full_sessions_ingest_the_whole_session_and_the_result_records_the_option`*
+- [x] **M9.4.3** — `flat_dated` `not_run` acima de `FLAT_LIMIT`; juiz com as condições que rodaram — *`test_flat_dated_above_the_limit_is_not_run_and_makes_no_call`, `test_the_judge_gets_only_the_conditions_that_ran_under_labels_a_to_c`, `test_the_summary_counts_not_run_apart_and_averages_only_what_ran`*
+- [x] **M9.4.4** — Tamanho do contexto bruto, número de `head`s e custo por condição no `result.json` — *`test_result_json_records_the_raw_context_the_sessions_the_heads_and_the_cost_by_condition`, `test_the_summary_averages_sessions_and_raw_context_and_shows_the_session_option`*
+- [x] **M9.4.5** — Amostra de sessões (`--sample-sessions`, D-E9-13), com as de evidência sempre incluídas — *`test_every_evidence_session_enters_the_sample_in_date_order`, `test_the_same_question_always_gets_the_same_sample_wherever_it_is_in_the_file`, `test_sample_sessions_keeps_the_evidence_and_the_result_records_the_ids_and_the_size`*
 
 **Critérios de aprovação**
 
-- [ ] O `longmemeval_oracle.json` carrega com o mesmo SHA-256, as mesmas perguntas e o mesmo texto de `event` de antes.
-- [ ] Acima de `FLAT_LIMIT` não há chamada (cliente falso sem resposta para ela).
-- [ ] O juiz nunca recebe a resposta de uma condição `not_run`.
-- [ ] Toda sessão de evidência entra na amostra (mutação); a mesma pergunta dá sempre a mesma amostra.
-- [ ] `result.json` do formato anterior é recusado.
-- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+- [x] O `longmemeval_oracle.json` carrega com o mesmo SHA-256, as mesmas perguntas e o mesmo texto de `event` de antes. — *`test_reading_in_small_blocks_gives_the_same_dataset_and_sha256`, `test_events_hold_only_the_user_turns_in_date_order_with_source_and_occurred_at`, `test_the_evidence_marks_follow_the_evidence_sessions_not_the_first_session`; conferência com o arquivo real: `conferir_m9_4.py oracle`*
+- [x] Acima de `FLAT_LIMIT` não há chamada (cliente falso sem resposta para ela). — *`test_flat_dated_above_the_limit_is_not_run_and_makes_no_call`, `test_flat_dated_runs_at_the_limit_and_is_not_run_one_token_above_it`*
+- [x] O juiz nunca recebe a resposta de uma condição `not_run`. — *`test_the_judge_gets_only_the_conditions_that_ran_under_labels_a_to_c`, `test_with_three_answers_the_judge_labels_a_to_c_in_the_drawn_order_and_maps_them_back`*
+- [x] Toda sessão de evidência entra na amostra (mutação); a mesma pergunta dá sempre a mesma amostra. — *`test_every_evidence_session_enters_the_sample_in_date_order`, `test_the_same_question_always_gets_the_same_sample_wherever_it_is_in_the_file`, `test_another_question_id_draws_another_sample_from_the_same_sessions`*
+- [x] `result.json` do formato anterior é recusado. — *`test_a_result_json_of_the_format_before_the_scale_is_an_error_and_is_not_migrated`*
+- [x] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%. — *`uv run ruff check . && uv run ruff format --check . && uv run pytest -q -m "not slow"`*
 
 ### M9.5 — Compactação e contexto truncado
 

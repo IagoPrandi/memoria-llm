@@ -4,6 +4,64 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.4 (avaliação em escala) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M9.4 é intermediário |
+| Subagente | `effort` high: algoritmo sem modelo no PRD (decodificação incremental da lista JSON, achado 15) |
+| Tudo atendido | M9.4.1 a M9.4.5 e os 6 critérios com teste nomeado; conferência com o *oracle* e o `_m` reais (SHA-256 iguais aos anteriores) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1268 passaram, 13 desmarcados (`slow`), 56 s; cobertura `dataset.py`, `run.py`, `judge.py`, `answer.py` e `cli.py` 100%; mutações 7/7 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E9 aberta. Refinos `*M9.4:*` sem mudar regra decidida: opções em `load_dataset` (os `event`s nascem na leitura), `--full-sessions` (mecanismo de D-E9-9, padrão desligado), `older` = primeira sessão de `answer_session_ids` (idêntico no *oracle*; sem a chave, a regra anterior), `MAX_RECORD` contra arquivo corrompido |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M9.4`: sem `FALHA` |
+| Publicação | Commits de código e de documentação, sem push (não pedido) |
+
+Próximo: M9.5 (compactação e contexto truncado), delegada a subagente novo na mesma tarefa.
+
+**Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `evaluation/dataset.py` (inteiro), `run.py` (`run_eval`, `_select`, `_read_complete`, `_run_question`, `_summarize`, `format_summary`), `judge.py`, `answer.py`; `cli.py` (argumentos e `run_eval_command` do `eval`); `tests/evaluation/` (`test_dataset.py`, `test_run.py`, `test_judge.py`, `conftest.py`) e `tests/test_cli_eval.py`.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M9.4.1 | `dataset.py`: `load_dataset` lê por blocos (`_records`, `raw_decode` + decodificador UTF-8 incremental), SHA-256 no mesmo passo, guarda só as pedidas (`question_ids`) e as de `default_ids`, valida todas; `MAX_RECORD` |
+| M9.4.2 | `dataset.py`: `full_session_text` (`User:`/`Assistant:`), parâmetro `full_sessions`; `cli.py`: `--full-sessions` |
+| M9.4.3 | `answer.py`: `FLAT_LIMIT`, `estimate_tokens`, `build_message`; `run.py`: `not_run`, `flat_limit`, resumo e tabela; `judge.py`: `assignment(…, conditions)`, `system_for`, `schema_for` |
+| M9.4.4 | `run.py`: `raw_context`, `session_ids`, `full_sessions`, `sample_sessions`, `status` por condição; `SCALE_KEYS` recusa o formato anterior |
+| M9.4.5 | `dataset.py`: `_sample`, `sample_rng`; `cli.py`: `--sample-sessions` |
+| Testes | `test_dataset_scale.py` (71, 1 `slow`), `test_dataset.py` (2 ajustados), `test_run.py` (12 novos), `test_judge.py` (4 novos), `test_cli_eval.py` (5 novos) |
+
+### Evidências (critérios da M9.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| *Oracle* igual | `test_reading_in_small_blocks_gives_the_same_dataset_and_sha256`; no arquivo real, 500 perguntas, `event`s, evidência, `default_ids` e SHA-256 `821a2034…620c` idênticos ao carregador anterior |
+| Sem chamada acima do limite | `test_flat_dated_above_the_limit_is_not_run_and_makes_no_call` (cliente sem resposta); limite exato roda, +1 não |
+| Juiz sem `not_run` | `test_the_judge_gets_only_the_conditions_that_ran_under_labels_a_to_c`: 3 respostas, `Answer D` ausente |
+| Evidência na amostra; amostra estável | `test_every_evidence_session_enters_the_sample_in_date_order` (4 valores de N, 5 perguntas); `test_the_same_question_always_gets_the_same_sample_wherever_it_is_in_the_file` |
+| Formato anterior recusado | `test_a_result_json_of_the_format_before_the_scale_is_an_error_and_is_not_migrated` (cada uma das 4 chaves) |
+
+- **`_m` real** (`conferir_m9_4.py m`, `--full-sessions --sample-sessions 170`): 90 s, pico de 193 MB (`tracemalloc`, com as 20 perguntas guardadas), SHA-256 `9d79e552…e95f`; 170 sessões e 2 de evidência na 1.ª pergunta.
+- **Mutações** (`mutacoes_m9_4.json`, 7): mortas 7/7. Sem as de evidência (1), sem o `question_id` na semente (2), sem o limite (3a), `>=` (3b), `not_run` ao juiz (4), sem recusa do formato anterior (5) e SHA-256 pela metade (6), os testes citados falham; código restaurado.
+- **Suíte:** lint e formatação limpos; 1268 passaram, 13 desmarcados (`slow`), 58 s; cobertura total 100%; `dataset.py` 100%, `run.py` 100%, `judge.py` 100%.
+
+### Decisões de implementação e desvios
+
+- **Opções no `load_dataset`, não no `run_eval`:** os `event`s nascem na leitura; `Dataset` guarda `full_sessions` e `sample_sessions`, e o `run_eval` só as registra, confere ao retomar e recusa com `--distractors`.
+- **`older`/`newer` da evidência:** a regra antiga (primeira sessão) erraria no `_m`; vale a primeira sessão de `answer_session_ids` por data, idêntica na *oracle* (conferida nas 500).
+- **`MAX_RECORD`:** registro acima de 2²⁸ caracteres é recusado em vez de encher a memória num arquivo corrompido.
+- **Código morto removido:** a leitura final do arquivo já ocorre ao pular espaços depois da lista.
+
+### Pendente
+
+- Nenhuma pendência da M9.4.
+
+---
+
 ## 15/12/2026 — E9: M9.3 (`search_heads` no *harness* e no MCP) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
