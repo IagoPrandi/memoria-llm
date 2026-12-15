@@ -4,6 +4,32 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: M8.11 (Teste amplo) — entregue
+
+**Branch:** `e8/sintese-list-heads` (HEAD `d786bda`, sem commit). Custo autorizado: US$ 2,80 (D-E8-17), `--max-cost-usd 2.50`, uma execução.
+
+| Item | Registro |
+|---|---|
+| `eval` | 15 perguntas, 10 distratores, código 0, 1.600 s, 15 de 15 `result.json`; 64,1 `head`s por pergunta |
+| Custo | US$ 2,5018: extração 0,1329; consolidação 1,0107; resposta 1,3090; juiz 0,0491. Por pergunta 0,1668 (0,113 a 0,287) |
+| `correct` total | `agent_plain` 14, `agent` 14, `agent_checked` 15, `flat_dated` 14 |
+| Por tipo | `multi-session` 6/6/6/6; `temporal-reasoning` 6/6/6/6; `single-session-user` 2/2/3/2 (ordem: plain, agent, checked, flat) |
+| Meta D-E8-17 | atingida: 15 ≥ 14 e 0 pioras de `agent_plain` para `agent_checked` |
+| (a) e (b) | (a) 14 ≥ 14; (b) 0 pioras; objetivo O1 “met” no resumo |
+| Mudanças | `agent_plain`→`agent`: 0; `agent`→`agent_checked`: 1 melhora (`ec81a493`), 0 pioras |
+| Conferência à mão | 15 rótulos contra o gabarito e as respostas. Único erro, `ec81a493` (gabarito 500): o usuário diz que o pôster é “edição limitada de 500 cópias” e o pôster veio com o álbum; 3 condições respondem 500 do pôster, `flat_dated` (conversa inteira) também; `memory` 60 abriu e tem o dado; erro de raciocínio sobre frase ambígua, gabarito discutível; a conferência corrigiu |
+| Limite de turnos | 0 em 15 (leitura e conferência) |
+| Paráfrases | 15 marcados em 9 bancos; 1 `memory` descartada (`gpt4_e414231e`). Amostra de 6: 3 de fato (“Debussy”, “splurge”, “loved last trip”); 3 falsos positivos (“rewrite”/“re-write”, “booking”/“book”, “3 mar” de data do e-mail fora do trecho) |
+| O5 | Entrada média: `agent_plain` 14.951, `agent` 12.754, `agent_checked` 20.411, `flat_dated` 4.998 tokens. Custo por resposta: 0,0327; 0,0274; 0,0439; 0,0107 |
+| `check` | 15 de 15 “no problems found” (`LLM_MEMORY_HOME` em cada pasta) |
+| Suíte | `pytest -q -m ""`: 1131 passed em 3.12 (101 s) e em 3.13 (67 s), cobertura 100%; `ruff check` e `format --check` limpos; `.venv` em 3.13 |
+| Credencial | 0 em `src`, `tests`, `docs`, `WORKLOG.md`, saída do `eval` (com os `.db`) e `git log --all -p` |
+| Escopo | `git diff --stat feat/memoria-llm...HEAD -- src/llm_memory/consolidation` vazio; nenhum código, teste ou configuração alterado |
+
+**Desvios:** o gasto passou de 2,50 por 0,0018 (o `eval` só para antes de uma pergunta); dentro dos US$ 2,80. **Pendências:** aprovação do responsável (checklist da §8); M8.11.5 (PRD mãe e Definition of Done) é do orquestrador e do responsável.
+
+---
+
 ## 14/12/2026 — E8: D-E8-17 decidida; M8.11 autorizada
 
 **Branch:** `e8/sintese-list-heads`. Commit `docs(e8): D-E8-17 decidida; ensaio da M8.11 autorizado`.
