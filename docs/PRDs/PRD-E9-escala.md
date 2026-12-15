@@ -1,0 +1,352 @@
+# PRD E9 — Escala: memória contra compactação num histórico acima da janela
+
+| Campo | Valor |
+|---|---|
+| Versão | 1.0 |
+| Data | 15/12/2026 |
+| Responsável | Responsável pelo projeto (nome a confirmar) |
+| PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
+| Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
+| Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
+| Status | **PRD v1.0 aprovado** (15/12/2026): D-E9-1 a D-E9-13 decididas; M9.1 (reconhecimento) em execução, sem código de produção. Antes: **Rascunho v0.3** (15/12/2026), amostra de 170 sessões. |
+
+---
+
+## 1. Objetivo
+
+Responder à pergunta da E9: **“Num histórico muito acima da janela de contexto, a memória responde melhor que um LLM que compacta o próprio contexto, com custo por `event` e por resposta que não cresce com o histórico?”**
+
+A memória serve quando o contexto é grande demais para o modelo; com contexto pequeno, o LLM responde bem sem ela (responsável, 15/12/2026). Da E5a à E8, cada pergunta teve um banco de 2 a 13 sessões, e a alternativa simples sempre coube no *prompt*. Num histórico acima da janela, a alternativa realista de um agente sem memória de longo prazo é a **compactação**: quando o contexto enche, o modelo resume o que veio antes e segue com o resumo e as conversas novas (responsável, 15/12/2026: “precisaria entrar a compactação para ver a alternativa simples em funcionamento”).
+
+Antes de comparar, a memória precisa escalar. O teste descartável com o MemoryAgentBench (achados 1–4) mostrou que hoje ela bate na mesma parede que a alternativa: a chamada 1 da `consolidation` e o `list_heads` mandam **todos** os `head`s. Projetado para as ≈ 500 sessões do `longmemeval_m`, o `list_heads` passaria de 120 mil *tokens* por turno e a ingestão custaria ≈ US$ 50 por pergunta (achado 9). Ao fim deste PRD:
+
+```
+llm-memory eval --dataset <longmemeval_m_cleaned.json> --question-ids … --max-cost-usd …
+# condições: agent, agent_checked (memória), compacted, raw_truncated, flat_dated
+```
+
+1. **Limitar** a chamada 1 da `consolidation` aos `head`s achados por busca textual (FTS5 do SQLite, em memória);
+2. **Buscar** na leitura: `search_heads(query)` no *harness* e no MCP; a lista inteira só até um limite de `head`s;
+3. **Comparar** com a compactação (`compacted`) e com o contexto truncado (`raw_truncated`), com a mesma entrada da memória;
+4. **Medir** O1 e O5 numa amostra do `longmemeval_m`: 170 sessões por pergunta, com todas as de evidência (≈ 600 mil *tokens*, ≈ 3 vezes o orçamento de contexto de 200 mil; D-E9-12, D-E9-13).
+
+A E9 **não** faz *prompt caching*, busca por *embeddings* nem melhora a decisão da `consolidation` (D-E9-8).
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 15/12/2026 | Consequência para este PRD |
+|---|---|---|
+| E8 | Concluída: `list_heads` com síntese, `agent_checked` 15 de 15 em perguntas inéditas, US$ 0,17 por pergunta com 10 distratores | Base de comparação do custo por resposta |
+| Avaliações E5a–E8 | Um banco por pergunta, 2 a 13 sessões, ≤ ≈ 70 `head`s; só as falas do usuário | Nunca mediram o caso para o qual a memória existe |
+| Teste descartável MemoryAgentBench | Fases 1 e 2 no WORKLOG (15/12/2026); US$ 5,74 | Achados 1–4, 10 e 11 |
+| RNF-01 | Só Python e SQLite da biblioteca padrão | Busca por FTS5, sem dependência nova (achado 7) |
+| RNF-05 | `list_heads()` em até 1 s com 5.000 `head`s | Vale também para `search_heads` |
+| Esquema | v4, sem migração (D-E8-2) | Índice em memória não muda o esquema (D-E9-1) |
+
+### 2.2 Medições sem custo e do teste descartável (15/12/2026)
+
+Fonte: teste descartável no MemoryAgentBench, contexto `longmemeval_s*` (linha 17 do `Accurate_Retrieval`), 100 de 111 sessões num banco só, 10 perguntas inéditas (WORKLOG, entradas “Teste descartável: MemoryAgentBench”); depois, só leitura do banco e do arquivo, scripts no rascunho (`mab/measure.py`, `mab/measure_search.py`), sem custo.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **Empate com ≈ 100 sessões** | `agent` 9/10, `agent_checked` 9/10, `flat_dated` 9/10, rótulos idênticos; limite do *harness* nunca atingido | Com ≈ 100 sessões a `flat_dated` ainda cabe (achado 4): o teste não separa as condições |
+| 2 | **`consolidation` cresce com os `head`s** | Custo por `event`: US$ 0,0086 (até 62 `head`s), 0,0149 (até 221), 0,0279 (até 432), 0,0401 (até 539); entrada da chamada 1 de 3,4 mil para 18,9 mil *tokens*; 97% dos US$ 2,53 da ingestão. Causa: `find_candidates` devolve todos os `head`s consolidados ([candidates.py:84](../../src/llm_memory/consolidation/candidates.py#L84)) | §5.2; D-E9-2 |
+| 3 | **Leitura carrega a lista inteira a cada turno** | `list_heads` com 539 `head`s: 88 mil caracteres (≈ 25 mil *tokens*, ≈ 47 por `head`); `agent_checked` 115 mil *tokens* de entrada e US$ 0,233 por resposta (E8, 64 `head`s: 20 mil e US$ 0,044) | §5.3; D-E9-3 |
+| 4 | **Tamanho da `flat_dated`** | 597 `memory`s, ≈ 6 por sessão; contexto de 112 mil caracteres (≈ 42 mil *tokens*, ≈ 70 por `memory`); US$ 0,085 por resposta | No `_m`, ≈ 210 mil *tokens* só das falas do usuário: no limite da janela (D-E9-5) |
+| 5 | **Busca acha os alvos da `consolidation`** | FTS5 (bm25), consulta com `title` e `excerpts` da `memory` nova, entre as criadas antes dela: alvo de 58 decisões (31 `merge`, 25 `supersede`, 2 `late_event`) no 5º lugar ou antes em 56, no 20º ou antes em 57, no 30º ou antes em 58 | Candidatos por busca (D-E9-2) |
+| 6 | **Busca única pela pergunta não basta** | Consulta com o texto da pergunta entre 539 `head`s: os `head`s que o agente abriu ficam até o 27º lugar em 8 de 10 perguntas; em `eeda8a6d` (“quantos peixes nos dois aquários”) 3 de 4 ficam fora (nenhuma palavra em comum com as espécies), em `2ce6a0f2` 1 de 4 | A busca é uma ferramenta do agente, com várias consultas (§5.3; D-E9-4) |
+| 7 | **FTS5 em memória é barato** | SQLite 3.53.1 com FTS5; índice de 5.000 documentos montado em 0,12 s, consulta em 0,2 ms; 25.000 documentos: 0,73 s e 0,6 ms | Índice montado a cada operação (D-E9-1); cumpre o RNF-05 |
+| 8 | **`longmemeval_m` não cabe na memória do processo** | `longmemeval_m_cleaned.json` com 2,7 GB (Hugging Face, `xiaowu0162/longmemeval-cleaned`); a máquina tem 15,5 GB de RAM; `load_dataset` faz `json.loads` do arquivo inteiro | Leitura por partes (§5.5) |
+| 9 | **Sem a E9, a memória não roda no `_m`** | Projeção dos achados 2 e 3 para ≈ 500 sessões (≈ 2.700 `head`s): `list_heads` ≈ 127 mil *tokens* por turno; chamada 1 da `consolidation` ≈ 95 mil *tokens* por `event` no fim; ingestão ≈ US$ 50 por pergunta | Busca antes do ensaio (M9.2, M9.3) |
+| 10 | **Erro de decisão, não de escala** | `7527f7e2`: `supersede` de uma bolsa de US$ 800 por outra, da Gucci, de US$ 1.200 (compras diferentes); as três condições erram | Fora do escopo (D-E9-8) |
+| 11 | **O usuário fala 10% do histórico** | Nas 111 sessões: falas do usuário 160.634 caracteres, do assistente 1.372.562 (89,5%); ≈ 13.800 caracteres por sessão | Só com as falas do usuário, o `_m` tem ≈ 200 mil *tokens*, perto da janela; com as sessões inteiras, ≈ 1,5 milhão. A entrada das condições é decisão (D-E9-9) |
+| 12 | **Custo previsto por pergunta na amostra** (estimativa, a confirmar na M9.1) | 170 sessões inteiras: extração ≈ US$ 0,06 (Haiku); `consolidation` com candidatos limitados ≈ US$ 1,5 a 3,4 (US$ 0,009 a 0,02 por `event`, conforme as `memory`s que o texto do assistente gerar); compactação ≈ US$ 1,70 (≈ 4 resumos de ≈ 160 mil *tokens*, Sonnet); respostas e juiz ≈ US$ 1. No `_m` inteiro (≈ 500 sessões): ≈ US$ 11 a 20 | **≈ US$ 4 a 6 por pergunta**; piloto com teto previsto de ≈ US$ 7, fixado na aprovação da M9.1 (D-E9-6) |
+| 13 | **Tamanho da amostra** (estimativa) | Sessão inteira ≈ 13.800 caracteres, ≈ 3.500 *tokens* (achado 11). Com `COMPACT_AT` de 150 mil: 115 sessões ≈ 400 mil *tokens* (2 vezes o orçamento, ≈ 2 compactações); 170 ≈ 600 mil (3 vezes, 3 a 4); 500 ≈ 1,5 milhão (7 vezes, ≈ 10) | D-E9-13: 170 sessões; menos compactações que o `_m` inteiro, diferença esperada menor (§10) |
+
+## 3. Escopo
+
+**Dentro**
+- Busca textual em memória sobre os `head`s, com bm25 (§5.1).
+- Chamada 1 da `consolidation` só com os `head`s achados pela busca, mais os de `title` igual; com poucos `head`s, todos, como na E8 (§5.2).
+- `search_heads(query, limit)` no *harness* e no MCP; lista inteira só até o limite de D-E9-3 (§5.3, §5.4).
+- `eval` no `_m`: leitura por partes, entrada das sessões conforme D-E9-9, `flat_dated` `not_run` acima do limite, juiz com o número de condições que rodaram (§5.5).
+- Condições `compacted` e `raw_truncated` (§5.6).
+- Amostra de sessões por pergunta do `_m` (§5.5, D-E9-13) e ensaio nela (M9.7).
+
+**Fora**
+- *Prompt caching*, busca por *embeddings* e melhora da decisão da `consolidation` (achado 10; D-E9-8).
+- Trocar o modelo da `consolidation` (D18) ou compactar com outro modelo que não o dela (D-E9-10).
+- Executar o contexto bruto inteiro: não cabe; só o tamanho é registrado.
+- Mudar o esquema (v4 continua; D-E9-1).
+
+## 4. Princípios
+
+1. **Nenhuma chamada recebe uma lista que cresce com o histórico.** A entrada da chamada 1 da `consolidation` e a de cada turno de leitura têm teto fixo, independente do número de `head`s.
+2. **Banco pequeno se comporta como na E8.** Abaixo dos limiares, as mensagens são idênticas às de hoje; os resultados da E5a à E8 continuam valendo sem novo ensaio pago.
+3. **O conteúdo do *dataset* não muda.** Sessões e gabarito como o arquivo traz; a amostra só escolhe quais perguntas rodam e quais sessões entram, sempre com todas as de evidência (D-E9-13).
+4. **A alternativa é a realista e tem as mesmas condições.** Todas as condições recebem a mesma entrada (D-E9-9) e o mesmo orçamento de contexto (D-E9-12); a compactação não conhece a pergunta, como a ingestão da memória, e usa o mesmo modelo da `consolidation`.
+5. **O índice é derivado.** Montado dos dados do SQLite a cada operação; nunca é gravado, então não entra na `recovery` nem no `check`.
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```
+src/llm_memory/
+├── search.py                     índice FTS5 em memória e consulta bm25 (novo)
+├── consolidation/candidates.py   find_candidates com busca (§5.2)
+├── read/reader.py                search_heads (§5.3)
+├── harness.py                    ferramenta search_heads, limiar da lista inicial, instruções
+├── mcp_server.py                 ferramenta search_heads (§5.4)
+└── evaluation/
+    ├── dataset.py, run.py, judge.py  leitura por partes, entrada das sessões, not_run, juiz com N condições (§5.5)
+    └── compaction.py              condições compacted e raw_truncated (§5.6, novo)
+```
+
+Nomes indicativos; cada responsabilidade com testes próprios.
+
+### 5.2 Candidatos da `consolidation` (`consolidation/candidates.py`) — §10.1 passo 1
+
+- Conjunto elegível: os `head`s consolidados sem `trigger` de nenhum `event` do lote (regra atual, `consolidated_heads`, RF-15).
+- Até `K_PER_NODE × 3` elegíveis (D-E9-2), todos, como na E8.
+- Acima disso: para cada `memory` nova do lote, consulta com as palavras do `title` e dos `excerpts` (minúsculas, alfanuméricas, 3 ou mais letras, sem palavras vazias; termos entre aspas, unidos por `OR`), os `K_PER_NODE` primeiros por bm25; união dessas listas mais os elegíveis de `title` igual ao de alguma `memory` nova (*collision* primeiro, §10.1); ordem por `id`, como hoje.
+- Sem nenhum resultado: lista vazia, e a `memory` vira `new_root` (comportamento atual quando nada se relaciona).
+- Documento indexado de cada `head`: `title`, `description`s e `excerpts` dos seus `trigger`s.
+
+### 5.3 Leitura no *harness* (`harness.py`, `read/reader.py`) — RF-22, RF-29
+
+- Até `LIST_LIMIT` `head`s (D-E9-3), a primeira mensagem traz o `list_heads` inteiro, como na E8.
+- Acima: a primeira mensagem diz quantos `head`s há e não traz a lista; o agente usa `search_heads`.
+- `search_heads(query, limit)`: `limit` padrão 20, máximo 50 (D-E9-4); devolve, em ordem de bm25, as mesmas entradas do `list_heads` (`id`, `title`, `previous`, `description`s com a marca `[paraphrase]`); consulta sem termo válido devolve erro de ferramenta.
+- Instruções: buscar várias vezes, com palavras da pergunta e com nomes concretos que a resposta pode usar (itens, lugares, pessoas), antes de concluir que não há registro (achado 6). Texto exato fixado na M9.3.
+
+### 5.4 MCP (`mcp_server.py`) — RF-25
+
+`search_heads` exposta com os mesmos argumentos e retorno; `list_heads` continua (RF-25), com a descrição indicando `search_heads` para memórias grandes.
+
+### 5.5 Avaliação em escala (`evaluation/dataset.py`, `run.py`, `judge.py`) — O1, O5
+
+- `load_dataset` lê os registros um a um (decodificação incremental da lista JSON, biblioteca padrão), calcula o SHA-256 no mesmo passo e só guarda as perguntas pedidas e as da seleção padrão; erros continuam sem conteúdo.
+- Amostra (D-E9-13): com `--sample-sessions N`, por pergunta, todas as sessões de `answer_session_ids` mais as demais sorteadas com semente fixa pelo `question_id` até N, em ordem de data; os `id`s das sessões que entraram vão para o `result.json`. Sem a opção, todas as sessões.
+- Texto do `event`: conforme D-E9-9. Com as sessões inteiras, cada turno vira `User: …` ou `Assistant: …`, na ordem; o `longmemeval_oracle.json` das etapas anteriores continua com as falas do usuário (resultados comparáveis).
+- `flat_dated`: estimativa de *tokens* da mensagem (caracteres ÷ 3, conservadora); acima de `FLAT_LIMIT` (D-E9-5), `not_run`, sem chamada.
+- Juiz: recebe só as respostas das condições que rodaram (rótulos `A`, `B`, … em ordem sorteada pelo `question_id`); `not_run` não vai ao juiz. Texto do juiz igual ao da E8, exceto o número de respostas.
+- `result.json` registra, por pergunta, o tamanho do contexto bruto (caracteres e *tokens* estimados), o número de `head`s e, por condição, o custo; formato novo, o anterior não se mistura nem se migra (como D-E8-15).
+
+### 5.6 Compactação e contexto truncado (`evaluation/compaction.py`) — alternativa simples
+
+**`compacted`** (D-E9-10):
+- As sessões entram em ordem de data, com a mesma entrada da memória (D-E9-9), cada uma precedida de `Session date: <data>`.
+- O contexto acumulado é `[resumo anterior] + sessões desde o resumo`. Antes de acrescentar uma sessão que faria o contexto passar de `COMPACT_AT` *tokens* (estimados), uma chamada ao modelo da `consolidation` gera o resumo novo a partir do contexto acumulado, com no máximo `SUMMARY_MAX` *tokens* de saída; o resumo substitui tudo e a sessão entra depois dele.
+- *Prompt* do resumo (fixo, em inglês, RNF-07), proposto: *“You are compacting a long conversation history between a user and an assistant so that it can be continued later. You do not know what will be asked. Write a summary that keeps every fact the user shared about themselves and their life: names, places, dates, amounts, quantities, durations, purchases, events, preferences, and every change to a fact (old value, new value, and when). Keep facts from the earlier summary unless the newer sessions change them. Be dense and factual; no commentary.”*
+- A compactação roda uma vez por pergunta, antes de qualquer resposta, e não conhece a pergunta; na resposta, o modelo recebe o último resumo, as sessões depois dele, a data da pergunta e a pergunta, com o `SYSTEM` da `flat_dated` sem a frase das memórias.
+- Custo registrado à parte (compactação e resposta).
+
+**`raw_truncated`** (D-E9-11): as sessões mais recentes que cabem em `COMPACT_AT` *tokens*, em ordem de data, sem resumo; mesma mensagem de resposta da `compacted`.
+
+### 5.7 Segurança e robustez
+
+- A consulta FTS5 recebe só termos alfanuméricos entre aspas: nenhum operador vindo da consulta chega ao `MATCH`.
+- O índice existe só durante a operação; nenhuma escrita nova no banco.
+- Teto de custo do `eval` conferido também antes de cada resumo da compactação.
+
+## 6. Rastreabilidade com o PRD mãe
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| §10.1 passo 1 (comparar com os `head`s): só os achados pela busca | §5.2 | M9.2 |
+| RF-22 `list_heads` / O3 leitura por seleção: `search_heads` | §5.3 | M9.3 |
+| RF-25 servidor MCP | §5.4 | M9.3 |
+| RF-29 *harness* com conferência | §5.3 | M9.3 |
+| RNF-01 biblioteca padrão; RNF-05 até 1 s com 5.000 `head`s | §5.1, achado 7 | M9.2, M9.3 |
+| O1 (D22) contra a compactação; O5 em histórico grande | §5.5, §5.6, D-E9-7 | M9.4, M9.5, M9.7 |
+| D19 orçamento | D-E9-6 | M9.1, M9.7 |
+| Critério de saída E9: custo da memória limitado; `agent_checked` ≥ `compacted` no `_m` | §4, D-E9-7 | M9.7 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+A aprovação de cada milestone é dada pelo responsável depois de conferir os critérios; um milestone intermediário (nem a M9.1 nem o último) que passa em todos eles, sem pendência nem decisão aberta, é aprovado por critérios, commitado e seguido do próximo (SKILL.md da skill prd-etapas, §3). Um milestone só fecha quando **todos** os seus critérios estão atendidos e as evidências foram registradas no WORKLOG/commit.
+
+### M9.1 — Reconhecimento (`longmemeval_m`, posição da evidência, entrada das sessões)
+
+Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). Nenhum código de produção; scripts descartáveis no rascunho. Único custo: a medição da M9.1.4, dentro do orçamento de D-E9-6. A aprovação da M9.1 é a aprovação deste PRD: o código de produção da etapa começa depois dela.
+
+- [ ] **M9.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.1.1** — `longmemeval_m_cleaned.json` baixado fora do repositório, lido por partes (pico de memória registrado); SHA-256; por pergunta: sessões, caracteres do usuário e do assistente
+- [ ] **M9.1.2** — Por pergunta inédita: amostra de 170 sessões sorteada como em §5.5, posição das sessões de evidência nela e quantas compactações ficariam entre elas e a pergunta, com `COMPACT_AT` de D-E9-10
+- [ ] **M9.1.3** — Janela de entrada do modelo de resposta conferida na documentação (pelo menos o orçamento de D-E9-12)
+- [ ] **M9.1.4** — Extração (Haiku) de 10 sessões do `_m` inteiras e só com as falas do usuário: `memory`s por sessão e custo, para fechar o achado 12 (teto de D-E9-6)
+- [ ] **M9.1.5** — Proposta das 3 perguntas do ensaio (1 piloto), com custo recalculado; ajustes registrados neste PRD
+
+**Critérios de aprovação**
+
+- [ ] Custo do piloto recalculado com as sessões reais e a medição da M9.1.4.
+- [ ] Pelo menos 1 das perguntas propostas com evidência antes de pelo menos 2 compactações.
+- [ ] Nenhum dado do `_m` nem segredo dentro do repositório.
+
+### M9.2 — Busca em memória e candidatos da `consolidation`
+
+- [ ] **M9.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.2.1** — `search.py`: índice FTS5 em memória dos `head`s, termos da consulta (§5.2) e ordem por bm25
+- [ ] **M9.2.2** — `find_candidates` com busca acima do limiar de D-E9-2 e `title` igual sempre incluído
+
+**Critérios de aprovação**
+
+- [ ] Com até o limiar, a mensagem da chamada 1 é idêntica à da E8.
+- [ ] Acima dele, a chamada 1 recebe no máximo `K_PER_NODE` por `memory` nova, mais os de `title` igual.
+- [ ] `head` de `title` igual entra mesmo sem aparecer na busca (mutação).
+- [ ] Irmãs do lote continuam fora dos candidatos (RF-15; mutação).
+- [ ] Busca com 5.000 `head`s em até 1 s (RNF-05), em teste marcado como lento.
+- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+
+### M9.3 — `search_heads` no *harness* e no MCP
+
+- [ ] **M9.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.3.1** — `search_heads` no `reader`, com as entradas do `list_heads` e os limites de D-E9-4
+- [ ] **M9.3.2** — *Harness*: ferramenta, limiar `LIST_LIMIT` da lista inicial e instruções novas (texto fixado aqui)
+- [ ] **M9.3.3** — MCP: `search_heads` exposta; descrição de `list_heads` atualizada
+
+**Critérios de aprovação**
+
+- [ ] Com até `LIST_LIMIT` `head`s, a primeira mensagem do *harness* é idêntica à da E8.
+- [ ] Acima dele, a primeira mensagem não traz nenhuma entrada de `head`.
+- [ ] Consulta sem termo válido devolve erro de ferramenta.
+- [ ] Nenhum operador do FTS5 vindo da consulta chega ao `MATCH` (mutação).
+- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+
+### M9.4 — Avaliação em escala
+
+- [ ] **M9.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.4.1** — `load_dataset` por partes, com o mesmo SHA-256 e os mesmos erros de formato
+- [ ] **M9.4.2** — Texto do `event` conforme D-E9-9 (`User:`/`Assistant:` com as sessões inteiras)
+- [ ] **M9.4.3** — `flat_dated` `not_run` acima de `FLAT_LIMIT`; juiz com as condições que rodaram
+- [ ] **M9.4.4** — Tamanho do contexto bruto, número de `head`s e custo por condição no `result.json`
+- [ ] **M9.4.5** — Amostra de sessões (`--sample-sessions`, D-E9-13), com as de evidência sempre incluídas
+
+**Critérios de aprovação**
+
+- [ ] O `longmemeval_oracle.json` carrega com o mesmo SHA-256, as mesmas perguntas e o mesmo texto de `event` de antes.
+- [ ] Acima de `FLAT_LIMIT` não há chamada (cliente falso sem resposta para ela).
+- [ ] O juiz nunca recebe a resposta de uma condição `not_run`.
+- [ ] Toda sessão de evidência entra na amostra (mutação); a mesma pergunta dá sempre a mesma amostra.
+- [ ] `result.json` do formato anterior é recusado.
+- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+
+### M9.5 — Compactação e contexto truncado
+
+- [ ] **M9.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.5.1** — `compacted`: acúmulo, resumo em `COMPACT_AT`, saída até `SUMMARY_MAX`, *prompt* de §5.6
+- [ ] **M9.5.2** — `raw_truncated`: sessões mais recentes que cabem em `COMPACT_AT`
+- [ ] **M9.5.3** — Custo da compactação no teto do `eval` e no `result.json`
+
+**Critérios de aprovação**
+
+- [ ] Nenhuma mensagem da compactação nem da resposta passa de `COMPACT_AT` mais `SUMMARY_MAX` *tokens* estimados.
+- [ ] A pergunta nunca aparece numa chamada de resumo (mutação).
+- [ ] O resumo usa o modelo da `consolidation`.
+- [ ] `raw_truncated` contém só sessões inteiras, as mais recentes, em ordem de data.
+- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+
+### M9.6 — Integração e documentação operacional
+
+- [ ] **M9.6 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.6.1** — Ajuda da CLI e documentação operacional com `search_heads`, os limiares, as condições novas e o `eval` no `_m`
+- [ ] **M9.6.2** — Ensaio sem custo: `eval` com o cliente falso num histórico sintético acima de todos os limiares
+
+**Critérios de aprovação**
+
+- [ ] `llm-memory --help` e a descrição das ferramentas MCP citam `search_heads`.
+- [ ] No histórico sintético, nenhuma mensagem enviada ao cliente falso passa do teto de *tokens* estimado (§4, princípio 1).
+
+### M9.7 — Ensaio real e encerramento
+
+- [ ] **M9.7 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M9.7.1** — Piloto: 1 pergunta, amostra de 170 sessões, dentro do teto de D-E9-6
+- [ ] **M9.7.2** — Com nova autorização do responsável: as outras 2 perguntas
+- [ ] **M9.7.3** — O1 e O5 contra a meta de D-E9-7; custo por `event` por faixa de `head`s (como o achado 2)
+- [ ] **M9.7.4** — Suíte inteira, PRD mãe, merge e tag
+
+**Critérios de aprovação**
+
+- [ ] Meta de D-E9-7 atingida ou desvio explicado.
+- [ ] Gasto dentro do teto decidido.
+- [ ] Nenhuma credencial em log, relatório, banco ou histórico git.
+- [ ] Checklist da §8 completo e assinado pelo responsável.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Esforço estimado |
+|---|---|---|
+| M9.1 Reconhecimento | E8; download do `_m`; D-E9-6 | 0,5 d |
+| M9.2 Busca e candidatos | M9.1; D-E9-1, D-E9-2 | 0,5 d |
+| M9.3 `search_heads` | M9.2; D-E9-3, D-E9-4 | 0,5 d |
+| M9.4 Avaliação em escala | M9.1; D-E9-5, D-E9-9 | 0,5 d |
+| M9.5 Compactação e truncado | M9.4; D-E9-10, D-E9-11 | 0,5 d |
+| M9.6 Integração e documentação | M9.3, M9.5 | 0,25 d |
+| M9.7 Ensaio e encerramento | M9.6; D-E9-6, D-E9-7 | 0,5 d |
+| **Total** | | **≈ 3,25 dias úteis** (etapa nova, fora do plano original) |
+
+## 8. Definition of Done da E9
+
+- [ ] Todos os critérios de M9.1–M9.7 marcados, com evidência.
+- [ ] Nenhuma chamada da `consolidation` nem turno de leitura recebe lista proporcional ao número de `head`s acima dos limiares.
+- [ ] Com bancos pequenos, mensagens idênticas às da E8.
+- [ ] Memória comparada com a compactação e o contexto truncado numa amostra do `longmemeval_m` (170 sessões por pergunta), com a mesma entrada e o mesmo orçamento; meta de D-E9-7 atingida ou desvio aceito.
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
+- [ ] Documentação suficiente para iniciar a etapa seguinte sem contexto adicional.
+- [ ] Merge e tag realizados; PRD mãe atualizado.
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E9-1 | Índice da busca persistente (tabela FTS5 no esquema) ou montado a cada operação? | M9.2 | **Proposta**: **em memória, a cada operação**. 0,12 s com 5.000 `head`s e 0,73 s com 25.000 (achado 7); sem migração (D-E8-2), sem regra nova de integridade nem de `recovery`. Rever acima de 25.000 `head`s **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-2 | Quantos candidatos por `memory` nova na chamada 1, e a partir de quantos `head`s a busca entra? | M9.2 | **Proposta**: **`K_PER_NODE` = 20**, união por lote, mais os de `title` igual; busca só com mais de **60** elegíveis (abaixo, todos, como na E8). 20 cobre 57 dos 58 alvos medidos, 30 cobre os 58 (achado 5); o alvo perdido vira `new_root`, o mesmo efeito de hoje quando a chamada 1 não o escolhe **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-3 | Até quantos `head`s a leitura começa com a lista inteira? | M9.3 | **Proposta**: **`LIST_LIMIT` = 150** (≈ 7 mil *tokens*, achado 3). Cobre todos os bancos da E5a à E8 (≤ ≈ 70 `head`s), que ficam idênticos (§4) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-4 | Quantos resultados `search_heads` devolve? | M9.3 | **Proposta**: **20 por padrão, no máximo 50**. Os `head`s abertos ficaram até o 27º lugar com uma busca só (achado 6); 20 por consulta mantém cada turno em ≈ 1 mil *tokens* **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-5 | Quando a `flat_dated` não roda? | M9.1 | **Proposta**: acima do **orçamento de contexto de D-E9-12** (200 mil *tokens*), estimado em caracteres ÷ 3, sem chamada (`not_run`) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-6 | Orçamento | M9.1 | **Proposta**: **M9.1.4 com teto de US$ 0,20** (extração de 10 sessões, duas vezes). Ensaio: 3 perguntas inéditas do `_m` (propostas na M9.1), na amostra de D-E9-13, condições `agent`, `agent_checked`, `compacted`, `raw_truncated` e `flat_dated` (`agent_plain` fora); **piloto de 1 pergunta com teto fixado ao aprovar a M9.1**, com o custo recalculado (≈ US$ 4 a 6, teto previsto de ≈ US$ 7; achado 12); as outras 2 só com nova autorização. `consolidation` no Sonnet (D18) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-7 | Meta da E9 (O1, D22; O5) | M9.7 | **Proposta**: (a) custo da `consolidation` por `event` nas últimas 50 sessões da amostra até 1,5 vez o das 50 primeiras depois que a busca entra (acima de 60 `head`s, D-E9-2); (b) entrada do `agent_checked` até 30 mil *tokens* por resposta; (c) `agent_checked` com pelo menos tantos `correct` quanto `compacted`, `raw_truncated` e `flat_dated` (ou `not_run`). Com 1 a 3 perguntas, o resultado é direção, não número fino **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-8 | O que fica para depois? | — | **Proposta**: *prompt caching*, *embeddings* (fora do RNF-01) e a qualidade da decisão da `consolidation` (achado 10): cada um, etapa própria se o ensaio indicar **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-9 | Qual entrada as condições recebem? | M9.1 | **Proposta**: **as sessões inteiras** (`User:` e `Assistant:`), para todas as condições, memória inclusive. É o *dataset* como vem (§4, princípio 3) e o histórico real de um agente; com a amostra, ≈ 600 mil *tokens* por pergunta, ≈ 3 vezes o orçamento (achados 11 e 13). Custo: a memória ingere ≈ 10 vezes mais texto (extração barata, `consolidation` a medir na M9.1.4). Alternativa: só as falas do usuário, como da E5a à E8: ≈ 60 mil *tokens* na amostra, abaixo do orçamento, sem compactação: o teste perde o sentido **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-10 | Parâmetros da compactação | M9.5 | **Proposta**: **`COMPACT_AT` = 150 mil *tokens*** (75% do orçamento de D-E9-12); **`SUMMARY_MAX` = 10 mil *tokens***; modelo da `consolidation` (Sonnet, D18), para não dar à memória um modelo mais forte; *prompt* de §5.6 **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-11 | Incluir o contexto truncado? | M9.5 | **Proposta**: **sim**. Uma chamada por pergunta (≈ US$ 0,30); mostra o piso e separa o que a compactação recupera do que só o recente já responde **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-12 | Orçamento de contexto das alternativas | M9.1 | **Proposta**: **200 mil *tokens*** para `compacted`, `raw_truncated` e `flat_dated`, mesmo que a janela do modelo seja maior (conferida na M9.1.3): é o tamanho em que agentes costumam trabalhar e compactar; com 1 milhão, o teste exigiria vários milhões de *tokens* de histórico. A memória fica abaixo dele por construção (D-E9-7, b) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
+| D-E9-13 | Tamanho da amostra | M9.1 | **Decidido em 15/12/2026** (responsável: “sim, revise o PRD com a amostra de 170 sessões”): **170 sessões por pergunta**, todas as de evidência mais sorteio com semente fixa pelo `question_id`, em ordem de data; ≈ 600 mil *tokens*, ≈ 3 vezes o orçamento, 3 a 4 compactações (achado 13). Ampliar depois do piloto se a diferença não aparecer |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Busca lexical não acha o que não tem palavra em comum (achado 6) | Várias buscas pelo agente, instruções com nomes concretos; *embeddings* como etapa seguinte (D-E9-8) |
+| Candidato perdido vira `new_root` e quebra a sucessão | `K_PER_NODE` = 20 com 57 de 58 alvos medidos (achado 5); desfechos e custo por faixa registrados no ensaio |
+| Texto do assistente multiplica as `memory`s e o custo | Medido na M9.1.4 antes de fixar o teto; D-E9-9 pode voltar às falas do usuário com os números |
+| Compactação mal configurada favorece a memória | *Prompt* genérico e fixo antes do ensaio, mesmo modelo da `consolidation`, parâmetros na D-E9-10 |
+| Ensaio caro e com poucas perguntas | Piloto de 1 pergunta, teto por pergunta e perguntas com evidência antiga (M9.1.2); resultado como direção |
+| Com 3 a 4 compactações, a amostra subestima a perda da compactação | Perguntas com evidência antes de pelo menos 2 compactações (M9.1.2); ampliar a amostra depois do piloto (D-E9-13) |
+| Arquivo de 2,7 GB estoura a memória | Leitura por partes (§5.5), provada na M9.1.1 |
+| Mudança de comportamento em bancos pequenos | Testes de mensagem idêntica à da E8 abaixo dos limiares (M9.2, M9.3) |
+| Juiz com número variável de respostas muda o julgamento | Texto do juiz igual ao da E8, exceto a contagem; ordem sorteada pelo `question_id` |
