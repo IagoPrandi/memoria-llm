@@ -4,6 +4,19 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 14/12/2026 — E8: D-E8-17 decidida; M8.11 autorizada
+
+**Branch:** `e8/sintese-list-heads`. Commit `docs(e8): D-E8-17 decidida; ensaio da M8.11 autorizado`.
+
+O responsável: “aprovado, rode o teste com 15 perguntas”.
+
+| Item | Registro |
+|---|---|
+| D-E8-17 | 15 perguntas inéditas (tabela da M8.11); meta na resposta entregue; US$ 2,80, `--max-cost-usd 2.50`, uma execução |
+| Delegação | Subagente Sonnet, esforço médio: ensaio sem código novo, especificação fechada |
+
+---
+
 ## 14/12/2026 — E8: M8.10 aprovada; M8.11 (teste amplo) proposta
 
 **Branch:** `e8/sintese-list-heads`. Commit `docs(e8): M8.10 aprovada; desvio aceito; M8.11 proposta`.
