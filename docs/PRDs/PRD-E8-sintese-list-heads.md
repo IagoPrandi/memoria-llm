@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E8** (nova, depois da E7), objetivos O1, O3 e O5 (§2), RF-03 e RF-04 (`trigger` e conferência da extração), RF-22 a RF-25 (leitura), RF-29 (*harness*), RNF-02, RNF-03, decisões D6, D19, D22 |
 | Pré-requisitos | E0 a E7 concluídas (tags `e0-fundacao` … `e7-harness-conferencia`; merge da E7 `0ff544c`) |
 | Branch | `e8/sintese-list-heads`, criada a partir de `feat/memoria-llm` em 14/12/2026 (tag `e8-sintese-list-heads` no commit de merge) |
-| Status | **M8.11 aprovada; Definition of Done assinada pelo responsável** (15/12/2026): 15 perguntas inéditas, `agent_checked` 15 × `agent_plain` 14, 0 pioras. Antes: M8.11 entregue (14/12/2026). |
+| Status | **E8 concluída** (15/12/2026): M8.11 aprovada e Definition of Done assinada; merge `d72a83b` em `feat/memoria-llm`, tag `e8-sintese-list-heads`. Antes: M8.11 entregue (14/12/2026). |
 
 ---
 
