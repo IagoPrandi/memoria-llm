@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
+| Status | **M9.5 concluída e aprovada** (15/12/2026), com D-E9-15 a D-E9-17 decididas: `compacted` (resumo antes de estourar `COMPACT_AT`, pelo modelo da `consolidation`) e `raw_truncated` (sessões mais recentes inteiras), com o custo dos resumos no teto do `eval` e à parte no `result.json`. Antes: **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
 
 ---
 
@@ -164,6 +164,7 @@ Nomes indicativos; cada responsabilidade com testes próprios.
 - *Prompt* do resumo (fixo, em inglês, RNF-07), proposto: *“You are compacting a long conversation history between a user and an assistant so that it can be continued later. You do not know what will be asked. Write a summary that keeps every fact the user shared about themselves and their life: names, places, dates, amounts, quantities, durations, purchases, events, preferences, and every change to a fact (old value, new value, and when). Keep facts from the earlier summary unless the newer sessions change them. Be dense and factual; no commentary.”*
 - A compactação roda uma vez por pergunta, antes de qualquer resposta, e não conhece a pergunta; na resposta, o modelo recebe o último resumo, as sessões depois dele, a data da pergunta e a pergunta, com o `SYSTEM` da `flat_dated` sem a frase das memórias.
 - Custo registrado à parte (compactação e resposta).
+- *M9.5:* `compact` não recebe a pergunta; o resumo sai em JSON (`{"summary": …}`), pois o cliente só tem `complete_json`, e `complete_json` ganhou `max_tokens` opcional (o resumo usa `SUMMARY_MAX`; padrão `MAX_TOKENS`). Resumo cortado pelo limite é `LLMError` (a pergunta é refeita), nunca texto cortado. Sessão que sozinha passa de `COMPACT_AT` é `CompactionError`, vira `EvalError` com o `id` da pergunta. Resumo só se há sessões pendentes; o limite vale para o contexto inteiro (resumo mais sessões), no mesmo `÷ 3`. SYSTEM próprio do histórico (D-E9-15), no lugar do da `flat_dated` sem a 1.ª frase; o rótulo da mensagem é `Conversation history:`. `compacted` e `raw_truncated` só rodam com `scale_conditions` no `run_eval` (sem opção de linha de comando ainda). O `result.json` ganha `compaction` (chave obrigatória em `SCALE_KEYS`: formato anterior é recusado), e `cost_usd` da pergunta inclui os resumos.
 
 **`raw_truncated`** (D-E9-11): as sessões mais recentes que cabem em `COMPACT_AT` *tokens*, em ordem de data, sem resumo; mesma mensagem de resposta da `compacted`.
 
@@ -269,21 +270,21 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ### M9.5 — Compactação e contexto truncado
 
-- [ ] **M9.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M9.5 aprovado** (15/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M9.5.1** — `compacted`: acúmulo, resumo em `COMPACT_AT`, saída até `SUMMARY_MAX`, *prompt* de §5.6
-- [ ] **M9.5.2** — `raw_truncated`: sessões mais recentes que cabem em `COMPACT_AT`
-- [ ] **M9.5.3** — Custo da compactação no teto do `eval` e no `result.json`
+- [x] **M9.5.1** — `compacted`: acúmulo, resumo em `COMPACT_AT`, saída até `SUMMARY_MAX`, *prompt* de §5.6 — *`test_the_summary_comes_before_the_session_that_would_pass_the_window_and_replaces_everything`, `test_a_context_exactly_at_the_window_is_not_summarized_and_one_token_above_is`, `test_compacted_answers_with_the_last_summary_and_the_sessions_after_it`*
+- [x] **M9.5.2** — `raw_truncated`: sessões mais recentes que cabem em `COMPACT_AT` — *`test_raw_truncated_keeps_the_most_recent_whole_sessions_in_date_order`, `test_raw_truncated_gets_only_the_most_recent_whole_sessions_in_date_order`*
+- [x] **M9.5.3** — Custo da compactação no teto do `eval` e no `result.json` — *`test_the_ceiling_is_checked_before_each_summary_and_the_question_is_left_to_be_redone`, `test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_answers`*
 
 **Critérios de aprovação**
 
-- [ ] Nenhuma mensagem da compactação nem da resposta passa de `COMPACT_AT` mais `SUMMARY_MAX` *tokens* estimados.
-- [ ] A pergunta nunca aparece numa chamada de resumo (mutação).
-- [ ] O resumo usa o modelo da `consolidation`.
-- [ ] `raw_truncated` contém só sessões inteiras, as mais recentes, em ordem de data.
-- [ ] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%.
+- [x] Nenhuma mensagem da compactação nem da resposta passa de `COMPACT_AT` mais `SUMMARY_MAX` *tokens* estimados. — *`test_no_message_of_the_compaction_or_the_answer_passes_the_window_plus_the_summary_size`*
+- [x] A pergunta nunca aparece numa chamada de resumo (mutação). — *`test_no_summary_call_receives_the_question_the_answer_or_the_evidence`*
+- [x] O resumo usa o modelo da `consolidation`. — *`test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_answers`, `test_the_scale_conditions_run_after_the_four_and_the_summary_goes_to_the_consolidation`*
+- [x] `raw_truncated` contém só sessões inteiras, as mais recentes, em ordem de data. — *`test_raw_truncated_keeps_the_most_recent_whole_sessions_in_date_order`, `test_raw_truncated_stops_at_the_first_session_that_does_not_fit_without_gaps`*
+- [x] Lint, formatação e suíte rápida verdes; cobertura ≥ 90%. — *suíte rápida: 1302 passaram; cobertura 100%*
 
 ### M9.6 — Integração e documentação operacional
 
@@ -293,11 +294,15 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 - [ ] **M9.6.1** — Ajuda da CLI e documentação operacional com `search_heads`, os limiares, as condições novas e o `eval` no `_m`
 - [ ] **M9.6.2** — Ensaio sem custo: `eval` com o cliente falso num histórico sintético acima de todos os limiares
+- [ ] **M9.6.3** — `--conditions` no `eval` (D-E9-16), no lugar do parâmetro provisório `scale_conditions` da M9.5
+- [ ] **M9.6.4** — `answer_session_ids` obrigatória com `--full-sessions` (D-E9-17)
 
 **Critérios de aprovação**
 
 - [ ] `llm-memory --help` e a descrição das ferramentas MCP citam `search_heads`.
 - [ ] No histórico sintético, nenhuma mensagem enviada ao cliente falso passa do teto de *tokens* estimado (§4, princípio 1).
+- [ ] Sem `--conditions`, o `eval` roda as 4 condições da E8 e faz as mesmas chamadas de antes; condição desconhecida é recusada.
+- [ ] Com `--full-sessions`, registro sem `answer_session_ids` é recusado; sem as opções, os erros de formato são os de antes.
 
 ### M9.7 — Ensaio real e encerramento
 
@@ -358,6 +363,9 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 | D-E9-12 | Orçamento de contexto das alternativas | M9.1 | **Proposta**: **200 mil *tokens*** para `compacted`, `raw_truncated` e `flat_dated`, mesmo que a janela do modelo seja maior (conferida na M9.1.3): é o tamanho em que agentes costumam trabalhar e compactar; com 1 milhão, o teste exigiria vários milhões de *tokens* de histórico. A memória fica abaixo dele por construção (D-E9-7, b) **Decidido em 15/12/2026** (responsável aprovou o PRD v0.3: “aprovo”) |
 | D-E9-13 | Tamanho da amostra | M9.1 | **Decidido em 15/12/2026** (responsável: “sim, revise o PRD com a amostra de 170 sessões”): **170 sessões por pergunta**, todas as de evidência mais sorteio com semente fixa pelo `question_id`, em ordem de data; ≈ 600 mil *tokens*, ≈ 3 vezes o orçamento, 3 a 4 compactações (achado 13). Ampliar depois do piloto se a diferença não aparecer |
 | D-E9-14 | Sem *knowledge-update* inédito, o que o ensaio mede? | M9.1 | **Proposta**: **retenção de detalhes** (*single-session-user*, *multi-session*, *temporal-reasoning*), sem reusar *knowledge-update* já vistos (achado 18): as instruções e a extração foram ajustadas sobre eles, o que favoreceria a memória. A troca de valor num histórico longo fica para uma etapa com perguntas novas **Decidido em 15/12/2026** (responsável: “aprovo a M9.1, não siga para o próximo”) |
+| D-E9-15 | Qual *prompt* de sistema a `compacted` e a `raw_truncated` recebem? | M9.5 | **Proposta**: texto próprio, igual ao da `flat_dated` com “histórico” no lugar de “memórias”: *“Answer the user's question using only the conversation history below: a summary of the earlier sessions, if there is one, followed by the most recent sessions. Be brief: one short sentence with the answer. If the history does not contain the answer, say you don't know. When the history contradicts itself, the more recent information prevails.”* A leitura literal de §5.6 (o `SYSTEM` da `flat_dated` sem a 1.ª frase, como entregue na M9.5) deixa o modelo sem saber o que é o contexto e fala de “memories” que ele não recebeu, o que prejudicaria as alternativas (§4, princípio 4) **Decidido em 15/12/2026** (responsável: “aprovo as propostas, prossiga”); implementado na M9.5 |
+| D-E9-16 | Como o `eval` escolhe as condições do ensaio (D-E9-6: sem `agent_plain`, com `compacted` e `raw_truncated`)? | M9.6 | **Proposta**: opção `--conditions` no `eval` (lista separada por vírgulas, validada); padrão as 4 condições da E8, para que o *oracle* rode como antes; no ensaio da M9.7, `agent,agent_checked,flat_dated,compacted,raw_truncated`. Implementada na M9.6, no lugar do parâmetro provisório `scale_conditions` da M9.5 (hoje a CLI não roda as condições novas) **Decidido em 15/12/2026** (responsável: “aprovo as propostas, prossiga”); implementado na M9.6 (M9.6.3) |
+| D-E9-17 | `answer_session_ids` obrigatória? | M9.6 | **Proposta**: obrigatória com `--full-sessions` (como já é com `--sample-sessions`): sem ela, o rótulo `older` cairia na 1.ª sessão do arquivo, que no `_m` quase nunca é de evidência, sem aviso. Sem as opções, o *oracle* mantém os erros de formato de antes (critério da M9.4) **Decidido em 15/12/2026** (responsável: “aprovo as propostas, prossiga”); implementado na M9.6 (M9.6.4) |
 
 ## 10. Riscos
 

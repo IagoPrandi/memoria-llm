@@ -4,6 +4,75 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9: M9.5 aprovada
+
+**Branch:** `e9/escala`. Commits de código e de documentação, sem push (não pedido).
+
+O responsável: “aprovo as propostas, prossiga”.
+
+| Item | Registro |
+|---|---|
+| M9.5 | Aprovada: M9.5.1 a M9.5.3 e os 5 critérios marcados no PRD, com o teste de cada critério |
+| Subagente | `effort` medium: especificação fechada no PRD (§5.6, D-E9-10, D-E9-11); 1 rodada de correção (D-E9-15) |
+| D-E9-15 | `SYSTEM_HISTORY` literal, conferido por `test_compaction.py` |
+| Verificação antes do commit | Lint e formatação limpos; 1302 passaram, 13 desmarcados (`slow`), 69 s; cobertura 100%; mutações 6/6 mortas (relatado pelo subagente) |
+
+Próximo: M9.6 (integração, `--conditions`, `answer_session_ids` com `--full-sessions`).
+
+---
+
+## 15/12/2026 — E9: D-E9-15 a D-E9-17 decididas
+
+**Branch:** `e9/escala`.
+
+O responsável: “aprovo as propostas, prossiga”.
+
+| Decisão | Registro |
+|---|---|
+| D-E9-15 | *Prompt* próprio da `compacted` e da `raw_truncated` (o da `flat_dated` com “histórico” no lugar de “memórias”); ajuste devolvido ao subagente da M9.5 |
+| D-E9-16 | `--conditions` no `eval`; padrão as 4 da E8; M9.6.3 |
+| D-E9-17 | `answer_session_ids` obrigatória com `--full-sessions`; M9.6.4 (proposta na conversa, depois da pergunta do responsável sobre o motivo) |
+
+---
+
+## 15/12/2026 — E9: M9.5 (compactação e contexto truncado) — entregue
+
+**Branch:** `e9/escala`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `evaluation/answer.py` (inteiro), `run.py` (`run_eval`, `_read_complete`, `_run_question`, `_summarize`, `format_summary`), `judge.py`, `pricing.py`, `llm.py` (`complete_json`, `FakeClient`), `config.py` (modelo da `consolidation`); `tests/evaluation/` (`test_run.py`, `test_judge.py`, `conftest.py`) e `tests/test_llm.py`.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M9.5.1 | `compaction.py` (novo): `COMPACT_AT`, `SUMMARY_MAX`, `SUMMARY_PROMPT`, `compact` (acúmulo por data, resumo antes de estourar, `max_tokens` = `SUMMARY_MAX`), `answer_from_history`; `llm.py`: `max_tokens` opcional em `complete_json`; `answer.py`: `SYSTEM_HISTORY` e as condições novas |
+| M9.5.2 | `compaction.py`: `truncate` (mais recentes inteiras, sem lacunas, em ordem de data) |
+| M9.5.3 | `run.py`: `scale_conditions`, `compact_at`, teto conferido antes de cada resumo, `compaction` no `result.json` e no resumo e na tabela; `judge.py` com até 6 respostas |
+| Testes | `test_compaction.py` (14 novos), `test_run.py` (15 novos), `test_judge.py` (1), `test_llm.py` (1) |
+
+### Evidências (critérios da M9.5)
+
+| Critério | Teste e resultado |
+|---|---|
+| Mensagem até `COMPACT_AT` + `SUMMARY_MAX` | `test_no_message_of_the_compaction_or_the_answer_passes_the_window_plus_the_summary_size` (600 mil *tokens*, resumos de 10 mil) |
+| Pergunta fora do resumo | `test_no_summary_call_receives_the_question_the_answer_or_the_evidence`; mutação 1 morta |
+| Modelo da `consolidation` | `test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_answers` (preço do Haiku, diferente do `answer`) |
+| `raw_truncated` inteiras e recentes | `test_raw_truncated_keeps_the_most_recent_whole_sessions_in_date_order`, `..._stops_at_the_first_session_that_does_not_fit_without_gaps` |
+
+- **Mutações** (`mutacoes_m9_5.json`, 6): mortas 6/6 (pergunta no resumo, `>=` na compactação, teto sem conferir, `raw_truncated` com as mais antigas, com lacuna e `>=` no limite).
+- **Suíte:** lint e formatação limpos; 1302 passaram, 13 desmarcados (`slow`), 61 s; cobertura total 100%.
+
+### Decisões de implementação e desvios
+
+- **Sem seleção de condições:** o `eval` não escolhe condições; `compacted` e `raw_truncated` entram só com `scale_conditions` no `run_eval`, sem opção de linha de comando. A D-E9-6 (ensaio sem `agent_plain`) exige uma seleção: proposta `--conditions` (ou `--scale-conditions`) no `eval`, a decidir.
+- **`SYSTEM` do histórico:** conforme D-E9-15 (decidida pelo responsável).
+- **`max_tokens` e JSON:** o resumo sai em `{"summary": …}` e `complete_json` ganhou `max_tokens` opcional; resumo cortado pelo limite é `LLMError`.
+- **Formato novo do `result.json`:** `compaction` obrigatório em `SCALE_KEYS`; retomar com outras condições de escala é `EvalError`.
+
+### Pendente
+
+- Aprovação da M9.5, que espera o responsável (revisão do orquestrador: suíte reexecutada, 1302 passaram, 13 desmarcados, 57 s, cobertura 100%; mutações 6/6 mortas, relatado pelo subagente). Sem aprovação por critérios: D-E9-15 (*prompt* de sistema da `compacted` e da `raw_truncated`) e D-E9-16 (`--conditions` no `eval`, na M9.6) propostas no PRD.
+
 ## 15/12/2026 — E9: M9.4 (avaliação em escala) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
