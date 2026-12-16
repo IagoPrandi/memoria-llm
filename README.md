@@ -2,9 +2,11 @@
 
 Memória persistente para LLMs, local e em Python.
 
-**Estado:** experimental, em desenvolvimento (versão 0.1.0). integração com o Claude Code em uso real desde 17/12/2026; sem repositório remoto e sem CI.
+**Estado:** experimental, em desenvolvimento (versão 0.1.0); integração com o Claude Code em uso real a partir de 17/12/2026; sem repositório remoto e sem CI.
 
-O `llm-memory` dá a um agente LLM uma memória de longo prazo que entrega primeiro o estado vigente de cada fato, guarda o histórico e o motivo de cada mudança sem carregá-los à toa, e se mantém consistente quando os fatos mudam. Não usa *embeddings* nem banco vetorial: o agente lê os títulos das memórias e escolhe o que abrir, como na descoberta de *skills*. O acesso é por um servidor MCP local ou pela CLI, que também responde perguntas com conferência obrigatória antes de devolver a resposta. Um plugin local liga a mesma memória ao Claude Code como memória global: grava as sessões sozinho e responde perguntas sobre o passado em qualquer projeto.
+O `llm-memory` é uma memória de longo prazo para o Claude Code. Um plugin local a instala como memória global: grava todas as sessões sozinho e responde perguntas sobre o passado em qualquer projeto, com conferência obrigatória antes de cada resposta.
+
+A memória entrega primeiro o estado vigente de cada fato, guarda o histórico e o motivo de cada mudança sem carregá-los à toa, e se mantém consistente quando os fatos mudam. Não usa *embeddings* nem banco vetorial: o agente lê os títulos das memórias e escolhe o que abrir, como na descoberta de *skills*. Fora do Claude Code, o acesso é por um servidor MCP local ou pela CLI.
 
 ## Sumário
 
