@@ -3,6 +3,57 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+## 16/12/2026 — E10: M10.5 (skill, pacote e documentação operacional) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.5 é intermediário |
+| Subagente | `effort` medium: especificação fechada (arquivos gerados, documentação) |
+| Tudo atendido | M10.5.1 a M10.5.3 e os 3 critérios com teste ou seção nomeados |
+| Suíte limpa | Reexecutada: 1407 passaram, 14 desmarcados, 55,8 s; cobertura total 99%, `package.py` 95%; códigos de saída da skill conferidos com `cli.py`; pacote sem chave nem caminho da máquina |
+| Nada a decidir | Nenhuma D-E10 aberta. Questões do subagente (tempo do `uv run` no `SessionEnd`, já medido em 0,32–0,41 s na M10.3; pasta do repositório na skill) vão às medições da M10.6 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.5`: sem `FALHA` |
+| Publicação | Commits `c981ad5` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos:** PRD E10 (§5.5, §5.6, §10, M10.5), `package.py`, `hooks.py`, `cli.py`, `registry.py`, README.
+
+**Implementação** (subagente Sonnet, esforço medium): `package.py` gera o pacote inteiro em `claude-code/`; `cli.py` ganha o *epilog* do `claude-code`; README ganha a seção "Uso no Claude Code".
+
+| Submilestone | Estado |
+|---|---|
+| M10.5.1 skill `memoria` | entregue (`skills/memoria/SKILL.md`, em inglês; gatilhos em português e inglês) |
+| M10.5.2 pacote global | entregue (marketplace, `plugin.json`, `hooks.json`, `.mcp.json`, agente, skill) |
+| M10.5.3 README | entregue (instalação, o que é gravado, registro, custo, riscos, desinstalar, regenerar) |
+
+**Evidências por critério**
+- Pacote regenerado idêntico ao versionado: `test_pacote_versionado_e_igual_ao_gerado` (6 arquivos, bytes; nada além do gerado); sem `ANTHROPIC_API_KEY=`, `sk-ant` nem caminho da máquina: `test_pacote_nao_contem_chave_da_api_nem_caminho_da_maquina`.
+- `--help` e README: `test_help_do_claude_code_cita_acoes_e_o_aviso_dos_segredos`; README lista os comandos novos e os riscos da §10.
+- Suíte rápida: 1407 passed; cobertura total 99%, `package.py` 95%; ruff check e format limpos.
+
+**Ensaio de fumaça** (plano do Claude Code, `--plugin-dir`, cópia do `home6` com 33 `head`s, modelo de extração inválido)
+- Resposta: "US$ 2" (memória 21, `event` 4). A primeira delegação falhou por MCP ainda não conectado (achado 21); o agente principal tentou de novo na mesma execução e funcionou.
+- `CHECK`: na transcrição do subagente, o texto "Before I accept it, check your answer" chegou como instrução de usuário (linha 25) logo depois do bloqueio do `SubagentStop`.
+- Contexto: `additionalContext` "Today is 2026-12-16. The memory has 33 heads."
+- Registro `claude-code.jsonl`: `recovery`/`nothing_new` (0 sessões; só marcou) e `session-end`/`failed` com `code` `LLMError`, sem texto.
+
+**`plugin validate`:** `claude-code/llm-memory` e `claude-code` passam (a pasta do plugin só avisa de ícone e licença do diretório; o marketplace pediu `description`, acrescentada). `marketplace add`, `install --scope user`, `list` e `uninstall` testados com `CLAUDE_CONFIG_DIR` do rascunho; a configuração real não foi tocada.
+
+**Decisões e desvios**
+- Marketplace com `owner` e `author` genéricos (`llm-memory`), sem nome nem e-mail de pessoa.
+- `llm-memory-hook` com evento inválido ou sem argumento já imprime o uso e sai 0 (regra "hook sempre sai 0"); mantido.
+- Os comandos usam `uv run`, que acrescenta tempo de partida ao `SessionEnd` (limite de 1,5 s): o ensaio gravou a linha `session-end`, mas o tempo fica para a M10.6.
+- README: o pacote não traz o ícone nem a licença que o `validate` sugere para o diretório oficial; não se aplica ao uso local.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.6 (instalação real e uso por 3 dias úteis), que precisa do responsável.
+
+---
+
 ## 16/12/2026 — E10: M10.4 (leitura e conferência pelo subagente) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente).

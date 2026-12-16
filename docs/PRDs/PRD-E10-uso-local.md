@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **M10.4 concluída e aprovada por critérios** (16/12/2026): subagente `memoria` e conferência imposta por hook; próximo: M10.5 (skill, pacote e documentação). Antes: **M10.3 aprovada por critérios** (16/12/2026). |
+| Status | **M10.5 concluída e aprovada por critérios** (16/12/2026): skill, pacote do plugin e README; próximo: M10.6 (instalação, uso real por 3 dias úteis e encerramento). Antes: **M10.4 aprovada por critérios** (16/12/2026). |
 
 ---
 
@@ -166,6 +166,7 @@ A resposta conferida vai ao agente principal, não ao responsável; o agente pri
 - **Integridade**: `llm-memory check` e a leitura dos códigos de saída; `consolidate` quando houver `pending`.
 - *M10.1:* permissões por D-E10-13: só as 4 ferramentas de leitura em `permissions.allow`; `ingest_event` pede confirmação a cada gravação explícita.
 - A leitura não está na skill: vai ao subagente (§5.4).
+- *M10.5:* o pacote inteiro (marketplace `llm-memory-local`, plugin, hooks, `.mcp.json`, subagente e skill) sai de `claude_code/package.py`; a skill dá os códigos de saída do `check` (0, 1, 3) e do `consolidate` (0, 6), pede `occurred_at` em ISO 8601 quando conhecido e manda a leitura ao subagente. O `.mcp.json` não leva `env`: `LLM_MEMORY_HOME` vem do ambiente do usuário.
 
 ### 5.6 Segurança e robustez
 
@@ -265,19 +266,19 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 ### M10.5 — Skill, empacotamento e documentação operacional
 
-- [ ] **M10.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M10.5 aprovado** (16/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M10.5.1** — Skill `memoria` (§5.5)
-- [ ] **M10.5.2** — Pacote global (D-E10-9) com subagente, skill, hooks e registro do MCP
-- [ ] **M10.5.3** — README: instalação, configuração, o que é gravado e o que não é, registro da integração, custo esperado
+- [x] **M10.5.1** — Skill `memoria` (§5.5) *`test_skill_cobre_as_tres_operacoes_e_nao_le`*
+- [x] **M10.5.2** — Pacote global (D-E10-9) com subagente, skill, hooks e registro do MCP *`test_pacote_versionado_e_igual_ao_gerado`, `test_hooks_chamam_o_llm_memory_hook_de_cada_evento`, `test_mcp_registra_o_servidor_sem_env`*
+- [x] **M10.5.3** — README: instalação, configuração, o que é gravado e o que não é, registro da integração, custo esperado *seção “Uso no Claude Code” do `README.md`*
 
 **Critérios de aprovação**
 
-- [ ] Pacote regenerado é idêntico ao versionado (teste)
-- [ ] `--help` e README citam os novos comandos e os riscos da §10 que ficam com o usuário (segredos gravados como estão)
-- [ ] Lint, formatação, suíte rápida e cobertura ≥ 90%
+- [x] Pacote regenerado é idêntico ao versionado (teste) *`test_pacote_versionado_e_igual_ao_gerado`, `test_pacote_nao_contem_chave_da_api_nem_caminho_da_maquina`*
+- [x] `--help` e README citam os novos comandos e os riscos da §10 que ficam com o usuário (segredos gravados como estão) *`test_help_do_claude_code_cita_acoes_e_o_aviso_dos_segredos`; README, “Riscos que ficam com o usuário”*
+- [x] Lint, formatação, suíte rápida e cobertura ≥ 90% *`ruff check`, `ruff format --check`, `pytest -m "not slow"`*
 
 ### M10.6 — Uso real e encerramento
 
@@ -287,7 +288,7 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 - [ ] **M10.6.1** — Instalação nesta máquina com `LLM_MEMORY_HOME` global
 - [ ] **M10.6.2** — Uso real por 3 dias úteis (D-E10-1), registro da integração lido ao fim de cada dia
-- [ ] **M10.6.3** — Medições: sessões gravadas sobre sessões encerradas, `event`s duplicados, `check`, `pending`, parcela de `memory` dita pelo assistente, delegações ao `memoria`, conferências feitas, respostas conferidas pelo responsável, custo por dia
+- [ ] **M10.6.3** — Medições (*M10.5:* incluir o tempo do `SessionEnd` com `uv run` e se a skill acha a pasta do repositório para `check` e `consolidate`): sessões gravadas sobre sessões encerradas, `event`s duplicados, `check`, `pending`, parcela de `memory` dita pelo assistente, delegações ao `memoria`, conferências feitas, respostas conferidas pelo responsável, custo por dia
 - [ ] **M10.6.4** — Suíte inteira com os lentos; PRD mãe; Definition of Done
 
 **Critérios de aprovação**
