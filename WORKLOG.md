@@ -4,9 +4,27 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
-## 15/12/2026 — E9 (escala) em andamento: entradas em [docs/worklog/WORKLOG-E9-escala.md](docs/worklog/WORKLOG-E9-escala.md)
+## 15/12/2026 — E9 concluída: M9.7 aprovada, merge e tag `e9-escala`
 
-As entradas da E9 (PRD, M9.1 a M9.7.2, D-E9-15 a D-E9-17, fix do custo por `event`) foram movidas sem alteração para o arquivo da etapa. A entrada de encerramento da E9 virá aqui.
+**Branch:** `e9/escala` → `feat/memoria-llm`.
+
+**Documentos abertos antes da tarefa:** `references/modelo-worklog.md` §5; M9.7 e §8 do PRD da E9; cabeçalho e §13.4 do PRD mãe.
+
+O responsável: “aceito o desvio, aprovo a M9.7 e autorizo o encerramento”.
+
+| Item | Registro |
+|---|---|
+| M9.7 | Aprovada: 3 perguntas do `longmemeval_m` (170 sessões); `agent_checked` 3 × `compacted` 2 × `raw_truncated` 0 × `flat_dated` 3; meta (a) 1,27 e 1,45; desvio aceito na meta (b) (34,0 mil *tokens* em `4f54b7c9`) |
+| Definition of Done | Assinada; itens marcados com evidência; credencial 0 ocorrências; *hash* do dataset inalterado |
+| PRDs | Status do PRD E9 (“E9 concluída”); PRD mãe v1.60: situação das etapas, resultado, lições e desvios da E9 |
+| Merge e tag | Aprovação `5b9b720`; merge `--no-ff` `4471a7b` em `feat/memoria-llm`; tag anotada `e9-escala` no merge; `e9/escala` avançada até `feat/memoria-llm`; sem push (sem remoto, D23) |
+| Gasto real da E9 | ≈ US$ 11,01 (D19): M9.1.4 0,02; piloto 3,78; M9.7.2 7,21 |
+
+Entradas da E9: [docs/worklog/WORKLOG-E9-escala.md](docs/worklog/WORKLOG-E9-escala.md).
+
+Pendente: `README.md` fora do git (decisão do responsável); PRD da E9 com 53 KB (acima de 50 KB).
+
+Próximo: a definir pelo responsável (candidatos: `consolidation` medida com e sem, num conjunto com muitas atualizações do mesmo fato; extração sem as falas do assistente); uma nova etapa começa pelo PRD, aprovado antes de qualquer código.
 
 ---
 
