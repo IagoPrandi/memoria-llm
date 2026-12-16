@@ -1,61 +1,63 @@
 # llm-memory
 
-Memória persistente para AI Agents.
+**English** | [Português (Brasil)](README.pt-BR.md)
 
-O `llm-memory` é uma memória de longo prazo inspirada na divisão entre consciente e subconsciente. No consciente (a `surface`) ficam as memórias que são verdade hoje, de acesso fácil ao agente. As memórias superadas ou desatualizadas descem para o subconsciente (as `depths`), abaixo da superfície, e só são consultadas quando necessário. Cada memória nasce de um acontecimento e guarda os trechos que a justificam (os gatilhos). Só entra na janela de contexto o que a pergunta exige, o que usa o contexto com mais eficiência e torna a recuperação dos fatos mais consistente.
+Persistent memory for AI Agents.
 
-Acontecimentos, gatilhos e memórias do subconsciente nunca mudam, o que garante registro contínuo, integridade e continuidade da informação. Isso também reduz o esforço de manutenção: só as pontas de cada árvore de memórias (os `head`s) precisam de cuidado.
+`llm-memory` is a long-term memory inspired by the split between the conscious and the subconscious. The conscious (the `surface`) holds the memories that are true today, easy for the agent to reach. Superseded or outdated memories sink into the subconscious (the `depths`), below the surface, and are consulted only when needed. Each memory is born from an event and keeps the excerpts that justify it (the triggers). Only what the question requires enters the context window, which uses context more efficiently and makes fact retrieval more consistent.
 
-## Sumário
+Events, triggers and memories in the depths never change, which guarantees continuous records, integrity and continuity of information. It also reduces maintenance effort: only the tips of each memory tree (the `head`s) need care.
+
+## Table of contents
 
 - [llm-memory](#llm-memory)
-  - [Sumário](#sumário)
-  - [Arquitetura](#arquitetura)
-    - [Conceitos](#conceitos)
-    - [Fluxo](#fluxo)
-    - [Memória global no Claude Code](#memória-global-no-claude-code)
-    - [Armazenamento e integridade](#armazenamento-e-integridade)
-    - [Organização do código](#organização-do-código)
-  - [Resultados nos benchmarks](#resultados-nos-benchmarks)
-    - [Bases pequenas (≈ 13 sessões por pergunta)](#bases-pequenas--13-sessões-por-pergunta)
-    - [Histórico grande (170 sessões, ≈ 600 mil *tokens* por pergunta)](#histórico-grande-170-sessões--600-mil-tokens-por-pergunta)
-    - [Custo](#custo)
-  - [Requisitos](#requisitos)
-  - [Instalação](#instalação)
-  - [Configuração](#configuração)
-  - [Uso no Claude Code](#uso-no-claude-code)
-    - [Instalação](#instalação-1)
-    - [O que é gravado](#o-que-é-gravado)
-    - [Registro da integração](#registro-da-integração)
-    - [Como usar](#como-usar)
-    - [Riscos que ficam com o usuário](#riscos-que-ficam-com-o-usuário)
-    - [Desinstalar e regenerar](#desinstalar-e-regenerar)
-  - [Uso pela CLI](#uso-pela-cli)
-  - [Desenvolvimento](#desenvolvimento)
-  - [Documentação](#documentação)
-  - [Suporte e contato](#suporte-e-contato)
-  - [Contribuindo](#contribuindo)
-  - [Licença](#licença)
+  - [Table of contents](#table-of-contents)
+  - [Architecture](#architecture)
+    - [Concepts](#concepts)
+    - [Flow](#flow)
+    - [Global memory in Claude Code](#global-memory-in-claude-code)
+    - [Storage and integrity](#storage-and-integrity)
+    - [Code layout](#code-layout)
+  - [Benchmark results](#benchmark-results)
+    - [Small datasets (≈ 13 sessions per question)](#small-datasets--13-sessions-per-question)
+    - [Large history (170 sessions, ≈ 600k *tokens* per question)](#large-history-170-sessions--600k-tokens-per-question)
+    - [Cost](#cost)
+  - [Requirements](#requirements)
+  - [Installation](#installation)
+  - [Configuration](#configuration)
+  - [Usage in Claude Code](#usage-in-claude-code)
+    - [Setup](#setup)
+    - [What is recorded](#what-is-recorded)
+    - [Integration log](#integration-log)
+    - [How to use](#how-to-use)
+    - [Risks that stay with the user](#risks-that-stay-with-the-user)
+    - [Uninstall and regenerate](#uninstall-and-regenerate)
+  - [Usage from the CLI](#usage-from-the-cli)
+  - [Development](#development)
+  - [Documentation](#documentation)
+  - [Support and contact](#support-and-contact)
+  - [Contributing](#contributing)
+  - [License](#license)
 
-## Arquitetura
+## Architecture
 
-### Conceitos
+### Concepts
 
-| Termo | O que é |
+| Term | What it is |
 |---|---|
-| `event` | Texto completo de um acontecimento (uma conversa, por exemplo), guardado como chegou, com `occurred_at` e `source`. Nunca muda. |
-| `memory` | Um fato extraído de um `event`: um `title` em inglês (frase sujeito-verbo-objeto que se sustenta sozinha) e os seus `trigger`s. |
-| `trigger` | Ligação `event` ⇅ `memory`: os trechos literais (`excerpts`) do `event` que justificam o `title`, conferidos por código, e uma `description` telegráfica desses trechos. |
-| `previous` | Ligação `memory` → `memory` que ela torna obsoleta ou refina. As `memory` formam árvores: no máximo uma `previous`, vários sucessores. |
-| `head` | Folha de uma árvore: o estado vigente. Os `head`s formam a `surface`; o resto fica nas `depths`. |
+| `event` | Full text of an occurrence (a conversation, for example), stored as it arrived, with `occurred_at` and `source`. Never changes. |
+| `memory` | A fact extracted from an `event`: a `title` in English (a subject-verb-object sentence that stands on its own) and its `trigger`s. |
+| `trigger` | `event` ⇅ `memory` link: the literal excerpts (`excerpts`) of the `event` that justify the `title`, verified by code, and a telegraphic `description` of those excerpts. |
+| `previous` | `memory` → `memory` link to the memory it makes obsolete or refines. `memory` items form trees: at most one `previous`, several successors. |
+| `head` | Leaf of a tree: the current state. The `head`s form the `surface`; the rest stays in the `depths`. |
 
-Antigo e novo são relações entre `memory`, não datas: as datas são só metadados e não entram em nenhuma decisão.
+Old and new are relations between `memory` items, not dates: dates are only metadata and take part in no decision.
 
-### Fluxo
+### Flow
 
 ```mermaid
 flowchart LR
-  A[Agente / CLI] -->|ingest_event| I[ingestion]
+  A[Agent / CLI] -->|ingest_event| I[ingestion]
   I -->|event, triggers| DB[(SQLite: depths)]
   I -->|pending head| H[(SQLite heads: surface)]
   H --> C[consolidation]
@@ -67,151 +69,151 @@ flowchart LR
   R --> DB
 ```
 
-1. **`ingestion`** (Claude Haiku 5.5): extrai de 0 a N `memory` de cada `event`. O código confere que cada `excerpt` aparece literalmente no texto. Cada `memory` nova vira um `head` `pending`.
-2. **`consolidation`** (Claude Sonnet 5.5): compara o `title` novo com os `head`s e decide um resultado, gravado numa transação com o registro da decisão. Roda depois de cada `ingest` e sob demanda; erro do LLM deixa a `memory` `pending`.
+1. **`ingestion`** (Claude Haiku 5.5): extracts 0 to N `memory` items from each `event`. Code verifies that each `excerpt` appears literally in the text. Each new `memory` becomes a `pending` `head`.
+2. **`consolidation`** (Claude Sonnet 5.5): compares the new `title` with the `head`s and decides on an outcome, recorded in one transaction together with the decision log. It runs after every `ingest` and on demand; an LLM error leaves the `memory` `pending`.
 
-   | Resultado | Efeito |
+   | Outcome | Effect |
    |---|---|
-   | `merge` | Mesma coisa que um `head`: o `event` passa a ser dele. |
-   | `supersede` | Torna o `head` obsoleto: aponta para ele por `previous`, e ele desce para as `depths`. |
-   | `branch` | Relacionada, sem tornar nada obsoleto: novo ramo. |
-   | `late event` | Corresponde a uma `memory` antiga: vai `isolated` para as `depths`. |
-   | `new root` | Sem relação: nova árvore. |
-3. **Leitura por seleção:** o agente lê `list_heads()`, abre só a `memory` relevante com `open_memory(id)` e, se precisar do passado, segue `previous` um salto por vez. Acima de 150 `head`s, em vez da lista, usa `search_heads` (busca por palavras no `title` e nos `trigger`s).
-4. **Conferência** (`llm-memory ask`): depois da resposta inicial, um turno obrigatório verifica se cada parte responde ao que foi perguntado. No limite de turnos não há resposta: a resposta não conferida nunca é devolvida.
+   | `merge` | Same thing as a `head`: the `event` becomes part of it. |
+   | `supersede` | Makes the `head` obsolete: points to it through `previous`, and it sinks into the `depths`. |
+   | `branch` | Related, without making anything obsolete: new branch. |
+   | `late event` | Matches an older `memory`: goes `isolated` into the `depths`. |
+   | `new root` | Unrelated: new tree. |
+3. **Selective reading:** the agent reads `list_heads()`, opens only the relevant `memory` with `open_memory(id)` and, if it needs the past, follows `previous` one hop at a time. Above 150 `head`s, instead of the list it uses `search_heads` (keyword search over the `title` and the `trigger`s).
+4. **Verification** (`llm-memory ask`): after the initial answer, a mandatory turn checks that each part answers what was asked. When the turn limit is reached there is no answer: an unverified answer is never returned.
 
-### Memória global no Claude Code
+### Global memory in Claude Code
 
-Uma única memória por usuário, em `LLM_MEMORY_HOME`, compartilhada por todos os projetos. O plugin só liga as peças acima ao Claude Code; extração, `consolidation`, leitura e esquema são os mesmos.
+A single memory per user, in `LLM_MEMORY_HOME`, shared by all projects. The plugin only connects the pieces above to Claude Code; extraction, `consolidation`, reading and schema are the same.
 
 ```mermaid
 flowchart LR
-  S[Sessão do Claude Code] -->|PreCompact, SessionEnd, SessionStart| HK[llm-memory-hook]
-  HK -->|segundo plano| REC[record / recover]
-  REC -->|User: e Assistant:| ING[ingestion e consolidation]
-  ING --> DB[(memory.db global)]
-  P[Pergunta sobre o passado] --> M[subagente memoria]
-  M -->|ferramentas de leitura| MCP[servidor MCP]
+  S[Claude Code session] -->|PreCompact, SessionEnd, SessionStart| HK[llm-memory-hook]
+  HK -->|background| REC[record / recover]
+  REC -->|User: and Assistant:| ING[ingestion and consolidation]
+  ING --> DB[(global memory.db)]
+  P[Question about the past] --> M[memoria subagent]
+  M -->|read tools| MCP[MCP server]
   MCP --> DB
-  W["lembre que..."] -->|skill memoria| MCP
+  W["remember that..."] -->|memoria skill| MCP
 ```
 
-- **Gravação:** hooks gravam só as falas do usuário e o texto do assistente, em segundo plano e sem nunca interromper a sessão. A posição já gravada fica no `source` do `event`, e uma trava de arquivo permite uma escrita por vez, então nada é gravado duas vezes.
-- **Leitura:** o subagente `memoria` usa o mesmo *harness* do `ask`. O hook `SubagentStop` impõe a conferência antes da resposta.
-- **Operação:** a *skill* `memoria`, opcional, grava na hora o que o usuário pedir e roda `check` e `consolidate`.
+- **Recording:** hooks record only the user's messages and the assistant's text, in the background and never interrupting the session. The already-recorded position is kept in the `event`'s `source`, and a file lock allows one write at a time, so nothing is recorded twice.
+- **Reading:** the `memoria` subagent uses the same *harness* as `ask`. The `SubagentStop` hook enforces the verification before the answer.
+- **Operation:** the optional `memoria` *skill* records on the spot whatever the user asks and runs `check` and `consolidate`.
 
-### Armazenamento e integridade
+### Storage and integrity
 
-Tudo fica num único `memory.db` (SQLite), numa pasta fora do repositório. Cada gravação é uma transação: uma queda deixa o estado anterior. `event`s, `trigger`s e `memory` das `depths` nunca mudam. `llm-memory check` verifica a integridade sem alterar nada.
+Everything lives in a single `memory.db` (SQLite), in a folder outside the repository. Each write is a transaction: a crash leaves the previous state. `event`s, `trigger`s and `memory` items in the `depths` never change. `llm-memory check` verifies integrity without changing anything.
 
-### Organização do código
+### Code layout
 
 ```text
 src/llm_memory/
-├── storage/        SQLite, ids, transações, check
-├── ingestion/      extração, conferência dos excerpts e da description
-├── consolidation/  passos 1–3 e os cinco resultados
+├── storage/        SQLite, ids, transactions, check
+├── ingestion/      extraction, verification of excerpts and description
+├── consolidation/  steps 1–3 and the five outcomes
 ├── read/           list_heads, open_memory, open_event
-├── evaluation/     conjunto LongMemEval, condições, juiz, custo
-├── harness.py      leitura e conferência antes de responder
-├── llm.py          cliente da API da Anthropic e cliente falso para testes
-├── mcp_server.py   servidor MCP (stdio)
-├── claude_code/    gravação das sessões, hooks e geração do pacote do Claude Code
+├── evaluation/     LongMemEval dataset, conditions, judge, cost
+├── harness.py      reading and verification before answering
+├── llm.py          Anthropic API client and fake client for tests
+├── mcp_server.py   MCP server (stdio)
+├── claude_code/    session recording, hooks and Claude Code package generation
 └── cli.py
 
-claude-code/        pacote do Claude Code (marketplace local e plugin `llm-memory`), gerado
+claude-code/        Claude Code package (local marketplace and `llm-memory` plugin), generated
 ```
 
-## Resultados nos benchmarks
+## Benchmark results
 
-Medidos no [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (versão *cleaned*), com juiz Claude Sonnet 5.5.
+Measured on [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (*cleaned* version), with Claude Sonnet 5.5 as the judge.
 
-**Condições comparadas:** `agent_checked` é a memória (leitura pelas ferramentas MCP e conferência, como no `llm-memory ask`); `flat_dated` traz todas as memórias extraídas, datadas e sem árvore; `compacted` traz o histórico bruto resumido antes de passar de 150 mil *tokens*; `raw_truncated` traz só as sessões mais recentes que cabem em 150 mil *tokens*.
+**Conditions compared:** `agent_checked` is the memory (reading through the MCP tools and verification, as in `llm-memory ask`); `flat_dated` brings all extracted memories, dated and without a tree; `compacted` brings the raw history summarized before it exceeds 150k *tokens*; `raw_truncated` brings only the most recent sessions that fit in 150k *tokens*.
 
-### Bases pequenas (≈ 13 sessões por pergunta)
+### Small datasets (≈ 13 sessions per question)
 
-| Perguntas | `flat_dated` | memória (`agent_checked`) |
+| Questions | `flat_dated` | memory (`agent_checked`) |
 |---|---|---|
-| 14 perguntas | 14 | 14 |
+| 14 questions | 14 | 14 |
 | 8 *multi-session* | 7 | 7 |
-| 15 inéditas, 3 tipos | 14 | **15** |
+| 15 unseen, 3 types | 14 | **15** |
 
-### Histórico grande (170 sessões, ≈ 600 mil *tokens* por pergunta)
+### Large history (170 sessions, ≈ 600k *tokens* per question)
 
-| | Memória | `flat_dated` | `compacted` | `raw_truncated` |
+| | Memory | `flat_dated` | `compacted` | `raw_truncated` |
 |---|---|---|---|---|
-| Acertos em 3 perguntas | **3** | 3 | 2 | 0 |
-| *Tokens* lidos por resposta | 13 a 34 mil | 65 a 69 mil | 13 a 105 mil | ≈ 150 mil |
-| Custo por resposta (US$) | **0,047** | 0,136 | 0,093 | 0,301 |
+| Correct answers in 3 questions | **3** | 3 | 2 | 0 |
+| *Tokens* read per answer | 13k to 34k | 65k to 69k | 13k to 105k | ≈ 150k |
+| Cost per answer (US$) | **0.047** | 0.136 | 0.093 | 0.301 |
 
-### Custo
+### Cost
 
-| Item | Estimativa (US$) |
+| Item | Estimate (US$) |
 |---|---|
-| Gravar uma sessão do Claude Code (extração e `consolidation`) | ≈ 0,011, subindo com o número de `head`s |
-| `consolidation` por sessão, com 601 a 900 `head`s | ≈ 0,011 (até 60 `head`s: 0,004) |
-| Montar a memória de 170 sessões | ≈ 1,8 (uma vez) |
-| Responder uma pergunta com a memória | ≈ 0,047 |
-| Ler pelo subagente `memoria` no Claude Code | 0 (roda no plano do Claude Code) |
+| Recording one Claude Code session (extraction and `consolidation`) | ≈ 0.011, growing with the number of `head`s |
+| `consolidation` per session, with 601 to 900 `head`s | ≈ 0.011 (up to 60 `head`s: 0.004) |
+| Building the memory of 170 sessions | ≈ 1.8 (one time) |
+| Answering one question with the memory | ≈ 0.047 |
+| Reading through the `memoria` subagent in Claude Code | 0 (runs on the Claude Code plan) |
 
-## Requisitos
+## Requirements
 
-- Windows (plataforma principal e a única em que a suíte é rodada).
-- [uv](https://docs.astral.sh/uv/), que instala o Python 3.13 fixado em `.python-version` (o projeto aceita Python 3.12 ou superior).
-- Uma chave da API da Anthropic, para `ingest`, `consolidate`, `ask` e `eval`. `check` e a leitura pelo servidor MCP não chamam a API.
+- Windows (main platform and the only one on which the test suite is run).
+- [uv](https://docs.astral.sh/uv/), which installs the Python 3.13 pinned in `.python-version` (the project accepts Python 3.12 or later).
+- An Anthropic API key, for `ingest`, `consolidate`, `ask` and `eval`. `check` and reading through the MCP server do not call the API.
 
-## Instalação
+## Installation
 
-Na pasta do repositório (não há remoto para clonar):
+In the repository folder (there is no remote to clone from):
 
 ```bash
 uv sync
 uv run llm-memory --version
 ```
 
-Saída esperada:
+Expected output:
 
 ```text
 0.1.0
 ```
 
-## Configuração
+## Configuration
 
-| Variável | Obrigatória | Padrão | Uso |
+| Variable | Required | Default | Use |
 |---|---|---|---|
-| `LLM_MEMORY_HOME` | sim, exceto no `eval` | — | Caminho absoluto da pasta dos dados (`memory.db`), fora do repositório. |
-| `ANTHROPIC_API_KEY` | sim, para chamar a API | — | Lida do ambiente ou do `.env` na raiz do repositório (`ANTHROPIC_API_KEY=...`); o ambiente vence. O valor nunca aparece em mensagem. |
-| `LLM_MEMORY_EXTRACTION_MODEL` | não | `claude-haiku-5-5` | Modelo da extração. |
-| `LLM_MEMORY_CONSOLIDATION_MODEL` | não | `claude-sonnet-5-5` | Modelo da `consolidation`. |
-| `LLM_MEMORY_ANSWER_MODEL` | não | `claude-sonnet-5-5` | Modelo que responde no `ask`. |
+| `LLM_MEMORY_HOME` | yes, except for `eval` | — | Absolute path of the data folder (`memory.db`), outside the repository. |
+| `ANTHROPIC_API_KEY` | yes, to call the API | — | Read from the environment or from the `.env` at the repository root (`ANTHROPIC_API_KEY=...`); the environment wins. The value never appears in any message. |
+| `LLM_MEMORY_EXTRACTION_MODEL` | no | `claude-haiku-5-5` | Extraction model. |
+| `LLM_MEMORY_CONSOLIDATION_MODEL` | no | `claude-sonnet-5-5` | `consolidation` model. |
+| `LLM_MEMORY_ANSWER_MODEL` | no | `claude-sonnet-5-5` | Model that answers in `ask`. |
 
-O `.env` está no `.gitignore`; nunca o versione.
+`.env` is in `.gitignore`; never commit it.
 
-No Claude Code, `LLM_MEMORY_HOME` é uma pasta global, definida no ambiente do usuário (veja [Uso no Claude Code](#uso-no-claude-code)).
+In Claude Code, `LLM_MEMORY_HOME` is a global folder, set in the user's environment (see [Usage in Claude Code](#usage-in-claude-code)).
 
-## Uso no Claude Code
+## Usage in Claude Code
 
-Devido a limitações de integração com Claude Desktop (e similares), a memória funciona somente no Claude Code (em outros harness não foi testado). Um plugin local liga a memória ao Claude Code: grava todas as sessões sozinho e responde perguntas sobre o passado por um subagente `memoria`. Uma *skill* opcional grava na hora o que você pedir. O plugin leva subagente, *skill*, *hooks* e o registro do servidor MCP num pacote só, instalado para o usuário e desinstalável de uma vez.
+Because of integration limitations with Claude Desktop (and similar), the memory works only in Claude Code (other harnesses were not tested). A local plugin connects the memory to Claude Code: it records every session on its own and answers questions about the past through a `memoria` subagent. An optional *skill* records on the spot whatever you ask. The plugin bundles subagent, *skill*, *hooks* and the MCP server registration in a single package, installed for the user and removable in one step.
 
-### Instalação
+### Setup
 
-1. Na pasta do repositório: `uv sync`.
-2. Defina `LLM_MEMORY_HOME` como variável de ambiente do usuário, com uma pasta global fora de qualquer repositório. No Windows (vale para novos terminais):
+1. In the repository folder: `uv sync`.
+2. Set `LLM_MEMORY_HOME` as a user environment variable, pointing to a global folder outside any repository. On Windows (applies to new terminals):
 
    ```bash
-   setx LLM_MEMORY_HOME "C:\Users\<usuário>\llm-memory-data"
+   setx LLM_MEMORY_HOME "C:\Users\<user>\llm-memory-data"
    ```
 
-   Em POSIX, `export LLM_MEMORY_HOME=~/llm-memory-data` no perfil do *shell*. A chave `ANTHROPIC_API_KEY` fica no ambiente ou no `.env` do repositório; o pacote não a contém.
-3. Registre o marketplace local e instale o plugin:
+   On POSIX, `export LLM_MEMORY_HOME=~/llm-memory-data` in the *shell* profile. The `ANTHROPIC_API_KEY` key stays in the environment or in the repository's `.env`; the package does not contain it.
+3. Register the local marketplace and install the plugin:
 
    ```bash
-   claude plugin marketplace add <repositório>/claude-code
+   claude plugin marketplace add <repository>/claude-code
    claude plugin install llm-memory@llm-memory-local --scope user
    ```
 
-   O Claude Code passa a referenciar a pasta do repositório, sem copiá-la.
-4. Libere sem pedir confirmação só as quatro ferramentas de leitura, em `permissions.allow` do `~/.claude/settings.json`. `ingest_event` continua pedindo confirmação a cada uso:
+   Claude Code then references the repository folder, without copying it.
+4. Allow without a confirmation prompt only the four read tools, in `permissions.allow` of `~/.claude/settings.json`. `ingest_event` keeps asking for confirmation on every use:
 
    ```json
    {
@@ -226,100 +228,100 @@ Devido a limitações de integração com Claude Desktop (e similares), a memór
    }
    ```
 
-5. Reinicie o Claude Code.
-6. Confira: encerre uma sessão curta e leia a última linha de `claude-code.jsonl`, na pasta de `LLM_MEMORY_HOME` (`result` `recorded`); depois rode `uv run llm-memory check` (código 0). Os hooks e o servidor MCP rodam por `uv run --directory <repositório>`, então o repositório precisa continuar na mesma pasta.
+5. Restart Claude Code.
+6. Check: end a short session and read the last line of `claude-code.jsonl`, in the `LLM_MEMORY_HOME` folder (`result` `recorded`); then run `uv run llm-memory check` (exit code 0). The hooks and the MCP server run through `uv run --directory <repository>`, so the repository must stay in the same folder.
 
-### O que é gravado
+### What is recorded
 
-Gravado: as falas do usuário e o texto do assistente. Não é gravado: saída e chamadas de ferramenta, raciocínio, imagens, as marcas que o Claude Code injeta (inclusive `scheduled-task`) e as transcrições de subagentes. O conteúdo colado (`pasted_content`) entra sem a marca. Sessões anteriores à instalação não entram.
+Recorded: the user's messages and the assistant's text. Not recorded: tool output and calls, reasoning, images, the markers Claude Code injects (including `scheduled-task`) and subagent transcripts. Pasted content (`pasted_content`) is recorded without the marker. Sessions that predate the installation are not included.
 
-Quando grava: antes de cada compactação (`PreCompact`), no fim da sessão (`SessionEnd`) e, ao abrir uma sessão (`SessionStart`), recupera as transcrições de sessões que terminaram sem o hook. A gravação roda em segundo plano e consolida em seguida.
+When it records: before each compaction (`PreCompact`), at the end of the session (`SessionEnd`) and, when a session opens (`SessionStart`), it recovers the transcripts of sessions that ended without the hook. Recording runs in the background and consolidates right after.
 
-### Registro da integração
+### Integration log
 
-Cada gravação e cada recuperação acrescenta uma linha a `claude-code.jsonl`, em `LLM_MEMORY_HOME`, com `result` `recorded`, `nothing_new`, `no_memory` ou `failed` e contagens. Nunca traz texto da conversa. Falha vai só ao registro; a sessão segue normalmente.
+Each recording and each recovery appends a line to `claude-code.jsonl`, in `LLM_MEMORY_HOME`, with `result` `recorded`, `nothing_new`, `no_memory` or `failed` and counts. It never contains conversation text. A failure goes only to the log; the session continues normally.
 
-### Como usar
+### How to use
 
-Depois de instalado, não há nada a fazer para gravar: toda sessão é gravada sozinha. Basta trabalhar e perguntar.
+Once installed, there is nothing to do to record: every session is recorded automatically. Just work and ask.
 
-- **Perguntar:** pergunte normalmente. O agente principal delega ao subagente `memoria`, que lê a memória, confere a resposta e a devolve.
-- **Corrigir:** diga o fato novo em uma sessão ("agora moro em X"). Ele é gravado como qualquer fala e a `consolidation` decide se substitui o antigo. Nada é editado nem apagado.
-- **Gravar na hora (opcional):** "lembre que..." grava a fala na hora, sem esperar o fim da sessão, pela *skill* `memoria`.
-- **Integridade (opcional):** peça à *skill* um `check`, ou um `consolidate` se houver `pending`.
+- **Ask:** ask normally. The main agent delegates to the `memoria` subagent, which reads the memory, verifies the answer and returns it.
+- **Correct:** state the new fact in a session ("I now live in X"). It is recorded like any other message and `consolidation` decides whether it replaces the old one. Nothing is edited or deleted.
+- **Record on the spot (optional):** "remember that..." records the message immediately, without waiting for the end of the session, through the `memoria` *skill*.
+- **Integrity (optional):** ask the *skill* for a `check`, or a `consolidate` if there are `pending` items.
 
-### Riscos que ficam com o usuário
+### Risks that stay with the user
 
-- Segredo ou dado pessoal colado numa sessão fica gravado como está, para sempre: o `event` não muda e não há esquecimento.
-- O assistente pode repetir um valor antigo lido da memória, e ele volta como fala nova.
-- A primeira delegação ao `memoria` numa sessão nova pode falhar, porque o servidor MCP leva cerca de 5 s para conectar; o agente principal tenta de novo.
-- Se o agente principal não delegar, peça "use o agente memoria".
-- As transcrições do Claude Code somem em 30 dias; o que não foi gravado antes se perde.
+- A secret or personal data pasted into a session stays recorded as is, forever: the `event` does not change and there is no forgetting.
+- The assistant may repeat an old value read from the memory, and it comes back as a new message.
+- The first delegation to `memoria` in a new session may fail, because the MCP server takes about 5 s to connect; the main agent tries again.
+- If the main agent does not delegate, ask "use the memoria agent".
+- Claude Code transcripts disappear after 30 days; whatever was not recorded before then is lost.
 
-### Desinstalar e regenerar
+### Uninstall and regenerate
 
 ```bash
 claude plugin uninstall llm-memory@llm-memory-local
 claude plugin marketplace remove llm-memory-local
 ```
 
-Remova também as quatro linhas de `permissions.allow`. Os dados em `LLM_MEMORY_HOME` ficam. Depois de mudar o texto de leitura do `harness`, regenere o pacote versionado (um teste confere que ele é idêntico ao gerado):
+Also remove the four `permissions.allow` lines. The data in `LLM_MEMORY_HOME` stays. After changing the `harness` reading text, regenerate the versioned package (a test checks that it is identical to the generated one):
 
 ```bash
 uv run python -m llm_memory.claude_code.package
 ```
 
-## Uso pela CLI
+## Usage from the CLI
 
-Uso secundário: o uso diário é pelo Claude Code, acima.
+Secondary use: daily use is through Claude Code, above.
 
 ```bash
 uv run llm-memory --help
 ```
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `ingest FILE` | Ingere uma conversa (arquivo de texto ou `-` para *stdin*) e consolida. Opções: `--source`, `--occurred-at ISO8601`. |
-| `consolidate` | Consolida as `memory` `pending`. |
-| `check` | Verifica a integridade da memória sem alterar nada. |
-| `ask QUESTION` | Responde a partir da memória, com conferência antes de imprimir. Opção: `--date YYYY-MM-DD` (a data que o modelo toma como hoje). |
-| `serve` | Inicia o servidor MCP por stdio, com `list_heads`, `search_heads` (para memória grande), `open_memory`, `open_event` e `ingest_event`. |
-| `claude-code`, `llm-memory-hook` | Usados pelos hooks do plugin, não à mão. |
-| `eval DATASET` | Mede a memória e as condições de comparação em perguntas do LongMemEval. |
+| `ingest FILE` | Ingests a conversation (text file, or `-` for *stdin*) and consolidates. Options: `--source`, `--occurred-at ISO8601`. |
+| `consolidate` | Consolidates the `pending` `memory` items. |
+| `check` | Verifies memory integrity without changing anything. |
+| `ask QUESTION` | Answers from the memory, with verification before printing. Option: `--date YYYY-MM-DD` (the date the model takes as today). |
+| `serve` | Starts the MCP server over stdio, with `list_heads`, `search_heads` (for large memories), `open_memory`, `open_event` and `ingest_event`. |
+| `claude-code`, `llm-memory-hook` | Used by the plugin's hooks, not by hand. |
+| `eval DATASET` | Measures the memory and the comparison conditions on LongMemEval questions. |
 
-Exemplo, com `LLM_MEMORY_HOME` já definida:
+Example, with `LLM_MEMORY_HOME` already set:
 
 ```bash
 uv run llm-memory ingest conversa.txt --source chat --occurred-at 2026-12-01T10:00:00
-uv run llm-memory ask "Em que cidade eu moro?"
+uv run llm-memory ask "Which city do I live in?"
 uv run llm-memory check
 ```
 
-O servidor `serve` já vem registrado pelo plugin; sem chave da API, só `ingest_event` falha. Ele não faz a conferência do `ask`.
+The `serve` server comes already registered by the plugin; without an API key, only `ingest_event` fails. It does not perform the `ask` verification.
 
-Avaliação, com os arquivos do LongMemEval baixados fora do repositório (opções em `--help`):
+Evaluation, with the LongMemEval files downloaded outside the repository (options in `--help`):
 
 ```bash
-uv run llm-memory eval longmemeval_oracle.json --out <pasta-fora-do-repositório> \
+uv run llm-memory eval longmemeval_oracle.json --out <folder-outside-the-repository> \
     --max-cost-usd 1 --limit 5 --haystack longmemeval_s_cleaned.json --distractors 4
 ```
 
-Códigos de saída:
+Exit codes:
 
-| Código | Significado |
+| Code | Meaning |
 |---|---|
-| 0 | Sucesso. |
-| 1 | Configuração ausente ou inválida; no `check`, memória ainda não criada. |
-| 2 | Nenhum subcomando informado. |
-| 3 | `check` encontrou problemas. |
-| 4 | `ingest`: nenhuma `memory` válida extraída; nada gravado. |
-| 5 | `eval`: teto de custo atingido. |
-| 6 | `ingest`, `consolidate`: sobrou `memory` `pending`. |
-| 7 | `ask`: limite de turnos atingido, sem resposta. |
+| 0 | Success. |
+| 1 | Missing or invalid configuration; for `check`, memory not yet created. |
+| 2 | No subcommand given. |
+| 3 | `check` found problems. |
+| 4 | `ingest`: no valid `memory` extracted; nothing recorded. |
+| 5 | `eval`: cost ceiling reached. |
+| 6 | `ingest`, `consolidate`: a `memory` was left `pending`. |
+| 7 | `ask`: turn limit reached, no answer. |
 
-No `claude-code`, 0 é gravado ou nada novo, 1 é falha (a linha `failed` está no registro) e 6 é gravado com `memory` ainda `pending`.
+In `claude-code`, 0 is recorded or nothing new, 1 is failure (the `failed` line is in the log) and 6 is recorded with a `memory` still `pending`.
 
-## Desenvolvimento
+## Development
 
 ```bash
 uv sync
@@ -328,22 +330,24 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-A suíte usa um cliente LLM falso e nunca chama a API. A cobertura mínima é 90% (`--cov-fail-under=90` no `pyproject.toml`).
+The suite uses a fake LLM client and never calls the API. Minimum coverage is 90% (`--cov-fail-under=90` in `pyproject.toml`).
 
-## Documentação
+## Documentation
 
-- [PRD mãe](docs/PRDs/PRD_memoria-llm.md): problema, requisitos, arquitetura, plano por etapas e decisões.
-- [PRDs de etapa](docs/PRDs/): especificação, achados medidos e milestones de cada etapa. A integração com o Claude Code está em [PRD-E10-uso-local.md](docs/PRDs/PRD-E10-uso-local.md).
-- [WORKLOG.md](WORKLOG.md) e [docs/worklog/](docs/worklog/): registro de entregas, aprovações e ensaios.
+The project documents are written in Portuguese (Brazil).
 
-## Suporte e contato
+- [Parent PRD](docs/PRDs/PRD_memoria-llm.md): problem, requirements, architecture, plan by stages and decisions.
+- [Stage PRDs](docs/PRDs/): specification, measured findings and milestones of each stage. The Claude Code integration is in [PRD-E10-uso-local.md](docs/PRDs/PRD-E10-uso-local.md).
+- [WORKLOG.md](WORKLOG.md) and [docs/worklog/](docs/worklog/): log of deliveries, approvals and trials.
 
-Mantido por IagoPrandi. O projeto não tem repositório remoto nem rastreador de issues; dúvidas vão direto ao mantenedor.
+## Support and contact
 
-## Contribuindo
+Maintained by IagoPrandi. The project has no remote repository or issue tracker; questions go straight to the maintainer.
 
-O trabalho segue etapas guiadas por PRD: toda mudança de código parte de um PRD de etapa aprovado, com milestones e critérios de aprovação registrados no WORKLOG. Antes de propor algo, leia o [PRD mãe](docs/PRDs/PRD_memoria-llm.md) e o [CLAUDE.md](CLAUDE.md).
+## Contributing
 
-## Licença
+Work follows PRD-guided stages: every code change starts from an approved stage PRD, with milestones and approval criteria recorded in the WORKLOG. Before proposing anything, read the [parent PRD](docs/PRDs/PRD_memoria-llm.md) and [CLAUDE.md](CLAUDE.md).
 
-UNLICENSED: o repositório não tem arquivo de licença; todos os direitos são do mantenedor.
+## License
+
+UNLICENSED: the repository has no license file; all rights belong to the maintainer.
