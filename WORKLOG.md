@@ -4,6 +4,23 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: D-E10-14 decidida
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): D-E10-14 decidida — posição de trecho sem memory no registro`.
+
+**Documentos abertos antes da tarefa:** `ingestion/ingest.py` (docstring: nada é gravado sem `memory` válida); PRD da E10 (§5.3, M10.3).
+
+O responsável: “explique melhor” e, depois da explicação, “concordo com A, pode seguir”.
+
+| Item | Registro |
+|---|---|
+| D-E10-14 | Opção A: linha `no_memory` no registro da integração com `session_id` e última linha; posição = maior entre `source`s e essas linhas; propagada à §5.3 |
+| Motivo | Sem isso, o critério 1 da M10.3 falharia em trechos sem `memory` (nova chamada à API a cada tentativa) |
+
+Próximo: M10.3, delegada a subagente novo.
+
+---
+
 ## 16/12/2026 — E10: M10.2 (conversor da transcrição) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).

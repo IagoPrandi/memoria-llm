@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **M10.2 concluída e aprovada por critérios** (16/12/2026): conversor da transcrição; próximo: M10.3 (gravação pelos hooks). Antes: **PRD v1.1 e M10.1 aprovados** (16/12/2026). |
+| Status | **D-E10-14 decidida** (16/12/2026): trecho sem `memory` deixa a posição no registro da integração; próximo: M10.3 (gravação pelos hooks). Antes: **M10.2 aprovada por critérios** (16/12/2026). |
 
 ---
 
@@ -143,6 +143,7 @@ Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `l
 
 - O processo de fundo pega uma trava de arquivo exclusiva em `LLM_MEMORY_HOME` (D-E10-7), lê a última posição gravada da sessão a partir do `source` dos `event`s (D-E10-5), converte só o que é novo e chama `ingest` (extração e `consolidation` como hoje). Sem turno novo, sai sem chamar a API.
 - Registro da integração: um arquivo de linhas em `LLM_MEMORY_HOME` com data, evento, `session_id`, resultado (`recorded`, `nothing_new`, `failed`) e contagens; nunca texto.
+- Trecho sem `memory` válida (`NoValidMemoryError`, nada gravado): linha `no_memory` no registro com `session_id` e a última linha do trecho; a posição da sessão é a maior entre os `source`s dos `event`s e essas linhas (D-E10-14).
 
 ### 5.4 Leitura e conferência (subagente `memoria`) — RF-29
 
@@ -333,6 +334,7 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 | D-E10-10 | Limite de turnos do `memoria` | M10.4 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: `maxTurns: 10` no total, no lugar de 6 + 4 por fase; no limite, a saída sai marcada como parcial pelo Claude Code, em vez de não haver resposta (D-E7-4). Desvio do RF-29 registrado, medido na M10.6 (quantas leituras atingem o limite) |
 | D-E10-11 (D22) | Meta do uso real | M10.6 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: (a) 100% das sessões encerradas gravadas, 0 `event`s duplicados, `check` sem problemas; (b) conferência em 100% das leituras do `memoria`; (c) gasto dentro de D-E10-1. Qualidade das respostas e taxa de delegação medidas e registradas, sem meta (amostra de poucos dias) |
 | D-E10-12 | Entrada dos hooks, que precisa partir em menos de 1,5 s (achado 18) | M10.3 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: comando próprio `llm-memory-hook <evento>` (nova linha em `[project.scripts]`, apontando para `claude_code/hooks.py`), que importa só a biblioteca padrão, `config` e `storage` (≈ 0,3 s com o `uv run`) e dispara `llm-memory claude-code record` destacado (achado 17). A `cli.py` só ganha `claude-code record`. Alternativa: manter `llm-memory hook` adiando os `import`s pesados dentro da `cli.py`, o que reorganiza o módulo inteiro |
+| D-E10-14 | Trecho que não rende `memory` válida: o `ingest` não grava, a posição no `source` não avança e o trecho voltaria à API | M10.3 | **Decidido em 16/12/2026** (responsável escolheu a opção A). **Proposta**: o registro da integração ganha a linha `no_memory` com `session_id` e última linha; a posição é a maior entre os `source`s e essas linhas. Sem mudança de esquema; registro apagado custa no máximo uma tentativa a mais. Alternativas preteridas: aceitar a nova tentativa (B) e arquivo de estado (C, revogaria parte da D-E10-5) |
 | D-E10-13 | Permissões das ferramentas MCP (achado 20) | M10.5 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: a instalação (README) acrescenta a `permissions.allow` do `~/.claude/settings.json` só as 4 ferramentas de leitura do `memoria` (`list_heads`, `search_heads`, `open_memory`, `open_event`); `ingest_event`, usado pela skill na gravação explícita, continua pedindo confirmação a cada uso, para o responsável ver o que vai ser gravado |
 
 ## 10. Riscos
