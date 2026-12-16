@@ -4,6 +4,51 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: PRD v1.0 aprovado
+
+**Branch:** `e10/uso-local`. Commit do PRD, do README e do `.gitignore`, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** skill prd-etapas (Portão, §4); PRD da E10 (Status, §9); entrada anterior deste WORKLOG.
+
+O responsável: “aprovado, inclua o README e deixe .claude fora do git”.
+
+| Item | Registro |
+|---|---|
+| PRD | v1.0 aprovado; D-E10-1 a D-E10-11 decididas com as propostas (D19: US$ 0,30 na M10.1, US$ 1,50 na M10.6; D22: meta em D-E10-11; sem importar as sessões antigas; plugin local; `maxTurns: 10`, desvio do RF-29 aceito) |
+| README | Entra no git (antes fora, decisão anterior do responsável revista) |
+| `.claude/` | Fora do git: `.claude/` no `.gitignore` |
+| Portão | Continua fechado até a aprovação da M10.1 (a aprovação da M10.1 é a do reconhecimento) |
+
+Próximo: M10.1 (reconhecimento), com o orquestrador.
+
+---
+
+## 16/12/2026 — E10: PRD uso local (rascunho)
+
+**Branch:** `e10/uso-local` criada a partir de `feat/memoria-llm`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skill prd-etapas (`SKILL.md`, `modelo-prd-etapa.md`, `modelo-worklog.md` §1 e §6); `WORKLOG.md` (entradas de 15/12/2026); PRD mãe (cabeçalho, §3, §7.4, §7.5, §8, §13.1, §13.4, §15); PRD da E9 (cabeçalho e §1); `harness.py`, `mcp_server.py`, `config.py`, `ingestion/text.py`, `storage/db.py` (trechos); documentação oficial do Claude Code (hooks, subagentes, MCP, skills, sessões).
+
+Nenhum custo real: só contagens das transcrições locais.
+
+O responsável: “das 11 etapas que você trouxe, remova esquecimento. as falas do assistente entram, mas saídas de ferramentas não. a memória é global.” e “sim, escreva o PRD da E10”.
+
+### Entregue
+- `docs/PRDs/PRD-E10-uso-local.md` v0.1: objetivo, 14 achados, escopo, especificação (conversor, gravação por hooks, subagente `memoria`, skill, pacote), 6 milestones (M10.1 a M10.6), 11 decisões propostas.
+- PRD mãe v1.61: cabeçalho, histórico, E10 em §13.1 e §13.4 (“PRD em rascunho”); D19 → D-E10-1, D22 → D-E10-11.
+
+### Medições que sustentam o PRD (scripts descartáveis no rascunho: `e10/keys.py`, `e10/sizes.py`)
+- 563 transcrições, 344 de subagentes; 219 sessões principais com fala do usuário.
+- Caracteres: `tool_result` 84,6%, `tool_use` 11,0%, assistente 3,2%, usuário 0,9%, raciocínio 0,3%.
+- Usuário + assistente por sessão: mediana 10,6 mil, p90 46,7 mil, máximo 170 mil; 0 acima de 200 mil; total ≈ 1,36 milhão de *tokens*.
+- Documentação: `SubagentStop` com `block` devolve o `reason` ao subagente; subagente recebe só o próprio *prompt*; `SessionEnd` com 1,5 s; contexto por hook até 10.000 caracteres; formato da transcrição interno; transcrições apagadas em 30 dias.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E10-1 a D-E10-11 (D-E10-1 e D-E10-9 necessárias na M10.1).
+- Nenhum código da E10 antes da aprovação.
+
+---
+
 ## 15/12/2026 — E9 concluída: M9.7 aprovada, merge e tag `e9-escala`
 
 **Branch:** `e9/escala` → `feat/memoria-llm`.
