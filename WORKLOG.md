@@ -3,9 +3,21 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
-## 16/12/2026 — E10: M10.4 (leitura e conferência pelo subagente) — entregue
+## 16/12/2026 — E10: M10.4 (leitura e conferência pelo subagente) — entregue e aprovada por critérios
 
-**Branch:** `e10/uso-local`. Sem commit: aguarda aprovação.
+**Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.4 é intermediário |
+| Subagente | `effort` medium: especificação fechada (arquivo gerado, regras do hook) |
+| Tudo atendido | M10.4.1, M10.4.2 e os 4 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: 1401 passaram, 14 desmarcados, 60,4 s; cobertura total 99%, `hooks.py` 96%; `subagent-stop` real sem `LLM_MEMORY_HOME` imprime o bloqueio; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Correção da revisão: bloqueio sem depender de `LLM_MEMORY_HOME` (RF-29). Refinos `*M10.4:*`: `CHECK` leve em `texts.py`; segundo término por `stop_hook_active` |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.4`: sem `FALHA` |
+| Publicação | Commits `406654e` (código), `55e1e51` (entrega do subagente, commitada por engano antes das marcações) e o das marcações de aprovação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
 
 **Documentos abertos antes da tarefa:** PRD da E10 (§5.4, achados 9 a 11, 15 e 16, M10.4, D-E10-10, D-E10-12); `harness.py` (`SYSTEM`, `SEARCH_INSTRUCTIONS`, `CHECK`, `LIST_LIMIT`); `claude_code/hooks.py`; `storage/db.py` (abertura só de leitura); `teste.md` do rascunho da M10.1.
 
@@ -40,7 +52,7 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ### Pendente
 
-- Aprovação da M10.4.
+- Nenhuma. Próximo: M10.5 (skill, pacote e documentação operacional).
 
 ---
 ## 16/12/2026 — E10: M10.3 (gravação pelos hooks) — entregue e aprovada por critérios

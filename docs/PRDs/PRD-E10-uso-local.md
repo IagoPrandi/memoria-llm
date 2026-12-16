@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **M10.4 entregue, aguardando aprovação** (16/12/2026): subagente `memoria` gerado do `harness` e hooks `subagent-start` e `subagent-stop`. Antes: **M10.3 aprovada por critérios** (16/12/2026). |
+| Status | **M10.4 concluída e aprovada por critérios** (16/12/2026): subagente `memoria` e conferência imposta por hook; próximo: M10.5 (skill, pacote e documentação). Antes: **M10.3 aprovada por critérios** (16/12/2026). |
 
 ---
 
@@ -153,7 +153,7 @@ Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `l
 | `SYSTEM` (+ `SEARCH_INSTRUCTIONS` acima de 150 `head`s) | Corpo do arquivo = `SYSTEM` + `SEARCH_INSTRUCTIONS` + uma instrução de início: com até 150 `head`s, chamar `list_heads` primeiro; acima, usar `search_heads` |
 | Primeira mensagem: data, `list_heads` (ou a contagem) e a pergunta | `SubagentStart`: data e contagem de `head`s no contexto (achado 11); a pergunta vem do agente principal; o `list_heads` vem pela ferramenta |
 | Ferramentas `open_memory`, `open_event` (+ `search_heads`) | `tools`: `list_heads`, `search_heads`, `open_memory`, `open_event` do MCP; sem `ingest_event` |
-| `CHECK` depois do primeiro `end_turn` | `SubagentStop`: no primeiro término de cada `agent_id`, `block` com `reason` = `CHECK`; no segundo, libera (achado 9). *M10.1:* o segundo término chega com `stop_hook_active: true` (achado 15), que basta para liberar, sem estado em arquivo; `matcher` `llm-memory:memoria` (achado 16) |
+| `CHECK` depois do primeiro `end_turn` | `SubagentStop`: no primeiro término de cada `agent_id`, `block` com `reason` = `CHECK`; no segundo, libera (achado 9). *M10.1:* o segundo término chega com `stop_hook_active: true` (achado 15), que basta para liberar, sem estado em arquivo; `matcher` `llm-memory:memoria` (achado 16). *M10.4:* o bloqueio não depende de `LLM_MEMORY_HOME` (`test_subagent_stop_sem_a_pasta_de_dados_ainda_bloqueia_com_o_check`); o `CHECK` leve fica em `claude_code/texts.py`, igual ao do *harness* por teste (princípio 2); o corpo junta `SYSTEM` e `SEARCH_INSTRUCTIONS` como a tabela manda, e a instrução de início desfaz a frase “too many heads” em memória pequena (efeito medido na M10.6) |
 | 6 + 4 turnos; no limite, sem resposta | `maxTurns: 10` no total (D-E10-10) |
 | Modelo `LLM_MEMORY_ANSWER_MODEL` (Sonnet) | `model: sonnet` |
 
@@ -249,19 +249,19 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 ### M10.4 — Leitura e conferência pelo subagente
 
-- [ ] **M10.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M10.4 aprovado** (16/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M10.4.1** — `claude_code/package.py` gera `agents/memoria.md` a partir de `harness.SYSTEM`, `SEARCH_INSTRUCTIONS` e da tabela da §5.4 *`test_pacote_versionado_e_igual_ao_gerado`*
-- [ ] **M10.4.2** — `llm-memory hook subagent-start` (data e contagem) e `hook subagent-stop` (`CHECK` no primeiro término de cada `agent_id`) *`test_subagent_start_traz_a_data_e_a_contagem_de_heads`*
+- [x] **M10.4.1** — `claude_code/package.py` gera `agents/memoria.md` a partir de `harness.SYSTEM`, `SEARCH_INSTRUCTIONS` e da tabela da §5.4 *`test_pacote_versionado_e_igual_ao_gerado`*
+- [x] **M10.4.2** — `llm-memory hook subagent-start` (data e contagem) e `hook subagent-stop` (`CHECK` no primeiro término de cada `agent_id`) *`test_subagent_start_traz_a_data_e_a_contagem_de_heads`*
 
 **Critérios de aprovação**
 
-- [ ] O corpo gerado contém `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; o `reason` do bloqueio é o `CHECK` literal *`test_corpo_contem_system_e_search_instructions_literais`, `test_check_leve_e_igual_ao_do_harness`*
-- [ ] Primeiro término bloqueia, segundo libera, por `agent_id`; outro `agent_type` nunca é bloqueado *`test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera`, `test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto`*
-- [ ] `tools` do subagente sem `ingest_event` *`test_tools_sao_so_as_quatro_de_leitura_sem_ingest_event`*
-- [ ] Lint, formatação, suíte rápida e cobertura ≥ 90%
+- [x] O corpo gerado contém `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; o `reason` do bloqueio é o `CHECK` literal *`test_corpo_contem_system_e_search_instructions_literais`, `test_check_leve_e_igual_ao_do_harness`*
+- [x] Primeiro término bloqueia, segundo libera, por `agent_id`; outro `agent_type` nunca é bloqueado *`test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera`, `test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto`*
+- [x] `tools` do subagente sem `ingest_event` *`test_tools_sao_so_as_quatro_de_leitura_sem_ingest_event`*
+- [x] Lint, formatação, suíte rápida e cobertura ≥ 90% *`ruff check`, `ruff format --check`, `pytest -m "not slow"`*
 
 ### M10.5 — Skill, empacotamento e documentação operacional
 
