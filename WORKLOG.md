@@ -4,6 +4,376 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: defeito das janelas de console corrigido (`fix`)
+
+**Branch:** `e10/uso-local`. Commit `46d19cb` (`fix(e10)`), por subagente novo (Sonnet, esforço medium: defeito com causa medida).
+
+**Documentos abertos antes da tarefa:** `hooks.py` (linhas 39–69); `claude-code.jsonl` real.
+
+O responsável: “reiniciei. ao abrir, diversas janelas de terminal abriram. era um comportamento esperado? justifique”.
+
+| Item | Registro |
+|---|---|
+| Causa | O disparo com `DETACHED_PROCESS` fazia o lançador `.venv/Scripts/python.exe` abrir um console novo e visível a cada `SessionStart` (prova no rascunho: `spawntest.py`, `console=True visible=True`; com `CREATE_NO_WINDOW`, sem console) |
+| Correção | `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB`; teste de regressão das flags e teste real no Windows sem console (`test_processo_de_fundo_do_venv_nao_abre_janela_visivel`); mutação morta |
+| Sobrevivência | `claude -p` no rascunho (`home_fix`, modelo inválido): `recovery` e `session-end` `failed`/`LLMError` gravados depois do fim do Claude Code |
+| Suíte | Reexecutada: 1408 passaram, 14 desmarcados, 60,7 s; `hooks.py` 96% |
+| Uso real | Registro real depois do reinício: 3 linhas `recovery` às 13:16 (uma por sessão aberta), a primeira só marcou (D-E10-2) |
+| `README.md` | Alterado às 10:19 por outra sessão (seção “Memória global no Claude Code (E10)” e passo 6 da instalação); fora deste commit, aguardando o responsável |
+
+Desvio da M10.3 (achado 17 dizia “sobrevive”, mas não media a janela): registrado aqui; regra da §5.3 inalterada.
+
+---
+
+## 16/12/2026 — E10: M10.6 — instalação real (M10.6.1)
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): M10.6.1 instalação real`.
+
+**Documentos abertos antes da tarefa:** `~/.claude/settings.json` (chaves e `permissions`; cópia anterior no rascunho, `e10m1/settings.backup.json`).
+
+O responsável: “sim, pode instalar”.
+
+| Passo | Resultado |
+|---|---|
+| Pasta de dados | `C:\Users\iagoo\llm-memory-data`, fora de repositórios; `LLM_MEMORY_HOME` de usuário por `setx` |
+| Plugin | `claude plugin marketplace add <repo>/claude-code`; `claude plugin install llm-memory@llm-memory-local --scope user`: instalado e habilitado |
+| Permissões (D-E10-13) | `permissions.allow` com as 4 ferramentas de leitura do `memoria`; nada mais mudou no `settings.json` |
+| Conferência | Sessão `claude -p` curta no rascunho: `recovery` só marcou (0 sessões, D-E10-2); `session-end` `recorded` (1 `event`, 1 `memory`, `source` `claude-code:<sessão>:32`); `llm-memory check` 0 |
+| Gasto | Uma extração e uma consolidação de 36 caracteres (centavos de centavo) |
+
+Observação: a `memory` da conferência (“The user asked the assistant to reply only with ok.”) era ruído. O responsável: “apague a pasta de dados e comece limpo”: `memory.db`, `claude-code.jsonl` e `claude-code.lock` apagados; a pasta ficou, vazia. A primeira `SessionStart` depois do reinício marca a recuperação de novo (D-E10-2).
+
+### Pendente
+- Reiniciar o VS Code e o Claude Code para carregar a variável e o plugin.
+- Uso real de 3 dias úteis (M10.6.2), registro lido ao fim de cada dia; medições (M10.6.3); suíte inteira, PRD mãe e DoD (M10.6.4).
+
+---
+## 16/12/2026 — E10: M10.5 (skill, pacote e documentação operacional) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.5 é intermediário |
+| Subagente | `effort` medium: especificação fechada (arquivos gerados, documentação) |
+| Tudo atendido | M10.5.1 a M10.5.3 e os 3 critérios com teste ou seção nomeados |
+| Suíte limpa | Reexecutada: 1407 passaram, 14 desmarcados, 55,8 s; cobertura total 99%, `package.py` 95%; códigos de saída da skill conferidos com `cli.py`; pacote sem chave nem caminho da máquina |
+| Nada a decidir | Nenhuma D-E10 aberta. Questões do subagente (tempo do `uv run` no `SessionEnd`, já medido em 0,32–0,41 s na M10.3; pasta do repositório na skill) vão às medições da M10.6 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.5`: sem `FALHA` |
+| Publicação | Commits `c981ad5` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos:** PRD E10 (§5.5, §5.6, §10, M10.5), `package.py`, `hooks.py`, `cli.py`, `registry.py`, README.
+
+**Implementação** (subagente Sonnet, esforço medium): `package.py` gera o pacote inteiro em `claude-code/`; `cli.py` ganha o *epilog* do `claude-code`; README ganha a seção "Uso no Claude Code".
+
+| Submilestone | Estado |
+|---|---|
+| M10.5.1 skill `memoria` | entregue (`skills/memoria/SKILL.md`, em inglês; gatilhos em português e inglês) |
+| M10.5.2 pacote global | entregue (marketplace, `plugin.json`, `hooks.json`, `.mcp.json`, agente, skill) |
+| M10.5.3 README | entregue (instalação, o que é gravado, registro, custo, riscos, desinstalar, regenerar) |
+
+**Evidências por critério**
+- Pacote regenerado idêntico ao versionado: `test_pacote_versionado_e_igual_ao_gerado` (6 arquivos, bytes; nada além do gerado); sem `ANTHROPIC_API_KEY=`, `sk-ant` nem caminho da máquina: `test_pacote_nao_contem_chave_da_api_nem_caminho_da_maquina`.
+- `--help` e README: `test_help_do_claude_code_cita_acoes_e_o_aviso_dos_segredos`; README lista os comandos novos e os riscos da §10.
+- Suíte rápida: 1407 passed; cobertura total 99%, `package.py` 95%; ruff check e format limpos.
+
+**Ensaio de fumaça** (plano do Claude Code, `--plugin-dir`, cópia do `home6` com 33 `head`s, modelo de extração inválido)
+- Resposta: "US$ 2" (memória 21, `event` 4). A primeira delegação falhou por MCP ainda não conectado (achado 21); o agente principal tentou de novo na mesma execução e funcionou.
+- `CHECK`: na transcrição do subagente, o texto "Before I accept it, check your answer" chegou como instrução de usuário (linha 25) logo depois do bloqueio do `SubagentStop`.
+- Contexto: `additionalContext` "Today is 2026-12-16. The memory has 33 heads."
+- Registro `claude-code.jsonl`: `recovery`/`nothing_new` (0 sessões; só marcou) e `session-end`/`failed` com `code` `LLMError`, sem texto.
+
+**`plugin validate`:** `claude-code/llm-memory` e `claude-code` passam (a pasta do plugin só avisa de ícone e licença do diretório; o marketplace pediu `description`, acrescentada). `marketplace add`, `install --scope user`, `list` e `uninstall` testados com `CLAUDE_CONFIG_DIR` do rascunho; a configuração real não foi tocada.
+
+**Decisões e desvios**
+- Marketplace com `owner` e `author` genéricos (`llm-memory`), sem nome nem e-mail de pessoa.
+- `llm-memory-hook` com evento inválido ou sem argumento já imprime o uso e sai 0 (regra "hook sempre sai 0"); mantido.
+- Os comandos usam `uv run`, que acrescenta tempo de partida ao `SessionEnd` (limite de 1,5 s): o ensaio gravou a linha `session-end`, mas o tempo fica para a M10.6.
+- README: o pacote não traz o ícone nem a licença que o `validate` sugere para o diretório oficial; não se aplica ao uso local.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.6 (instalação real e uso por 3 dias úteis), que precisa do responsável.
+
+---
+
+## 16/12/2026 — E10: M10.4 (leitura e conferência pelo subagente) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 1 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.4 é intermediário |
+| Subagente | `effort` medium: especificação fechada (arquivo gerado, regras do hook) |
+| Tudo atendido | M10.4.1, M10.4.2 e os 4 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: 1401 passaram, 14 desmarcados, 60,4 s; cobertura total 99%, `hooks.py` 96%; `subagent-stop` real sem `LLM_MEMORY_HOME` imprime o bloqueio; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Correção da revisão: bloqueio sem depender de `LLM_MEMORY_HOME` (RF-29). Refinos `*M10.4:*`: `CHECK` leve em `texts.py`; segundo término por `stop_hook_active` |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.4`: sem `FALHA` |
+| Publicação | Commits `406654e` (código), `55e1e51` (entrega do subagente, commitada por engano antes das marcações) e o das marcações de aprovação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.4, achados 9 a 11, 15 e 16, M10.4, D-E10-10, D-E10-12); `harness.py` (`SYSTEM`, `SEARCH_INSTRUCTIONS`, `CHECK`, `LIST_LIMIT`); `claude_code/hooks.py`; `storage/db.py` (abertura só de leitura); `teste.md` do rascunho da M10.1.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.4.1 | `claude_code/package.py` (`agent_markdown`, `write_package`, `python -m llm_memory.claude_code.package`) e `claude-code/llm-memory/agents/memoria.md` gerado |
+| M10.4.2 | `hooks.py`: eventos `subagent-start` (data e contagem) e `subagent-stop` (`CHECK` no primeiro término); `claude_code/texts.py` com o `CHECK` leve |
+| Testes | `test_agent_package.py` (4) e 7 testes novos em `test_hooks.py` |
+
+### Evidências (critérios da M10.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Corpo com `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; `reason` = `CHECK` | `test_corpo_contem_system_e_search_instructions_literais`, `test_check_leve_e_igual_ao_do_harness`: passam |
+| Primeiro término bloqueia, segundo libera; outro `agent_type` livre | `test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera`, `test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto`: passam |
+| `tools` sem `ingest_event` | `test_tools_sao_so_as_quatro_de_leitura_sem_ingest_event`: passa |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 4/4 mortas (`<rascunho>/mutacoes_m10_4.json` e `mutacoes_m10_4b.json`): ignorar `stop_hook_active`, bloquear qualquer `agent_type`, `ingest_event` nas `tools`, exigir `home` antes do bloqueio do `subagent-stop` (rodada 1).
+- **Suíte:** lint e formatação limpos; 1401 passaram, 14 desmarcados, 54,5 s; cobertura total 99%; `package.py` 92%, `hooks.py` 96%.
+- **Tempo do hook** (`uv run llm-memory-hook subagent-stop` com entrada real): 291, 225 e 280 ms.
+
+### Decisões de implementação e desvios
+
+- `test_agent_package.py` no lugar de `test_package.py`: já existe `tests/test_package.py` e o *pytest* (sem `__init__.py`) recusa dois módulos de mesmo nome.
+- O segundo término é reconhecido só por `stop_hook_active: true` (M10.1, achado 15); sem estado em arquivo, vale por `agent_id` sem guardá-lo.
+- `subagent-start` abre o banco só para leitura (`Database.open(write=False)`), sem importar `read`; sem banco, conta 0 e nada é criado. `hooks.py` passa a importar `storage` (leve, teste de `import` passa).
+- `CHECK` repetido em `texts.py` porque o hook não pode importar o `harness`; teste prova a igualdade.
+- `subagent-*` não exigem `transcript_path` na entrada; falha (JSON inválido, banco ilegível) segue a regra do `hooks.py`: registro `failed`, `stderr`, saída 0. Sem `LLM_MEMORY_HOME`, o `subagent-start` avisa em `stderr` e sai 0; o `subagent-stop` bloqueia mesmo assim (corrigido na revisão, RF-29: o `CHECK` não depende da pasta; `test_subagent_stop_sem_a_pasta_de_dados_ainda_bloqueia_com_o_check`).
+
+### Pendente
+
+- Nenhuma. Próximo: M10.5 (skill, pacote e documentação operacional).
+
+---
+## 16/12/2026 — E10: M10.3 (gravação pelos hooks) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.3 é intermediário |
+| Subagente | `effort` high: concorrência (trava) e integridade dos dados gravados |
+| Tudo atendido | M10.3.1 a M10.3.3 e os 5 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: 1388 passaram, 14 desmarcados, 71,1 s; cobertura total 99%, `record.py` 96%, `hooks.py` 95%; teste lento dos dois processos passou (14,3 s); mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Refinos `*M10.3:*` sem mudar regra: `claude-code recover`; código 6 com `pending` (como o `ingest`); marca da recuperação só avança sem falha; consolidação depois de cada trecho |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.3`: sem `FALHA` |
+| Publicação | Commits `fd28c89` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.1, §5.3, §5.6, M10.3, D-E10-2, D-E10-5 a D-E10-8, D-E10-12, D-E10-14); `cli.py` (`run_ingest`, `run_consolidate`); `storage/db.py` (conexão de leitura); `serve_with_fakes.py`; `spawn.py` e `hook.py` do rascunho da M10.1.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.3.1 | `claude_code/record.py` (trava `claude-code.lock`, posição = maior entre `source`s e linhas `no_memory`, `ingest` por trecho, `consolidate_pending`) e `registry.py` (registro `claude-code.jsonl`, só biblioteca padrão) |
+| M10.3.2 | `claude_code/hooks.py` + `llm-memory-hook` em `[project.scripts]`; `llm-memory claude-code record` na `cli.py` (só acréscimo) |
+| M10.3.3 | `recover` (`claude-code recover <pasta>`): primeira vez só marca; depois grava as transcrições alteradas e consolida o `pending` (`periodic`) |
+| Testes | `test_record.py` (13), `test_hooks.py` (13), `test_cli_claude_code.py` (6); ajuste de `tests/test_cli.py` (script novo em `pyproject.toml`) e `row` de `test_transcript.py` movido para `transcripts.py` |
+
+### Evidências (critérios da M10.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Duas gravações sem turno novo: sem API nem `event` | `test_segunda_gravacao_sem_turno_novo_nao_chama_a_api_nem_cria_event` e `test_trecho_sem_memory_valida_deixa_a_posicao_no_registro` (cliente que falha se chamado): passam |
+| Dois processos ao mesmo tempo | `test_dois_processos_gravando_a_mesma_transcricao_terminam_sem_event_duplicado` (`slow`, ≈ 7 s): ambos 0, um `event`; `test_trava_segura_…` prova a trava na unidade |
+| Falha da API ou formato desconhecido, sem texto; hook sai 0 | `test_falha_da_api_vai_ao_registro_sem_texto_da_conversa`, `test_formato_desconhecido_vai_ao_registro_com_tipo_e_linha_sem_texto`, `test_entrada_invalida_vai_ao_registro_e_o_hook_sai_com_zero`, `test_sem_home_…`: passam |
+| Mutações | 4/4 mortas |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 4/4 mortas (lista em `<rascunho>/mutacoes_m10_3.json`; saída em `saida_mutacoes_m10_3.txt`).
+- **Suíte:** lint e formatação limpos; testes: 1388 passaram, 14 desmarcados, 72 s; cobertura total 99%; `record.py` 96%, `hooks.py` 95%. Tempo do hook (`llm-memory-hook session-end` com entrada real, medido): 321 e 410 ms com `uv run`; 259 e 296 ms pelo executável do ambiente. O processo disparado saiu com `nothing_new` no registro.
+
+### Decisões de implementação e desvios
+
+- `record_transcript` recebe `Config` (e `client_factory`), não só `home`: precisa dos modelos. Os clientes só são criados quando há trecho novo.
+- O registro vive em `registry.py` (módulo à parte, só biblioteca padrão) porque os hooks também escrevem nele. Os hooks não importam `storage` (não precisam).
+- Linhas do `recover` por sessão levam `event: session-start`; a linha `recovery` é só o resumo (é a marca). Marca = hora de início; com falha em alguma transcrição a linha `recovery` sai `failed` e a marca não avança (refino proposto, para não perder a nova tentativa).
+- Saídas da CLI: 6 quando sobra `pending` (como o `ingest`); 1 em falha. `OSError` (transcrição ilegível, pasta ausente) conta como falha esperada, além das cinco da especificação, e `RegistryError` (linha ilegível no registro) é nova.
+- Consolidação por trecho (cada `ingest` é seguido de `consolidate_pending`), para não deixar `pending` se o trecho seguinte falhar.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.4 (leitura e conferência pelo subagente).
+
+---
+
+
+## 16/12/2026 — E10: D-E10-14 decidida
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): D-E10-14 decidida — posição de trecho sem memory no registro`.
+
+**Documentos abertos antes da tarefa:** `ingestion/ingest.py` (docstring: nada é gravado sem `memory` válida); PRD da E10 (§5.3, M10.3).
+
+O responsável: “explique melhor” e, depois da explicação, “concordo com A, pode seguir”.
+
+| Item | Registro |
+|---|---|
+| D-E10-14 | Opção A: linha `no_memory` no registro da integração com `session_id` e última linha; posição = maior entre `source`s e essas linhas; propagada à §5.3 |
+| Motivo | Sem isso, o critério 1 da M10.3 falharia em trechos sem `memory` (nova chamada à API a cada tentativa) |
+
+Próximo: M10.3, delegada a subagente novo.
+
+---
+
+## 16/12/2026 — E10: M10.2 (conversor da transcrição) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.2 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (formato e filtro) |
+| Tudo atendido | M10.2.1, M10.2.2 e os 4 critérios com teste ou comando nomeado |
+| Suíte limpa | Reexecutada: 1357 passaram, 13 desmarcados, 72,8 s; cobertura total 100%, `transcript.py` 100%; mutações 3/3 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Turno único acima de 200 mil → erro: refino `*M10.2:*` (princípio 3; caso não coberto pelo PRD). Tipo de linha desconhecido ignorado: refino `*M10.2:*`. Escolhas menores (linha em branco, `local-command-stderr`, papéis) sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.2`: sem `FALHA` |
+| Publicação | Commits `8bf5bfe` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.2, M10.2, D-E10-3 a D-E10-6); `full_session_text` em `evaluation/dataset.py`; `conv.py` do rascunho da M10.1 (regras das marcas).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.2.1 | `src/llm_memory/claude_code/transcript.py`: `read_turns`, `chunks`, `TranscriptError`; só biblioteca padrão e `MAX_EVENT_CHARS` (sem `anthropic` no import) |
+| M10.2.2 | Fixtures sintéticas geradas em `tmp_path` (27 tipos de linha, todos os tipos de bloco, `isMeta`, `isSidechain`, 11 marcas injetadas, `pasted_content`, `chunk`, turno vazio); nenhuma transcrição real |
+| Testes | `tests/claude_code/test_transcript.py` (32 testes) |
+
+### Evidências (critérios da M10.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Saída retira `tool_use`, `tool_result`, `thinking`, `image`, `isMeta`, `isSidechain` e as marcas | `test_retira_saida_de_ferramenta_e_raciocinio`, `test_ignora_meta_e_subagente`, `test_retira_marca_injetada_com_o_conteudo`: passam |
+| Bloco desconhecido é erro com o tipo na mensagem | `test_bloco_desconhecido_e_erro_com_tipo_e_linha`: passa (mensagem com tipo e linha, sem conteúdo) |
+| Só turnos novos; corte na fronteira de turno | `test_trecho_a_partir_da_linha_devolve_so_turnos_novos`, `test_corte_acima_do_limite_na_fronteira_de_turno`: passam |
+| Lint, formatação, suíte rápida, cobertura ≥ 90% | ruff e format limpos; 1357 passaram, 13 desmarcados |
+
+- **Mutações:** 3/3 mortas (lista em `C:/Users/iagoo/AppData/Local/Temp/claude/s/822444562923/scratchpad/e10m1/mutacoes_m10_2.json`).
+- **Suíte:** lint e formatação limpos; testes: 1357 passaram, 13 desmarcados, 68 s; cobertura total 100%; `claude_code/transcript.py` 100%.
+
+### Decisões de implementação e desvios
+
+- Turno único acima de 200.000 caracteres: `TranscriptError` com a linha (o PRD não cobre; proposta: manter, pois cortar no meio da fala quebraria a fronteira de turno; alternativa a decidir na M10.3).
+- Tipo de linha desconhecido é ignorado, sem lista fechada (nota `*M10.2:*` na §5.2).
+- Linha em branco no JSONL é pulada (conta na numeração); linha `user`/`assistant` sem `message.content` ou com bloco `text` sem texto é erro.
+- Blocos `document`, `redacted_thinking`, `server_tool_use` e `web_search_tool_result` aceitos e retirados; `stderr` incluído em `local-command-*`.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.3 (gravação pelos hooks), delegada a subagente novo.
+
+---
+
+## 16/12/2026 — E10: PRD v1.1 e M10.1 aprovados
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): PRD da uso-local e M10.1 (reconhecimento) aprovada`, sem push (D23).
+
+**Documentos abertos antes da tarefa:** entrada anterior deste WORKLOG; PRD da E10 (já no contexto).
+
+O responsável: “aprovo”.
+
+| Item | Registro |
+|---|---|
+| M10.1 | Aprovada; todos os submilestones e critérios marcados |
+| D-E10-12 | Decidida: `llm-memory-hook <evento>` como entrada leve; propagada à §5.1 |
+| D-E10-13 | Decidida: só as 4 ferramentas de leitura liberadas; propagada à §5.5 |
+| D-E10-3 | Variante decidida: `scheduled-task` retirada com o conteúdo; propagada à §5.2 |
+| Portão | Aberto |
+
+Próximo: M10.2 (conversor), por subagente.
+
+---
+
+## 16/12/2026 — E10: M10.1 (reconhecimento) — entregue
+
+**Branch:** `e10/uso-local`. Sem commit: aguarda aprovação (a aprovação da M10.1 abre o portão).
+
+**Documentos abertos antes da tarefa:** skill prd-etapas (`SKILL.md`, `modelo-worklog.md` §2, cabeçalho de `aplicar_lote.py`); PRD da E10 (inteiro); entrada anterior deste WORKLOG; `cli.py`, `config.py`, `llm.py`, `evaluation/pricing.py`, `harness.py` (trechos).
+
+O responsável: “implemente e10”.
+
+**Execução:** orquestrador (a M10.1 não é delegada). Claude Code 2.1.347 em `-p` (plano do Claude Code, sem a chave da API); tudo no rascunho `e10m1/`.
+
+| Submilestone | Resultado |
+|---|---|
+| M10.1.1 `SubagentStop` | Bloqueio uma vez, resposta reescrita, segundo término com `stop_hook_active: true` liberado; o agente principal recebe só o relatório final (achado 15) |
+| M10.1.2 `SubagentStart` | Data e contagem chegam pelo `additionalContext`; num plugin, `agent_type` = `<plugin>:<agente>` (achado 16) |
+| M10.1.3 `SessionEnd`/`PreCompact` | Filho destacado sobrevive em 4 de 4; hook 25–38 ms; teto de 1,5 s confirmado (1 s termina, 3 s “Hook cancelled”); `llm-memory --help` 4,9–5,7 s por `import anthropic` (achados 17 e 18) |
+| M10.1.4 Plugin | Subagente, skill, hooks e MCP num projeto vazio; `list_heads` do `serve` real chamado pelo subagente; marketplace local instalado e removido num `CLAUDE_CONFIG_DIR` isolado; permissão das ferramentas MCP necessária; MCP leva ≈ 5 s para conectar (achados 19 a 21) |
+| M10.1.5 Conversor | 225 transcrições, 0 erros; mediana 10,1 mil, p90 40,0 mil, máximo 169,7 mil, 0 acima de 200 mil; `scheduled-task` 22 restantes (achado 23) |
+| M10.1.6 Medição paga | 5 sessões, 33 `memory`s, US$ 0,0554; 17 do responsável, 16 do assistente, 2 de conhecimento geral; 1 `title` infiel em 7; 3 perguntas pelo `ask`, 3 corretas segundo a memória, US$ 0,1707 (achados 24 e 25) |
+| M10.1.7 PRD | §2.3 (achados 15–25), anotações `*M10.1:*` em §5.1, §5.4, §5.6; D-E10-12, D-E10-13, variante de D-E10-3; riscos |
+
+### Evidências (critérios da M10.1)
+
+| Critério | Resultado |
+|---|---|
+| Achados 8–11 confirmados ou corrigidos | 9, 10 e 11 confirmados; 8 confirmado no fim de sessão e corrigido no tempo de partida da CLI → D-E10-12 proposta antes da M10.2 |
+| Gasto dentro de D-E10-1 | US$ 0,2261 de 0,30 (gravação 0,0554 + `ask` 0,1707) |
+| Nada real no repositório | `git status` sem arquivo novo; bancos e saídas no rascunho |
+
+### Pendente
+
+- Aprovação da M10.1 (e, com ela, do PRD ajustado).
+- D-E10-12 (entrada dos hooks; necessária na M10.3), D-E10-13 (permissões; M10.5) e a variante de D-E10-3 (`scheduled-task`; M10.2).
+
+---
+
+## 16/12/2026 — E10: PRD v1.0 aprovado
+
+**Branch:** `e10/uso-local`. Commit do PRD, do README e do `.gitignore`, sem push (sem remoto, D23).
+
+**Documentos abertos antes da tarefa:** skill prd-etapas (Portão, §4); PRD da E10 (Status, §9); entrada anterior deste WORKLOG.
+
+O responsável: “aprovado, inclua o README e deixe .claude fora do git”.
+
+| Item | Registro |
+|---|---|
+| PRD | v1.0 aprovado; D-E10-1 a D-E10-11 decididas com as propostas (D19: US$ 0,30 na M10.1, US$ 1,50 na M10.6; D22: meta em D-E10-11; sem importar as sessões antigas; plugin local; `maxTurns: 10`, desvio do RF-29 aceito) |
+| README | Entra no git (antes fora, decisão anterior do responsável revista) |
+| `.claude/` | Fora do git: `.claude/` no `.gitignore` |
+| Portão | Continua fechado até a aprovação da M10.1 (a aprovação da M10.1 é a do reconhecimento) |
+
+Próximo: M10.1 (reconhecimento), com o orquestrador.
+
+---
+
+## 16/12/2026 — E10: PRD uso local (rascunho)
+
+**Branch:** `e10/uso-local` criada a partir de `feat/memoria-llm`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `CLAUDE.md`; skill prd-etapas (`SKILL.md`, `modelo-prd-etapa.md`, `modelo-worklog.md` §1 e §6); `WORKLOG.md` (entradas de 15/12/2026); PRD mãe (cabeçalho, §3, §7.4, §7.5, §8, §13.1, §13.4, §15); PRD da E9 (cabeçalho e §1); `harness.py`, `mcp_server.py`, `config.py`, `ingestion/text.py`, `storage/db.py` (trechos); documentação oficial do Claude Code (hooks, subagentes, MCP, skills, sessões).
+
+Nenhum custo real: só contagens das transcrições locais.
+
+O responsável: “das 11 etapas que você trouxe, remova esquecimento. as falas do assistente entram, mas saídas de ferramentas não. a memória é global.” e “sim, escreva o PRD da E10”.
+
+### Entregue
+- `docs/PRDs/PRD-E10-uso-local.md` v0.1: objetivo, 14 achados, escopo, especificação (conversor, gravação por hooks, subagente `memoria`, skill, pacote), 6 milestones (M10.1 a M10.6), 11 decisões propostas.
+- PRD mãe v1.61: cabeçalho, histórico, E10 em §13.1 e §13.4 (“PRD em rascunho”); D19 → D-E10-1, D22 → D-E10-11.
+
+### Medições que sustentam o PRD (scripts descartáveis no rascunho: `e10/keys.py`, `e10/sizes.py`)
+- 563 transcrições, 344 de subagentes; 219 sessões principais com fala do usuário.
+- Caracteres: `tool_result` 84,6%, `tool_use` 11,0%, assistente 3,2%, usuário 0,9%, raciocínio 0,3%.
+- Usuário + assistente por sessão: mediana 10,6 mil, p90 46,7 mil, máximo 170 mil; 0 acima de 200 mil; total ≈ 1,36 milhão de *tokens*.
+- Documentação: `SubagentStop` com `block` devolve o `reason` ao subagente; subagente recebe só o próprio *prompt*; `SessionEnd` com 1,5 s; contexto por hook até 10.000 caracteres; formato da transcrição interno; transcrições apagadas em 30 dias.
+
+### Pendências e observações
+- Aprovação do PRD; decisões D-E10-1 a D-E10-11 (D-E10-1 e D-E10-9 necessárias na M10.1).
+- Nenhum código da E10 antes da aprovação.
+
+---
+
 ## 15/12/2026 — E9 concluída: M9.7 aprovada, merge e tag `e9-escala`
 
 **Branch:** `e9/escala` → `feat/memoria-llm`.

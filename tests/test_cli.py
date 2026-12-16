@@ -278,7 +278,10 @@ def test_pyproject_declares_the_llm_memory_script():
     with (REPO_ROOT / "pyproject.toml").open("rb") as file:
         pyproject = tomllib.load(file)
 
-    assert pyproject["project"]["scripts"] == {"llm-memory": "llm_memory.cli:main"}
+    assert pyproject["project"]["scripts"] == {
+        "llm-memory": "llm_memory.cli:main",
+        "llm-memory-hook": "llm_memory.claude_code.hooks:main",  # M10.3, D-E10-12
+    }
 
 
 # ---------------------------------------------------------------------- check (PRD E1, §5.10)

@@ -1,0 +1,14 @@
+{
+  "name": "llm-memory-local",
+  "owner": {
+    "name": "llm-memory"
+  },
+  "description": "Local marketplace of the llm-memory plugin for Claude Code.",
+  "plugins": [
+    {
+      "name": "llm-memory",
+      "source": "./llm-memory",
+      "description": "Persistent memory for Claude Code: records the sessions, answers questions about the past through the memoria agent and writes explicit statements through the memoria skill."
+    }
+  ]
+}
