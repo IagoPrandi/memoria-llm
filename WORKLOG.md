@@ -3,6 +3,60 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+## 16/12/2026 — E10: M10.3 (gravação pelos hooks) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.3 é intermediário |
+| Subagente | `effort` high: concorrência (trava) e integridade dos dados gravados |
+| Tudo atendido | M10.3.1 a M10.3.3 e os 5 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: 1388 passaram, 14 desmarcados, 71,1 s; cobertura total 99%, `record.py` 96%, `hooks.py` 95%; teste lento dos dois processos passou (14,3 s); mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Refinos `*M10.3:*` sem mudar regra: `claude-code recover`; código 6 com `pending` (como o `ingest`); marca da recuperação só avança sem falha; consolidação depois de cada trecho |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.3`: sem `FALHA` |
+| Publicação | Commits `fd28c89` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.1, §5.3, §5.6, M10.3, D-E10-2, D-E10-5 a D-E10-8, D-E10-12, D-E10-14); `cli.py` (`run_ingest`, `run_consolidate`); `storage/db.py` (conexão de leitura); `serve_with_fakes.py`; `spawn.py` e `hook.py` do rascunho da M10.1.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.3.1 | `claude_code/record.py` (trava `claude-code.lock`, posição = maior entre `source`s e linhas `no_memory`, `ingest` por trecho, `consolidate_pending`) e `registry.py` (registro `claude-code.jsonl`, só biblioteca padrão) |
+| M10.3.2 | `claude_code/hooks.py` + `llm-memory-hook` em `[project.scripts]`; `llm-memory claude-code record` na `cli.py` (só acréscimo) |
+| M10.3.3 | `recover` (`claude-code recover <pasta>`): primeira vez só marca; depois grava as transcrições alteradas e consolida o `pending` (`periodic`) |
+| Testes | `test_record.py` (13), `test_hooks.py` (13), `test_cli_claude_code.py` (6); ajuste de `tests/test_cli.py` (script novo em `pyproject.toml`) e `row` de `test_transcript.py` movido para `transcripts.py` |
+
+### Evidências (critérios da M10.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Duas gravações sem turno novo: sem API nem `event` | `test_segunda_gravacao_sem_turno_novo_nao_chama_a_api_nem_cria_event` e `test_trecho_sem_memory_valida_deixa_a_posicao_no_registro` (cliente que falha se chamado): passam |
+| Dois processos ao mesmo tempo | `test_dois_processos_gravando_a_mesma_transcricao_terminam_sem_event_duplicado` (`slow`, ≈ 7 s): ambos 0, um `event`; `test_trava_segura_…` prova a trava na unidade |
+| Falha da API ou formato desconhecido, sem texto; hook sai 0 | `test_falha_da_api_vai_ao_registro_sem_texto_da_conversa`, `test_formato_desconhecido_vai_ao_registro_com_tipo_e_linha_sem_texto`, `test_entrada_invalida_vai_ao_registro_e_o_hook_sai_com_zero`, `test_sem_home_…`: passam |
+| Mutações | 4/4 mortas |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 4/4 mortas (lista em `<rascunho>/mutacoes_m10_3.json`; saída em `saida_mutacoes_m10_3.txt`).
+- **Suíte:** lint e formatação limpos; testes: 1388 passaram, 14 desmarcados, 72 s; cobertura total 99%; `record.py` 96%, `hooks.py` 95%. Tempo do hook (`llm-memory-hook session-end` com entrada real, medido): 321 e 410 ms com `uv run`; 259 e 296 ms pelo executável do ambiente. O processo disparado saiu com `nothing_new` no registro.
+
+### Decisões de implementação e desvios
+
+- `record_transcript` recebe `Config` (e `client_factory`), não só `home`: precisa dos modelos. Os clientes só são criados quando há trecho novo.
+- O registro vive em `registry.py` (módulo à parte, só biblioteca padrão) porque os hooks também escrevem nele. Os hooks não importam `storage` (não precisam).
+- Linhas do `recover` por sessão levam `event: session-start`; a linha `recovery` é só o resumo (é a marca). Marca = hora de início; com falha em alguma transcrição a linha `recovery` sai `failed` e a marca não avança (refino proposto, para não perder a nova tentativa).
+- Saídas da CLI: 6 quando sobra `pending` (como o `ingest`); 1 em falha. `OSError` (transcrição ilegível, pasta ausente) conta como falha esperada, além das cinco da especificação, e `RegistryError` (linha ilegível no registro) é nova.
+- Consolidação por trecho (cada `ingest` é seguido de `consolidate_pending`), para não deixar `pending` se o trecho seguinte falhar.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.4 (leitura e conferência pelo subagente).
+
+---
+
 
 ## 16/12/2026 — E10: D-E10-14 decidida
 

@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **D-E10-14 decidida** (16/12/2026): trecho sem `memory` deixa a posição no registro da integração; próximo: M10.3 (gravação pelos hooks). Antes: **M10.2 aprovada por critérios** (16/12/2026). |
+| Status | **M10.3 concluída e aprovada por critérios** (16/12/2026): gravação pelos hooks; próximo: M10.4 (leitura e conferência pelo subagente). Antes: **D-E10-14 decidida** (16/12/2026). |
 
 ---
 
@@ -124,7 +124,7 @@ claude-code/llm-memory/          pacote instalável (D-E10-9), gerado e versiona
 └── hooks e registro do MCP
 ```
 
-Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `llm-memory hook <evento>` (lê o JSON do hook na entrada padrão) e `llm-memory claude-code record <transcrição>` (o processo de fundo); ambos usam `LLM_MEMORY_HOME` e a chave como os demais comandos. *M10.1:* a `cli.py` leva ≈ 5 s para iniciar (achado 18); por D-E10-12, os hooks entram por `llm-memory-hook <evento>` (`[project.scripts]` → `claude_code/hooks.py`, só biblioteca padrão, `config` e `storage`), e a `cli.py` ganha só `claude-code record`. Nos arquivos do pacote, o caminho do repositório sai de `${CLAUDE_PLUGIN_ROOT}` (o pacote fica em `claude-code/llm-memory/`), a conferir na M10.5.
+Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `llm-memory hook <evento>` (lê o JSON do hook na entrada padrão) e `llm-memory claude-code record <transcrição>` (o processo de fundo); ambos usam `LLM_MEMORY_HOME` e a chave como os demais comandos. *M10.1:* a `cli.py` leva ≈ 5 s para iniciar (achado 18); por D-E10-12, os hooks entram por `llm-memory-hook <evento>` (`[project.scripts]` → `claude_code/hooks.py`, só biblioteca padrão, `config` e `storage`), e a `cli.py` ganha só `claude-code record`. *M10.3:* e `claude-code recover <pasta dos projetos>` (a recuperação da `SessionStart`, D-E10-8), que o PRD só nomeava no §5.3; o registro e a trava ficam em `claude_code/registry.py` e `record.py`. Nos arquivos do pacote, o caminho do repositório sai de `${CLAUDE_PLUGIN_ROOT}` (o pacote fica em `claude-code/llm-memory/`), a conferir na M10.5.
 
 ### 5.2 Conversor (`transcript.py`)
 
@@ -144,6 +144,7 @@ Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `l
 - O processo de fundo pega uma trava de arquivo exclusiva em `LLM_MEMORY_HOME` (D-E10-7), lê a última posição gravada da sessão a partir do `source` dos `event`s (D-E10-5), converte só o que é novo e chama `ingest` (extração e `consolidation` como hoje). Sem turno novo, sai sem chamar a API.
 - Registro da integração: um arquivo de linhas em `LLM_MEMORY_HOME` com data, evento, `session_id`, resultado (`recorded`, `nothing_new`, `failed`) e contagens; nunca texto.
 - Trecho sem `memory` válida (`NoValidMemoryError`, nada gravado): linha `no_memory` no registro com `session_id` e a última linha do trecho; a posição da sessão é a maior entre os `source`s dos `event`s e essas linhas (D-E10-14).
+- *M10.3:* em `LLM_MEMORY_HOME`: `claude-code.jsonl` (o registro: `at`, `event`, `session_id`, `result`, `last_line`, `events`, `memories`, `pending`, `code`) e `claude-code.lock` (a trava). `recover` roda na `SessionStart`: na primeira vez só grava a linha `recovery` (D-E10-2); depois grava as transcrições principais `<projeto>/<sessão>.jsonl` (nunca `subagents/`) com `mtime` posterior à última linha `recovery` sem falha e consolida o `pending` (`linked_by="periodic"`). A marca é a hora em que a recuperação começou; se uma transcrição falha, a marca não avança. `record` e `recover` saem com 0 (gravado ou nada novo), 1 (falha, com linha `failed` no registro) ou 6 (sobrou `memory` `pending`, como o `ingest`).
 
 ### 5.4 Leitura e conferência (subagente `memoria`) — RF-29
 
@@ -230,21 +231,21 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 ### M10.3 — Gravação pelos hooks
 
-- [ ] **M10.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M10.3 aprovado** (16/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M10.3.1** — `claude_code/record.py`: trava (D-E10-7), posição pelo `source` (D-E10-5), `ingest` do trecho novo, registro da integração
-- [ ] **M10.3.2** — `llm-memory hook pre-compact|session-end|session-start` e `llm-memory claude-code record`
-- [ ] **M10.3.3** — Recuperação na `SessionStart` (D-E10-8) e `consolidate`
+- [x] **M10.3.1** — `claude_code/record.py`: trava (D-E10-7), posição pelo `source` (D-E10-5), `ingest` do trecho novo, registro da integração *`test_so_os_turnos_depois_da_posicao_vao_ao_event`*
+- [x] **M10.3.2** — `llm-memory hook pre-compact|session-end|session-start` e `llm-memory claude-code record` *`test_hook_de_gravacao_dispara_o_record_destacado_e_sai_com_zero`*
+- [x] **M10.3.3** — Recuperação na `SessionStart` (D-E10-8) e `consolidate` *`test_recuperacao_so_marca_na_primeira_vez_e_grava_so_o_alterado_depois`, `test_recuperacao_consolida_o_pending_que_sobrou`*
 
 **Critérios de aprovação**
 
-- [ ] Gravar duas vezes a mesma transcrição sem turno novo não chama a API nem cria `event`
-- [ ] Dois processos de gravação ao mesmo tempo terminam sem erro e sem `event` duplicado
-- [ ] Falha da API ou formato desconhecido vai ao registro sem texto da conversa; o hook sai com 0
-- [ ] Mutação da trava e da idempotência (regras de integridade)
-- [ ] Lint, formatação, suíte rápida e cobertura ≥ 90%
+- [x] Gravar duas vezes a mesma transcrição sem turno novo não chama a API nem cria `event` *`test_segunda_gravacao_sem_turno_novo_nao_chama_a_api_nem_cria_event`, `test_trecho_sem_memory_valida_deixa_a_posicao_no_registro`*
+- [x] Dois processos de gravação ao mesmo tempo terminam sem erro e sem `event` duplicado *`test_dois_processos_gravando_a_mesma_transcricao_terminam_sem_event_duplicado`, `test_trava_segura_o_segundo_gravador_ate_o_primeiro_terminar`*
+- [x] Falha da API ou formato desconhecido vai ao registro sem texto da conversa; o hook sai com 0 *`test_falha_da_api_vai_ao_registro_sem_texto_da_conversa`, `test_formato_desconhecido_vai_ao_registro_com_tipo_e_linha_sem_texto`, `test_entrada_invalida_vai_ao_registro_e_o_hook_sai_com_zero`*
+- [x] Mutação da trava e da idempotência (regras de integridade) *`mutar.py` com `mutacoes_m10_3.json`: 4/4 mortas (trava, posição pelo `source`, linha `no_memory`, primeira recuperação)*
+- [x] Lint, formatação, suíte rápida e cobertura ≥ 90% *`ruff check`, `ruff format --check`, `pytest -m "not slow"`*
 
 ### M10.4 — Leitura e conferência pelo subagente
 
