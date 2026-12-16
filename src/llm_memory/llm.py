@@ -51,7 +51,9 @@ class ToolTurn:
 
 
 class LLMClient(Protocol):
-    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply: ...
+    def complete_json(
+        self, *, system: str, messages: list[dict], schema: dict, max_tokens: int | None = None
+    ) -> LLMReply: ...
 
 
 class ToolLLMClient(Protocol):
@@ -93,10 +95,13 @@ class AnthropicClient:
         self.effort = effort
         self._client = client or anthropic.Anthropic(max_retries=SDK_MAX_RETRIES)
 
-    def _create(self, **request: Any) -> Any:
-        """Uma chamada a `messages.create` com os erros do SDK traduzidos em `LLMError`."""
+    def _create(self, max_tokens: int | None = None, **request: Any) -> Any:
+        """Uma chamada a `messages.create` com os erros do SDK traduzidos em `LLMError`;
+        `max_tokens` padrão é `MAX_TOKENS`."""
         try:
-            return self._client.messages.create(model=self.model, max_tokens=MAX_TOKENS, **request)
+            return self._client.messages.create(
+                model=self.model, max_tokens=max_tokens or MAX_TOKENS, **request
+            )
         except anthropic.AuthenticationError as error:
             raise LLMError(NO_CREDENTIALS) from error
         except TypeError as error:
@@ -112,8 +117,11 @@ class AnthropicClient:
         except anthropic.APIConnectionError as error:
             raise LLMError("could not reach the Anthropic API (connection error)") from error
 
-    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
+    def complete_json(
+        self, *, system: str, messages: list[dict], schema: dict, max_tokens: int | None = None
+    ) -> LLMReply:
         response = self._create(
+            max_tokens=max_tokens,
             system=system,
             messages=messages,
             output_config={
@@ -201,9 +209,14 @@ class FakeClient:
             raise reply
         return reply
 
-    def complete_json(self, *, system: str, messages: list[dict], schema: dict) -> LLMReply:
+    def complete_json(
+        self, *, system: str, messages: list[dict], schema: dict, max_tokens: int | None = None
+    ) -> LLMReply:
         # `messages` é copiada: a conversa cresce depois da chamada e o registro não pode mudar.
-        reply = self._next({"system": system, "messages": list(messages), "schema": schema})
+        call = {"system": system, "messages": list(messages), "schema": schema}
+        if max_tokens is not None:  # só aparece no registro quando a chamada o fixa
+            call["max_tokens"] = max_tokens
+        reply = self._next(call)
         if isinstance(reply, ToolTurn):
             raise AssertionError("FakeClient script has a ToolTurn where complete_json was called")
         return LLMReply(reply, input_tokens=100, output_tokens=10)

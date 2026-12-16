@@ -4,6 +4,50 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — E9 (escala) em andamento: entradas em [docs/worklog/WORKLOG-E9-escala.md](docs/worklog/WORKLOG-E9-escala.md)
+
+As entradas da E9 (PRD, M9.1 a M9.7.2, D-E9-15 a D-E9-17, fix do custo por `event`) foram movidas sem alteração para o arquivo da etapa. A entrada de encerramento da E9 virá aqui.
+
+---
+
+## 15/12/2026 — Teste descartável: MemoryAgentBench, fase 2 (respostas)
+
+**Branch:** `feat/memoria-llm`. Nenhum código no repositório; script e saídas no rascunho (`mab/answer_phase2.py`, `out_phase2/`); banco da fase 1 só lido. Registro refeito (ver a fase 1).
+
+**Custo real autorizado:** “autorizo a fase 2 com 10 perguntas e teto de US$ 4,00”.
+
+| Item | Registro |
+|---|---|
+| Perguntas | 10 inéditas, na ordem do arquivo: `eeda8a6d`, `2ce6a0f2` (*multi-session*); `gpt4_385a5000`, `gpt4_4edbafa2`, `8c18457d`, `gpt4_85da3956`, `gpt4_78cf46a3` (*temporal-reasoning*); `15745da0`, `7527f7e2`, `58bf7951` (*single-session-user*). Os 9 *knowledge-update* do contexto já tinham sido usados |
+| Desenho | Um banco (100 sessões, 539 `head`s) para todas; `agent` e `agent_checked` (uma chamada ao *harness*), `flat_dated`; juiz da E8 com “I don't know.” na vaga da `agent_plain` (não roda; rótulo descartado, `abstained` nas 10) |
+| Resultado | `agent` 9/10 `correct`, `agent_checked` 9/10, `flat_dated` 9/10; rótulos idênticos; limite do *harness* nunca atingido |
+| Único erro | `7527f7e2` (gabarito US$ 800; as três dão US$ 1.200, `other_version`): `supersede` da bolsa de US$ 800 (sessão 82) pela da Gucci de US$ 1.200 (sessão 90), compras diferentes; fato anterior à data da pergunta |
+| Gasto | US$ 3,2143 (fases 1 e 2: US$ 5,7415) |
+| O5 | Por resposta: `agent` US$ 0,1414 (70 mil *tokens* de entrada), `agent_checked` 0,2332 (115 mil), `flat_dated` 0,0852 (42 mil); juiz 0,0030. E8 (64 `head`s): 0,0274, 0,0439, 0,0107 |
+
+Conclusão: com ≈ 100 sessões, a memória empata com a `flat_dated` e custa mais. O responsável: “o modelo de memoria serve quando o contexto é grande demais. se o contexto for pequeno, claro que o LLM irá conseguir responder "bem"”.
+
+---
+
+## 15/12/2026 — Teste descartável: MemoryAgentBench, fase 1 (ingestão)
+
+**Branch:** `feat/memoria-llm`. Nenhum código no repositório; scripts e saídas no rascunho (`mab/ingest_phase1.py`, `measure.py`, `out_phase1/`). Registro refeito: a primeira gravação se perdeu quando outra sessão descartou as alterações sem commit do WORKLOG.
+
+Pedido do responsável: “teste no memoryagentbench”; o *dataset* fornece contexto e gabarito, sem ser alterado (“se o contexto do benchmark não é simplesmente um texto corrido, se possui uma cadeia de eventos, então pode ser utilizado”). **Custo real autorizado:** “autorizo a fase 1, só a ingestão com teto de US$ 2,50”.
+
+| Item | Registro |
+|---|---|
+| Fonte | MemoryAgentBench (MIT), *split* `Accurate_Retrieval`, contexto `longmemeval_s*` da linha 17: 111 sessões com “Chat Time”, 60 perguntas que compartilham o histórico. *FactConsolidation* descartado: um texto só, fatos numerados, sem cadeia de eventos |
+| Ingestão | Um banco para todas as perguntas; sessões na ordem do contexto (que é a de data), só falas do usuário, `consolidation` depois de cada `event` (como o `eval`) |
+| Gasto | US$ 2,5272 (teto conferido antes de cada `event`): extração 0,0748; `consolidation` 2,4524 (97%) |
+| Resultado | 100 de 111 sessões; parou no teto antes da sessão 100. 597 `memory`s, 0 descartadas, 2 recusas; 539 `head`s; `merge` 31, `supersede` 25, `late_event` 2, `new_root` 537; 15,6 min |
+| Crescimento | `consolidation` por `event`: US$ 0,0086 (sessões 0–9, até 62 `head`s), 0,0149 (10–39), 0,0279 (40–79), 0,0401 (80–99, até 539 `head`s); entrada da chamada 1 de 3,4 mil para 18,9 mil *tokens* por `event`: ela lista todos os `head`s (`find_candidates`) |
+| Leitura (sem custo) | `list_heads` com 539 `head`s: 88 mil caracteres (52 mil sem `trigger`s); contexto da `flat_dated`: 112 mil caracteres |
+
+Conclusão: com ≈ 100 sessões, o custo da `consolidation` por `event` cresce linearmente com os `head`s (o total, com o quadrado), e a leitura carrega ≈ 25 mil *tokens* de `list_heads` por turno.
+
+---
+
 ## 15/12/2026 — E8 concluída: M8.11 aprovada, merge e tag `e8-sintese-list-heads`
 
 **Branch:** `e8/sintese-list-heads` → `feat/memoria-llm`.

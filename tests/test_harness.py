@@ -8,8 +8,11 @@ import pytest
 from llm_memory.evaluation.answer import SYSTEM as READER_SYSTEM
 from llm_memory.harness import (
     CHECK,
+    LIST_LIMIT,
     MAX_CHECK_TURNS,
     MAX_TURNS,
+    SEARCH_INSTRUCTIONS,
+    SEARCH_TOOL,
     SYSTEM,
     TOOLS,
     Phase,
@@ -17,6 +20,7 @@ from llm_memory.harness import (
 )
 from llm_memory.llm import FakeClient, LLMError, scripted_turn
 from llm_memory.mcp_server import INSTRUCTIONS, READ_TOOL_DESCRIPTIONS
+from llm_memory.read import list_heads, search_heads
 from llm_memory.storage import Layout, Store
 
 STAMP = "2026-12-13T00:00:00Z"
@@ -308,3 +312,98 @@ def test_an_llm_error_rises_to_the_caller_in_either_phase(store, world):
         ask(store, LLMError("scripted"))
     with pytest.raises(LLMError, match="scripted"):
         ask(store, scripted_turn("Rio."), LLMError("scripted"))
+
+
+# ------------------------------------------------------------------------ memória grande (E9)
+
+
+def add_heads(store, total: int) -> None:
+    store.add_event_with_heads(
+        "x", None, None, STAMP, [(f"Topic {n} goldfish", "d", ["x"], False) for n in range(total)]
+    )
+
+
+def first_request(store, total: int):
+    add_heads(store, total)
+    fake = FakeClient((scripted_turn("No."), scripted_turn("No.")))
+    answer(fake, store, QUESTION, QUESTION_DATE)
+    return fake.calls[0]
+
+
+def test_up_to_the_list_limit_the_request_is_the_one_of_e8(store):
+    assert LIST_LIMIT == 150
+
+    request = first_request(store, LIST_LIMIT)
+
+    assert request["system"] == SYSTEM
+    assert request["tools"] == TOOLS
+    assert request["messages"][0]["content"] == (
+        f"Today is {QUESTION_DATE}.\n\nResult of list_heads:\n"
+        f"{json.dumps(list_heads(store), ensure_ascii=False)}\n\nQuestion: {QUESTION}"
+    )
+
+
+def test_above_the_list_limit_the_first_message_has_only_the_count_and_search_is_offered(store):
+    request = first_request(store, LIST_LIMIT + 1)
+
+    assert request["messages"][0]["content"] == (
+        f"Today is {QUESTION_DATE}.\n\nThe memory has 151 heads.\n\nQuestion: {QUESTION}"
+    )
+    assert request["system"] == SYSTEM + "\n\n" + SEARCH_INSTRUCTIONS
+    assert request["tools"] == [*TOOLS, SEARCH_TOOL]
+    assert SEARCH_TOOL["input_schema"]["required"] == ["query"]
+    assert SEARCH_TOOL["description"] == READ_TOOL_DESCRIPTIONS["search_heads"]
+
+
+@pytest.mark.parametrize("with_triggers", [True, False])
+def test_search_heads_in_the_harness_returns_the_entries_of_the_list_in_both_phases(
+    store, with_triggers
+):
+    add_heads(store, LIST_LIMIT + 1)
+    search = ("search_heads", {"query": "goldfish topic 7", "limit": 3})
+    fake = FakeClient(
+        [
+            scripted_turn("", tool_calls=[search]),
+            scripted_turn("No."),
+            scripted_turn("", tool_calls=[search]),
+            scripted_turn("No."),
+        ]
+    )
+
+    result = answer(fake, store, QUESTION, QUESTION_DATE, with_triggers=with_triggers)
+
+    expected = json.dumps(
+        search_heads(store, "goldfish topic 7", 3, with_triggers=with_triggers), ensure_ascii=False
+    )
+    assert ('"triggers"' in expected) is with_triggers
+    for index in (1, 3):
+        (tool_result,) = tool_results(fake, index)
+        assert tool_result["content"] == expected and "is_error" not in tool_result
+    assert result.read.tool_calls == result.check.tool_calls == (("search_heads", None),)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "reason"),
+    [
+        ({"query": "the and"}, "no valid term"),
+        ({"query": "goldfish", "limit": 51}, "limit must be from 1 to 50"),
+        ({"query": "goldfish", "limit": "5"}, "limit must be an integer"),
+        ({"query": 7}, "query must be a string"),
+        ({}, "query must be a string"),
+    ],
+)
+def test_a_wrong_search_is_an_error_result_and_the_loop_continues(store, arguments, reason):
+    add_heads(store, LIST_LIMIT + 1)
+    fake = FakeClient(
+        [
+            scripted_turn("", tool_calls=[("search_heads", arguments)]),
+            scripted_turn("No."),
+            scripted_turn("No."),
+        ]
+    )
+
+    result = answer(fake, store, QUESTION, QUESTION_DATE)
+
+    (tool_result,) = tool_results(fake, 1)
+    assert tool_result["is_error"] is True and reason in tool_result["content"]
+    assert result.limit is None and result.final == "No."

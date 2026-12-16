@@ -4,7 +4,7 @@ from time import perf_counter
 
 import pytest
 
-from llm_memory.read import ReadError, list_heads, open_event, open_memory
+from llm_memory.read import ReadError, list_heads, open_event, open_memory, search_heads
 from llm_memory.read.reader import EVENT_FULL_LIMIT, EVENT_WINDOW, PARAPHRASE_PREFIX
 from llm_memory.storage import Layout, Store
 
@@ -474,3 +474,117 @@ def test_list_heads_with_5000_heads_takes_under_one_second(store):
 
     assert len(result["heads"]) == 5000
     assert elapsed < 1.0
+
+
+# ------------------------------------------------------------------------ search_heads (E9)
+
+
+@pytest.fixture
+def fishes(store):
+    """Três `head`s: dois com peixes (o 2.º com `previous` e `description` marcada) e um sem."""
+    _, (old, first, second, third) = store.add_event_with_heads(
+        "I kept a fish. I keep goldfish. goldfish and guppies. I play chess.",
+        None,
+        None,
+        STAMP,
+        [
+            ("Kept a fish", "d", ["I kept a fish"], False),
+            ("Keeps goldfish", "goldfish in a tank", ["I keep goldfish"], False),
+            ("Keeps goldfish and guppies", "goldfish plus guppies", ["goldfish and guppies"], True),
+            ("Plays chess", "a chess club", ["I play chess"], False),
+        ],
+    )
+    store.record_new_root(old, **DECISION)
+    store.record_new_root(first, **DECISION)
+    store.record_supersede(second, old, **DECISION)
+    store.record_new_root(third, **DECISION)
+    return first, second, third
+
+
+def test_search_heads_returns_the_list_heads_entries_in_bm25_order(store, fishes):
+    first, second, third = fishes
+    everything = {head["id"]: head for head in list_heads(store)["heads"]}
+
+    found = search_heads(store, "goldfish guppies")
+
+    assert [head["id"] for head in found["heads"]] == [second, first]
+    assert found["heads"] == [everything[second], everything[first]]
+    assert found["heads"][0]["triggers"] == [f"{PARAPHRASE_PREFIX}goldfish plus guppies"]
+    assert "previous" in found["heads"][0] and "previous" not in found["heads"][1]
+
+
+def test_search_heads_matches_the_title_the_description_and_the_excerpts(store, fishes):
+    first, _, third = fishes
+
+    assert [h["id"] for h in search_heads(store, "chess")["heads"]] == [third]  # título
+    assert [h["id"] for h in search_heads(store, "tank")["heads"]] == [first]  # description
+    assert [h["id"] for h in search_heads(store, "guppies")["heads"]][0] == fishes[1]  # excerpt
+
+
+def test_search_heads_without_triggers_has_the_format_without_the_key(store, fishes):
+    found = search_heads(store, "goldfish", with_triggers=False)
+
+    assert all("triggers" not in head for head in found["heads"])
+    assert {head["id"] for head in found["heads"]} == set(fishes[:2])
+
+
+def test_search_heads_returns_no_head_when_no_word_matches(store, fishes):
+    assert search_heads(store, "unicorns") == {"heads": []}
+
+
+def test_search_heads_limit_defaults_to_20_and_the_cap_is_50(store):
+    store.add_event_with_heads(
+        "x", None, None, STAMP, [(f"Topic {n} goldfish", "d", ["x"], False) for n in range(60)]
+    )
+
+    assert len(search_heads(store, "goldfish")["heads"]) == 20
+    assert len(search_heads(store, "goldfish", 50)["heads"]) == 50
+    assert len(search_heads(store, "goldfish", 1)["heads"]) == 1
+
+
+@pytest.mark.parametrize("limit", [0, -1, 51])
+def test_search_heads_refuses_a_limit_outside_1_to_50(store, fishes, limit):
+    with pytest.raises(ReadError, match="limit must be from 1 to 50"):
+        search_heads(store, "goldfish", limit)
+
+
+@pytest.mark.parametrize("limit", ["5", 2.0, True, None])
+def test_search_heads_refuses_a_limit_that_is_not_an_integer(store, fishes, limit):
+    with pytest.raises(ReadError, match="limit must be an integer"):
+        search_heads(store, "goldfish", limit)
+
+
+@pytest.mark.parametrize("query", ["", "   ", "the and", "of a", "!!! ---"])
+def test_a_query_without_a_valid_term_is_a_read_error(store, fishes, query):
+    with pytest.raises(ReadError, match="the query has no valid term"):
+        search_heads(store, query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "title:chess",
+        "chess*",
+        "^chess",
+        "-chess",
+        '"chess" OR',
+        "NEAR(chess club)",
+        "chess NOT goldfish",
+        "chess AND goldfish",
+        '"chess',
+        "(chess",
+        "chess) OR (tank",
+    ],
+)
+def test_no_fts5_operator_of_the_query_reaches_the_match(store, fishes, query):
+    first, second, third = fishes
+    expected = {
+        "chess NOT goldfish": {third, first, second},
+        "chess AND goldfish": {third, first, second},
+        "NEAR(chess club)": {third},
+        "chess) OR (tank": {third, first},
+    }.get(query, {third})
+
+    found = search_heads(store, query)
+
+    assert {head["id"] for head in found["heads"]} == expected

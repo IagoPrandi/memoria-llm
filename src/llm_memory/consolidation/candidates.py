@@ -11,10 +11,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from llm_memory.llm import LLMClient
+from llm_memory.search import EmptyQueryError, SearchIndex, head_documents
 from llm_memory.storage.errors import StorageError
 from llm_memory.storage.store import Store
 
 MAX_CANDIDATES = 5
+
+# D-E9-2: acima de `K_PER_NODE × 3` elegíveis a busca escolhe, por `memory` nova, os `K_PER_NODE`
+# primeiros por bm25; até esse limiar a chamada 1 recebe todos, como na E8.
+K_PER_NODE = 20
+SEARCH_THRESHOLD = K_PER_NODE * 3
 
 # Texto medido na 3.ª rodada da M3.1 (achado 16); não reescrever sem medir de novo.
 SYSTEM_CALL_1 = """\
@@ -84,9 +90,28 @@ def load_batch(store: Store, event_id: int) -> list[Node]:
 
 
 def find_candidates(store: Store, batch: Sequence[Node]) -> list[tuple[int, str]]:
-    """C: `(id, title)` dos `head`s consolidados sem `trigger` de nenhum `event` do lote (RF-15)."""
+    """C: `(id, title)` dos `head`s consolidados sem `trigger` de nenhum `event` do lote (RF-15).
+
+    Com mais de `SEARCH_THRESHOLD` elegíveis, só os `K_PER_NODE` primeiros por bm25 para cada
+    `memory` nova (§5.2) mais os de `title` igual ao de alguma delas; a ordem é por `id`.
+    """
     events = sorted({trigger.event_id for node in batch for trigger in store.triggers_of(node.id)})
-    return store.consolidated_heads(without_events=events)
+    eligible = store.consolidated_heads(without_events=events)
+    if len(eligible) <= SEARCH_THRESHOLD:
+        return eligible
+    new_titles = {node.title for node in batch}
+    chosen = {id_ for id_, title in eligible if title in new_titles}
+    with SearchIndex(head_documents(store, eligible)) as index:
+        for node in batch:
+            try:
+                chosen.update(index.search(_query_of(node), K_PER_NODE))
+            except EmptyQueryError:
+                continue  # sem termo válido: nenhum resultado da busca, só os de `title` igual
+    return [(id_, title) for id_, title in eligible if id_ in chosen]
+
+
+def _query_of(node: Node) -> str:
+    return " ".join((node.title, *node.excerpts))
 
 
 def call_1_message(batch: Sequence[Node], candidates: Sequence[tuple[int, str]]) -> str:

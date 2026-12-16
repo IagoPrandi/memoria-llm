@@ -30,7 +30,7 @@ TEXT = "Ana mora em Santos agora."
 LINK_2_TO_1 = {"links": [{"memory": "2", "related": ["1"]}]}
 NO_TARGET = {"decisions": [{"memory": "2", "outcome": "supersede", "target": ""}]}
 SUPERSEDE = {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]}
-TOOLS = ["list_heads", "open_memory", "open_event", "ingest_event"]
+TOOLS = ["list_heads", "search_heads", "open_memory", "open_event", "ingest_event"]
 
 
 @pytest.fixture(autouse=True)
@@ -104,7 +104,7 @@ def decisions(config: Config) -> list[tuple[int, str, str]]:
 # ------------------------------------------------------------------------ catálogo
 
 
-def test_the_server_lists_the_four_tools_with_input_and_output_schemas(config):
+def test_the_server_lists_the_five_tools_with_input_and_output_schemas(config):
     server = build_server(config, clients())
 
     async def go():
@@ -118,6 +118,8 @@ def test_the_server_lists_the_four_tools_with_input_and_output_schemas(config):
     assert sorted(tool.name for tool in tools) == sorted(TOOLS)
     by_name = {tool.name: tool for tool in tools}
     assert by_name["open_memory"].input_schema["required"] == ["id"]
+    assert by_name["search_heads"].input_schema["required"] == ["query"]
+    assert by_name["search_heads"].input_schema["properties"]["limit"]["default"] == 20
     assert by_name["open_event"].input_schema["properties"]["id"]["type"] == "integer"
     assert by_name["ingest_event"].input_schema["required"] == ["text"]
     assert set(by_name["ingest_event"].input_schema["properties"]) == {
@@ -155,7 +157,14 @@ def test_a_client_receives_the_new_instructions_and_read_tool_descriptions(confi
     assert READ_TOOL_DESCRIPTIONS == {
         "list_heads": (
             "List every head memory as {id, title, triggers}, plus `previous` (id) when the head "
-            "has older versions."
+            "has older versions. For a large memory use search_heads instead."
+        ),
+        "search_heads": (
+            "Search the head memories by words: returns up to `limit` heads (default 20, at most "
+            "50) that best match the words of `query`, best first, as {id, title, triggers}, plus "
+            "`previous` (id) when the head has older versions. It matches words, not meaning: "
+            "search several times, with words of the question and with concrete names the answer "
+            "may use."
         ),
         "open_memory": (
             "Open one memory: title, state, `previous` (id and title of the older version it "
@@ -249,6 +258,24 @@ def test_the_read_tools_return_previous_previous_title_and_a_cut_long_event(conf
     ]
     assert event.structured_content["text"] == long_text
     assert not (heads.is_error or memory.is_error or event.is_error)
+
+
+def test_search_heads_returns_the_list_heads_entries_best_first_and_honours_the_limit(config):
+    seed(config, ("Keeps goldfish", ["I keep goldfish"]), ("Plays chess", ["I play chess"]))
+    seed(config, ("Keeps goldfish and guppies", ["goldfish and guppies"]))
+    server = build_server(config, clients())
+
+    found = call(server, "search_heads", {"query": "goldfish guppies"})
+    one = call(server, "search_heads", {"query": "goldfish guppies", "limit": 1})
+
+    assert found.structured_content == {
+        "heads": [
+            {"id": 3, "title": "Keeps goldfish and guppies", "triggers": ["d"]},
+            {"id": 1, "title": "Keeps goldfish", "triggers": ["d"]},
+        ]
+    }
+    assert [head["id"] for head in one.structured_content["heads"]] == [3]
+    assert not (found.is_error or one.is_error)
 
 
 def test_reading_never_changes_the_database_file(config):
@@ -370,6 +397,12 @@ def prepare(config, how: str):
         return build_server(config, clients()), "open_memory", {"id": 9}, "no memory with id 9"
     if how == "read_event":
         return build_server(config, clients()), "open_event", {"id": 9}, "no event with id 9"
+    if how == "search":
+        server = build_server(config, clients())
+        return server, "search_heads", {"query": "the and"}, "the query has no valid term"
+    if how == "search_limit":
+        server = build_server(config, clients())
+        return server, "search_heads", {"query": "Ana", "limit": 51}, "limit must be from 1 to 50"
     if how == "ingestion":
         server = build_server(config, clients())
         return server, "ingest_event", {"text": "   "}, None
@@ -397,7 +430,17 @@ def prepare(config, how: str):
 
 
 @pytest.mark.parametrize(
-    "how", ["read", "read_event", "ingestion", "no_valid_memory", "llm", "config"]
+    "how",
+    [
+        "read",
+        "read_event",
+        "search",
+        "search_limit",
+        "ingestion",
+        "no_valid_memory",
+        "llm",
+        "config",
+    ],
 )
 def test_each_expected_error_reaches_the_client_as_a_tool_error_with_its_message(config, how):
     server, name, arguments, message = prepare(config, how)

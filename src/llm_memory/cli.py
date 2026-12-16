@@ -27,6 +27,7 @@ from llm_memory.config import (
     within_repository,
 )
 from llm_memory.consolidation.run import PendingResult, consolidate_pending
+from llm_memory.evaluation.answer import ALL_CONDITIONS, CONDITIONS
 from llm_memory.evaluation.dataset import DatasetError, load_dataset
 from llm_memory.evaluation.pricing import PricingError
 from llm_memory.evaluation.run import (
@@ -64,15 +65,23 @@ COMMANDS = {
     "eval": (
         "measure the conditions agent_plain (checked answer, list_heads without triggers), "
         "agent, agent_checked (the checked answer, with the synthesis of the triggers) and "
-        "flat_dated on LongMemEval questions"
+        "flat_dated on LongMemEval questions; compacted and raw_truncated are for the large "
+        "histories of longmemeval_m"
     ),
-    "serve": "start the MCP server (stdio)",
+    "serve": (
+        "start the MCP server (stdio): list_heads, search_heads (for a large memory), "
+        "open_memory, open_event, ingest_event"
+    ),
 }
 
 
 ClientFactory = Callable[[str], LLMClient]
 
 SERVE_EPILOG = """\
+Tools: list_heads lists every head (up to 150 heads in the ask harness); search_heads(query, limit)
+finds the heads of a large memory (20 by default, 50 at most); open_memory and open_event read the
+details; ingest_event writes.
+
 Register it in Claude Code (use the folder of the memory data and the path of this repository):
 
   claude mcp add llm-memory --env LLM_MEMORY_HOME=<folder> -- \\
@@ -82,6 +91,24 @@ Configuration: LLM_MEMORY_HOME (required), LLM_MEMORY_EXTRACTION_MODEL,
 LLM_MEMORY_CONSOLIDATION_MODEL (the ask command also reads LLM_MEMORY_ANSWER_MODEL).
 ANTHROPIC_API_KEY comes from the environment or from the .env at the repository root; without it
 the server starts and only ingest_event fails.
+"""
+
+EVAL_EPILOG = """\
+Large histories (longmemeval_m), pilot run (the estimated cost is about US$ 4.2 per question):
+
+  llm-memory eval longmemeval_m.json --out <folder outside the repository> --max-cost-usd 6 \\
+      --limit 1 --full-sessions --sample-sessions 170 \\
+      --conditions agent,agent_checked,flat_dated,compacted,raw_truncated
+
+--full-sessions needs answer_session_ids in every record. Without --conditions, the four
+conditions of the oracle run: agent_plain, agent, agent_checked and flat_dated. agent and
+agent_checked come from the same call and always go together. Resuming a folder with other
+conditions or session options is an error.
+
+Limits that keep every call small: the consolidation searches the heads above 60 eligible ones
+(20 candidates per node); the ask harness lists up to 150 heads and gives search_heads beyond
+that; flat_dated is not run above 200 thousand estimated tokens (characters / 3); compacted
+summarizes at 150 thousand tokens (summaries of at most 10 thousand).
 """
 
 
@@ -95,6 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
         subparser = subparsers.add_parser(name, help=help_text, description=help_text)
         if name == "serve":
             subparser.epilog = SERVE_EPILOG
+            subparser.formatter_class = argparse.RawDescriptionHelpFormatter
+        if name == "eval":
+            subparser.epilog = EVAL_EPILOG
             subparser.formatter_class = argparse.RawDescriptionHelpFormatter
         if name == "ingest":
             subparser.add_argument(
@@ -124,6 +154,14 @@ def _parse_date(value: str) -> datetime.date:
     except ValueError:
         pass
     raise argparse.ArgumentTypeError(f"{value!r} is not a valid date, use YYYY-MM-DD")
+
+
+def _parse_conditions(value: str) -> tuple[str, ...]:
+    """Lista separada por vírgulas; nomes e repetições são validados no `run_eval`."""
+    names = tuple(name.strip() for name in value.split(","))
+    if not all(names):
+        raise argparse.ArgumentTypeError("--conditions has an empty name")
+    return names
 
 
 def _add_eval_arguments(subparser: argparse.ArgumentParser) -> None:
@@ -158,6 +196,29 @@ def _add_eval_arguments(subparser: argparse.ArgumentParser) -> None:
         type=int,
         default=0,
         help="distractor sessions drawn per question, needs --haystack (default: %(default)s)",
+    )
+    subparser.add_argument(
+        "--full-sessions",
+        action="store_true",
+        help="ingest whole sessions (User: and Assistant: turns), not only the user turns",
+    )
+    subparser.add_argument(
+        "--sample-sessions",
+        metavar="N",
+        type=int,
+        help="keep the evidence sessions and draw the others (fixed seed per question) up to N "
+        "per question (default: all sessions)",
+    )
+    subparser.add_argument(
+        "--conditions",
+        metavar="LIST",
+        type=_parse_conditions,
+        default=CONDITIONS,
+        help="conditions to run, separated by commas, among "
+        + ", ".join(ALL_CONDITIONS)
+        + " (default: "
+        + ",".join(CONDITIONS)
+        + ")",
     )
     subparser.add_argument(
         "--answer-model",
@@ -428,7 +489,12 @@ def run_eval_command(
             "answer": args.answer_model,
             "judge": args.judge_model,
         }
-        dataset = load_dataset(Path(args.dataset))
+        dataset = load_dataset(
+            Path(args.dataset),
+            question_ids=args.question_ids,
+            full_sessions=args.full_sessions,
+            sample_sessions=args.sample_sessions,
+        )
         load_api_key_from_dotenv(root, os.environ)
         summary = run_eval(
             dataset,
@@ -440,6 +506,7 @@ def run_eval_command(
             limit=args.limit,
             haystack=Path(args.haystack) if args.haystack is not None else None,
             distractors=args.distractors,
+            conditions=args.conditions,
             progress=lambda message: print(message, file=sys.stderr),
         )
     except CostCeilingError as error:

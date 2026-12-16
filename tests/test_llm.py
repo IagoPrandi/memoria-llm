@@ -91,6 +91,25 @@ def test_request_carries_model_schema_and_effort():
     assert reply == LLMReply({"items": ["a"]}, input_tokens=7, output_tokens=3)
 
 
+def test_a_call_can_set_max_tokens_and_the_fake_records_it_only_then():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["max_tokens"])
+        return httpx2.Response(200, json=message_body('{"items": []}'))
+
+    client = make_client(handler)
+    client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA, max_tokens=500)
+    client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+    fake = FakeClient([{"items": []}, {"items": []}])
+    fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA, max_tokens=500)
+    fake.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert seen == [500, MAX_TOKENS]
+    assert fake.calls[0]["max_tokens"] == 500
+    assert "max_tokens" not in fake.calls[1]
+
+
 def test_the_effort_goes_to_output_config_and_the_default_stays_low():
     seen = []
 

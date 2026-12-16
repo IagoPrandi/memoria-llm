@@ -4,18 +4,28 @@ import hashlib
 import json
 import math
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
+from llm_memory.consolidation.candidates import SEARCH_THRESHOLD
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
     AGENT_PLAIN,
+    ALL_CONDITIONS,
+    COMPACTED,
     CONDITIONS,
     FLAT_DATED,
+    FLAT_LIMIT,
+    RAW_TRUNCATED,
+    SCALE_CONDITIONS,
     SYSTEM_FLAT_DATED,
+    SYSTEM_HISTORY,
+    estimate_tokens,
 )
+from llm_memory.evaluation.compaction import SUMMARY_MAX, SUMMARY_PROMPT
 from llm_memory.evaluation.dataset import (
     Dataset,
     DatasetError,
@@ -23,14 +33,18 @@ from llm_memory.evaluation.dataset import (
     Question,
     SessionEvent,
 )
-from llm_memory.evaluation.judge import assignment
+from llm_memory.evaluation.judge import SYSTEM, assignment
 from llm_memory.evaluation.pricing import PricingError, cost_usd
 from llm_memory.evaluation.run import (
+    GROWTH_LIMIT,
+    GROWTH_WINDOW,
     RESULT_NAME,
     STAGES,
     SUMMARY_NAME,
     CostCeilingError,
     EvalError,
+    _by_heads,
+    _growth,
     format_summary,
     run_eval,
 )
@@ -362,6 +376,113 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
     assert result["cost_usd"] == pytest.approx(
         sum(stage_cost(stage, n) for stage, n in zip(STAGES, CALLS_BY_STAGE, strict=True))
     )
+
+
+def test_per_event_records_the_usage_and_cost_of_each_event_and_adds_up_to_the_stages(out):
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(make_question()), out, clients)
+
+    result = read_result(out)
+    per_event = result["per_event"]
+    assert [item["event_id"] for item in per_event] == result["event_ids"] == [1, 2]
+    assert all(
+        item.keys() == {"event_id", "heads_before", "extraction", "consolidation"}
+        for item in per_event
+    )
+    # 1 chamada de extração por `event`; as 2 da `consolidation` (ligação e decisão) são do 2.º
+    for stage, calls in (("extraction", [1, 1]), ("consolidation", [0, 2])):
+        found = [item[stage] for item in per_event]
+        assert [usage["calls"] for usage in found] == calls
+        assert [usage["input_tokens"] for usage in found] == [100 * n for n in calls]
+        assert [usage["output_tokens"] for usage in found] == [10 * n for n in calls]
+        for name in ("calls", "input_tokens", "output_tokens", "cost_usd"):
+            assert sum(usage[name] for usage in found) == pytest.approx(
+                result["stages"][stage][name]
+            )
+        assert [usage["cost_usd"] for usage in found] == pytest.approx(
+            [stage_cost(stage, n) for n in calls]
+        )
+
+
+def growth_result(costs, *, heads_from=SEARCH_THRESHOLD + 1, question_id="q1"):
+    """`result` mínimo: um `event` por custo, com `head`s a partir de `heads_from`."""
+    return {
+        "question_id": question_id,
+        "per_event": [
+            {"heads_before": heads_from + n, "consolidation": {"cost_usd": cost}}
+            for n, cost in enumerate(costs)
+        ],
+    }
+
+
+def test_the_growth_ratio_is_the_last_window_over_the_first_one_above_the_search_threshold():
+    below = [{"heads_before": n, "consolidation": {"cost_usd": 99.0}} for n in range(5)]
+    above = growth_result([1.0] * GROWTH_WINDOW + [9.0] * 10 + [2.0] * GROWTH_WINDOW)
+    above["per_event"] = [*below, *above["per_event"]]  # os `event`s sem busca não entram
+
+    growth = _growth(above)
+
+    assert growth["events_above_threshold"] == 2 * GROWTH_WINDOW + 10
+    assert (growth["first_mean"], growth["last_mean"]) == (1.0, 2.0)
+    assert growth["ratio"] == 2.0
+    assert growth["within_limit"] is False
+    assert _growth(growth_result([1.0] * 60 + [GROWTH_LIMIT] * 40))["within_limit"] is True
+
+
+def test_the_threshold_is_exclusive_and_below_100_events_above_it_the_ratio_is_not_measured():
+    at_threshold = growth_result(
+        [1.0] * 100, heads_from=SEARCH_THRESHOLD
+    )  # o 1.º tem exatamente 60
+    assert _growth(at_threshold)["events_above_threshold"] == 99
+    assert _growth(at_threshold)["ratio"] is None
+    exact = growth_result([1.0] * 100)
+    assert _growth(exact)["ratio"] == 1.0  # 100 `event`s: a janela inicial e a final não se cruzam
+    assert _growth(growth_result([]))["ratio"] is None
+
+
+def test_a_zero_cost_in_the_first_events_leaves_the_ratio_not_measured():
+    growth = _growth(growth_result([0.0] * GROWTH_WINDOW + [1.0] * GROWTH_WINDOW))
+
+    assert (growth["first_mean"], growth["last_mean"]) == (0.0, 1.0)
+    assert (growth["ratio"], growth["within_limit"]) == (None, None)
+
+
+def test_the_cost_by_heads_has_five_bands_with_inclusive_limits():
+    heads = [0, 60, 61, 300, 301, 600, 601, 900, 901, 5000]
+    per_event = [
+        {"heads_before": n, "consolidation": {"cost_usd": float(i), "input_tokens": 10 * i}}
+        for i, n in enumerate(heads)
+    ]
+
+    bands = _by_heads(per_event)
+
+    assert [band["band"] for band in bands] == ["0-60", "61-300", "301-600", "601-900", "901+"]
+    assert [band["events"] for band in bands] == [2, 2, 2, 2, 2]
+    assert [band["cost_per_event"] for band in bands] == [0.5, 2.5, 4.5, 6.5, 8.5]
+    assert [band["input_tokens_per_event"] for band in bands] == [5, 25, 45, 65, 85]
+    empty = _by_heads(per_event[:2])
+    assert [band["events"] for band in empty] == [2, 0, 0, 0, 0]
+    assert empty[4]["cost_per_event"] is None
+
+
+def test_the_table_says_the_growth_was_not_measured_below_100_events_above_the_threshold(out):
+    summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    assert summary["consolidation_cost_growth"]["by_question"] == [
+        {
+            "question_id": "q1",
+            "events_above_threshold": 0,
+            "first_mean": None,
+            "last_mean": None,
+            "ratio": None,
+            "within_limit": None,
+        }
+    ]
+    table = format_summary(summary)
+    assert "  q1: not measured (0 events above 60 heads, needs at least 100)" in table
+    assert "0-60: 2, US$ 0.0" in table
+    assert "61-300: 0, n/a, n/a" in table
 
 
 TOOL_TURN = scripted_turn(tool_calls=[("open_memory", {"id": 1})])
@@ -1283,3 +1404,593 @@ def test_a_question_missing_from_the_haystack_or_with_too_few_candidates_is_refu
 
     assert total_calls(clients) == 0
     assert not out.exists()
+
+
+# --- M9.4: avaliação em escala (PRD E9, §5.5) ----------------------------------------------
+
+RAN = (AGENT_PLAIN, AGENT, AGENT_CHECKED)  # as condições que rodam com `flat_dated` `not_run`
+
+
+def scripts_without_flat(*question_ids):
+    """Como `scripts`, sem a chamada de `flat_dated` e com o juiz julgando só as três respostas."""
+    script = scripts(*question_ids)
+    script["answer"] = [reply for reply in script["answer"] if reply != {"answer": "ANSWER-FLAT"}]
+    labels = ["label_a", "label_b", "label_c"]
+    script["judge"] = [
+        {**dict.fromkeys(labels, "correct"), "asks_for": "current"} for _ in question_ids
+    ]
+    return script
+
+
+def big_question(question_id="q1"):
+    """Duas sessões longas; a extração cita o texto inteiro, e o contexto de `flat_dated` cresce."""
+    text = "I swim 20 laps at the pool. " * 300
+    events = tuple(
+        SessionEvent(f"{text}{n}", f"2023-0{n}-02T07:15:00", f"longmemeval:s{n}") for n in (5, 6)
+    )
+    return replace(make_question(question_id), events=events), text
+
+
+def test_result_json_records_the_raw_context_the_sessions_the_heads_and_the_cost_by_condition(out):
+    question = make_question()
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(question), out, clients)
+
+    result = read_result(out)
+    chars = sum(len(event.text) for event in question.events)
+    assert result["raw_context"] == {"chars": chars, "tokens": math.ceil(chars / 3)}
+    assert result["session_ids"] == ["old", "new"]
+    assert result["heads"] == 1
+    assert (result["full_sessions"], result["sample_sessions"]) == (False, None)
+    for condition in CONDITIONS:
+        found = result["conditions"][condition]
+        assert found["status"] == "answered"
+        assert found["cost_usd"] == pytest.approx(
+            cost_usd(MODELS["answer"], found["input_tokens"], found["output_tokens"])
+        )
+    assert result["conditions"][FLAT_DATED]["estimated_tokens"] > 0
+
+
+def test_flat_dated_above_the_limit_is_not_run_and_makes_no_call(out):
+    clients = clients_for(scripts_without_flat("q1"))  # sem resposta para a chamada: erro se houver
+
+    run(make_dataset(make_question()), out, clients, flat_limit=1)
+
+    flat = read_result(out)["conditions"][FLAT_DATED]
+    assert flat["status"] == "not_run"
+    assert flat["answer"] is None
+    assert flat["label"] is None
+    assert (flat["calls"], flat["input_tokens"], flat["output_tokens"], flat["cost_usd"]) == (
+        0,
+        0,
+        0,
+        0.0,
+    )
+    assert flat["estimated_tokens"] > 1
+    assert len(clients["answer"].calls) == 6  # só as duas chamadas do *harness*
+    assert read_result(out)["stages"]["answer"]["calls"] == 6  # `agent_plain` e `agent_checked`
+
+
+def test_flat_dated_runs_at_the_limit_and_is_not_run_one_token_above_it(tmp_path):
+    dataset = make_dataset(make_question())
+    run(dataset, tmp_path / "ref", clients_for(scripts("q1")))
+    estimated = read_result(tmp_path / "ref")["conditions"][FLAT_DATED]["estimated_tokens"]
+
+    at_limit = clients_for(scripts("q1"))
+    run(dataset, tmp_path / "at", at_limit, flat_limit=estimated)
+    below = clients_for(scripts_without_flat("q1"))
+    run(dataset, tmp_path / "below", below, flat_limit=estimated - 1)
+
+    assert read_result(tmp_path / "at")["conditions"][FLAT_DATED]["status"] == "answered"
+    assert read_result(tmp_path / "below")["conditions"][FLAT_DATED]["status"] == "not_run"
+
+
+def test_the_default_flat_limit_is_200_thousand_tokens_estimated_as_characters_over_3():
+    assert FLAT_LIMIT == 200_000
+    assert estimate_tokens("x" * 600_000) == 200_000
+    assert estimate_tokens("x" * 600_001) == 200_001
+
+
+def test_the_judge_gets_only_the_conditions_that_ran_under_labels_a_to_c(out):
+    clients = clients_for(scripts_without_flat("q1"))
+
+    run(make_dataset(make_question()), out, clients, flat_limit=1)
+
+    (call,) = clients["judge"].calls
+    content = call["messages"][0]["content"]
+    for answer in ("ANSWER-PLAIN", "ANSWER-AGENT", "ANSWER-AGENT-CHECKED"):
+        assert answer in content
+    assert "Answer C: " in content
+    assert "Answer D" not in content
+    assert "None" not in content
+    assert "three candidate answers A, B and C" in call["system"]
+    assert list(call["schema"]["properties"]) == ["label_a", "label_b", "label_c", "asks_for"]
+    # os rótulos A, B e C seguem a ordem sorteada pelo `question_id` entre as que rodaram
+    texts = {
+        AGENT_PLAIN: "ANSWER-PLAIN",
+        AGENT: "ANSWER-AGENT",
+        AGENT_CHECKED: "ANSWER-AGENT-CHECKED",
+    }
+    lines = [line for line in content.splitlines() if line.startswith("Answer ")]
+    assert lines == [
+        f"Answer {letter}: {texts[condition]}"
+        for letter, condition in zip("ABC", assignment("q1", RAN), strict=True)
+    ]
+    labels = read_result(out)["conditions"]
+    assert [labels[c]["label"] for c in RAN] == ["correct"] * 3
+    assert labels[FLAT_DATED]["label"] is None
+
+
+def test_the_four_condition_draw_and_judge_text_are_those_of_e8(out):
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(make_question()), out, clients)
+
+    (call,) = clients["judge"].calls
+    assert call["system"] == SYSTEM
+    assert "four candidate answers A, B, C and D" in call["system"]
+    assert assignment("q1") == assignment("q1", CONDITIONS)
+
+
+def test_the_summary_counts_not_run_apart_and_averages_only_what_ran(out):
+    big, text = big_question("q-big")
+    small = make_question("q-small")
+    big_reply = extraction_reply((OLD[0], [text]))  # a mesma citação nas duas sessões
+    script = scripts("q-small", "q-big")
+    # q-small usa o roteiro de 2 sessões; q-big também, com a citação longa na extração
+    script["extraction"][2:] = [big_reply, extraction_reply((NEW[0], [text]))]
+    script["judge"][0] = judge_reply("q-small")
+    script["judge"][1] = {
+        "label_a": "wrong",
+        "label_b": "wrong",
+        "label_c": "wrong",
+        "asks_for": "current",
+    }
+    script["answer"] = [r for i, r in enumerate(script["answer"]) if i != len(script["answer"]) - 1]
+    clients = clients_for(script)
+    # o limite fica entre as duas estimativas: a pequena roda e a grande não
+    probe = make_dataset(small)
+    run(probe, out.parent / "probe", clients_for(scripts("q-small")))
+    small_tokens = read_result(out.parent / "probe", "q-small")["conditions"][FLAT_DATED][
+        "estimated_tokens"
+    ]
+
+    summary = run(make_dataset(small, big), out, clients, flat_limit=small_tokens)
+
+    assert read_result(out, "q-small")["conditions"][FLAT_DATED]["status"] == "answered"
+    assert read_result(out, "q-big")["conditions"][FLAT_DATED]["status"] == "not_run"
+    assert summary["not_run"] == {c: int(c == FLAT_DATED) for c in CONDITIONS}
+    assert summary["flat_limit"] == small_tokens
+    # `flat_dated` fica sem a pergunta `not_run`: `other_version` de uma só; nenhum `wrong` dela
+    group = summary["labels"][FLAT_DATED]["current"]
+    assert group == {"correct": 0, "other_version": 1, "wrong": 0, "abstained": 0}
+    assert summary["input_tokens_per_answer"][FLAT_DATED] == 100  # só a que rodou
+    assert summary["cost"]["per_answer"][FLAT_DATED] == pytest.approx(stage_cost("answer", 1))
+    assert summary["labels"][AGENT_PLAIN]["current"]["wrong"] == 1  # as outras contam as duas
+    table = format_summary(summary)
+    assert f"Not run (message above {small_tokens} estimated tokens): flat_dated 1" in table
+
+
+def test_the_summary_and_the_table_say_when_nothing_was_not_run(out):
+    summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    assert summary["not_run"] == dict.fromkeys(CONDITIONS, 0)
+    assert "Not run: none" in format_summary(summary)
+
+
+def test_the_summary_averages_sessions_and_raw_context_and_shows_the_session_option(out):
+    question = make_question()
+    chars = sum(len(event.text) for event in question.events)
+
+    summary = run(make_dataset(question), out, clients_for(scripts("q1")))
+
+    assert summary["sessions_per_question"] == 2
+    assert summary["raw_context_per_question"] == {"chars": chars, "tokens": math.ceil(chars / 3)}
+    assert (summary["full_sessions"], summary["sample_sessions"]) == (False, None)
+    table = format_summary(summary)
+    assert "Sessions: user turns only, all sessions" in table
+    assert f"Mean sessions per question: 2.0; raw context per question: {chars} characters" in table
+    whole = replace(make_dataset(question), full_sessions=True, sample_sessions=2)
+    done = format_summary(run(whole, out.parent / "second", clients_for(scripts("q1"))))
+    assert "Sessions: whole (User/Assistant), sample of 2 per question" in done
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["session_ids", "raw_context", "full_sessions", "sample_sessions", "compaction", "per_event"],
+)
+def test_a_result_json_of_the_format_before_the_scale_is_an_error_and_is_not_migrated(out, key):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    old = {name: value for name, value in read_result(out).items() if name != key}
+    path.write_text(json.dumps(old), encoding="utf-8")
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="question q1 in --out has a result.json from before the"):
+        run(dataset, out, clients)
+
+    assert total_calls(clients) == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == old
+
+
+def test_resuming_with_another_session_option_is_an_error_that_keeps_the_folder(out):
+    question = make_question()
+    run(make_dataset(question), out, clients_for(scripts("q1")))
+    before = read_result(out)
+    clients = clients_for(scripts("q1"))
+
+    for other in (
+        replace(make_dataset(question), full_sessions=True),
+        replace(make_dataset(question), sample_sessions=2),
+    ):
+        with pytest.raises(EvalError, match="was run with another session option"):
+            run(other, out, clients)
+
+    assert total_calls(clients) == 0
+    assert read_result(out) == before
+
+
+@pytest.mark.parametrize("option", [{"full_sessions": True}, {"sample_sessions": 3}])
+def test_the_session_options_do_not_combine_with_distractors_and_nothing_is_created(
+    tmp_path, out, option
+):
+    clients = clients_for(scripts("q1"))
+    dataset = replace(make_dataset(make_question()), **option)
+
+    with pytest.raises(EvalError, match="--distractors cannot be combined with"):
+        run(dataset, out, clients, haystack=tmp_path / "s.json", distractors=1)
+
+    assert total_calls(clients) == 0
+    assert not out.exists()
+
+
+# --- M9.5: compacted e raw_truncated, o custo da compactação e o teto -----------------------
+WINDOW = 30  # *tokens*: as duas sessões (18 e 19) juntas dão 37 e passam; cada uma sozinha cabe
+SCALE = (COMPACTED, RAW_TRUNCATED)
+
+
+def scale_scripts(*question_ids):
+    """Como `scripts`, com as duas condições novas: o resumo (consolidação), as respostas e o juiz
+    com seis rótulos (`compacted` wrong, `raw_truncated` abstained, as outras correct)."""
+    script: dict[str, list] = {stage: [] for stage in STAGES}
+    for question_id in question_ids:
+        one = scripts(question_id)
+        script["extraction"] += one["extraction"]
+        script["consolidation"] += [*one["consolidation"], {"summary": "SUMMARY-1"}]
+        script["answer"] += [
+            *one["answer"],
+            {"answer": "ANSWER-COMPACTED"},
+            {"answer": "ANSWER-RAW"},
+        ]
+        given = {COMPACTED: "wrong", RAW_TRUNCATED: "abstained"}
+        order = assignment(question_id, ALL_CONDITIONS)
+        script["judge"].append(
+            {
+                **{
+                    f"label_{letter}": given.get(c, "correct")
+                    for letter, c in zip("abcdef", order, strict=True)
+                },
+                "asks_for": "current",
+            }
+        )
+    return script
+
+
+def run_scale(out, clients, **kwargs):
+    return run(
+        make_dataset(make_question()),
+        out,
+        clients,
+        conditions=ALL_CONDITIONS,
+        compact_at=WINDOW,
+        **kwargs,
+    )
+
+
+def spent_before_the_summary(result):
+    """O que a pergunta já gastou quando a `compacted` vai resumir: tudo menos o resumo, as duas
+    respostas novas e o juiz."""
+    cost = (
+        result["cost_usd"]
+        - result["compaction"]["cost_usd"]
+        - result["stages"]["judge"]["cost_usd"]
+    )
+    return cost - sum(result["conditions"][c]["cost_usd"] for c in SCALE)
+
+
+def test_the_scale_conditions_run_after_the_four_and_the_summary_goes_to_the_consolidation(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    run_scale(out, clients)
+
+    summary_call = clients["consolidation"].calls[2]  # depois das duas consolidações
+    assert summary_call["system"] == SUMMARY_PROMPT
+    assert summary_call["max_tokens"] == SUMMARY_MAX
+    assert summary_call["schema"]["required"] == ["summary"]
+    assert total_calls(clients) == CALLS + 3  # o resumo e as duas respostas novas
+    result = read_result(out)
+    assert list(result["conditions"]) == [*CONDITIONS, *SCALE]
+    assert [result["conditions"][c]["label"] for c in SCALE] == ["wrong", "abstained"]
+
+
+def test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_answers(out):
+    clients = clients_for(scale_scripts("q1"))
+    models = {**MODELS, "consolidation": "claude-haiku-5-5"}  # outro preço que o do `answer`
+
+    run_eval(
+        make_dataset(make_question()),
+        out=out,
+        clients=clients,
+        models=models,
+        max_cost_usd=100.0,
+        conditions=ALL_CONDITIONS,
+        compact_at=WINDOW,
+        now=NOW,
+    )
+
+    result = read_result(out)
+    expected = cost_usd("claude-haiku-5-5", *FAKE_USAGE)
+    assert result["compaction"] == {
+        "summaries": 1,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "cost_usd": expected,
+    }
+    assert expected != cost_usd(MODELS["answer"], *FAKE_USAGE)
+    answers = result["conditions"][COMPACTED]
+    assert answers["calls"] == 1  # a resposta; o resumo não conta nela
+    assert answers["cost_usd"] == cost_usd(MODELS["answer"], *FAKE_USAGE)
+    assert result["stages"]["answer"]["calls"] == CALLS_BY_STAGE[2] + 2
+    stages_cost = sum(stage["cost_usd"] for stage in result["stages"].values())
+    assert result["cost_usd"] == pytest.approx(stages_cost + expected)
+
+
+def test_compacted_answers_with_the_last_summary_and_the_sessions_after_it(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    run_scale(out, clients)
+
+    compacted_call = clients["answer"].calls[-2]
+    content = compacted_call["messages"][0]["content"]
+    assert compacted_call["system"] == SYSTEM_HISTORY
+    assert content == (
+        "Today is 2023/07/01 (Sat) 09:00.\n\nConversation history:\n"
+        "Summary of the earlier conversation:\nSUMMARY-1\n\n"
+        "Session date: 2023-06-20\nI swim 40 laps at the pool now.\n\n"
+        "Question: How many laps do I swim now?"
+    )
+    entry = read_result(out)["conditions"][COMPACTED]
+    assert (entry["summaries"], entry["sessions"], entry["answer"]) == (1, 1, "ANSWER-COMPACTED")
+    assert entry["estimated_tokens"] == estimate_tokens(
+        content.split("history:\n")[1].split("\n\nQuestion")[0]
+    )
+
+
+def test_raw_truncated_gets_only_the_most_recent_whole_sessions_in_date_order(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    run_scale(out, clients)
+
+    raw_call = clients["answer"].calls[-1]
+    content = raw_call["messages"][0]["content"]
+    assert raw_call["system"] == SYSTEM_HISTORY
+    assert "Session date: 2023-06-20\nI swim 40 laps at the pool now." in content
+    assert "2023-05-02" not in content and "20 laps" not in content  # a mais antiga ficou fora
+    assert "SUMMARY" not in content
+    entry = read_result(out)["conditions"][RAW_TRUNCATED]
+    assert (entry["sessions"], entry["answer"], entry["status"]) == (1, "ANSWER-RAW", "answered")
+
+
+def test_a_window_that_holds_every_session_leaves_both_conditions_with_all_and_no_summary(out):
+    script = scale_scripts("q1")
+    script["consolidation"].pop()  # sem resumo
+    clients = clients_for(script)
+
+    run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=1000)
+
+    result = read_result(out)
+    assert result["compaction"]["summaries"] == 0
+    assert result["compaction"]["cost_usd"] == 0
+    assert (
+        result["conditions"][RAW_TRUNCATED]["sessions"],
+        result["conditions"][COMPACTED]["sessions"],
+    ) == (2, 2)
+    raw_call = clients["answer"].calls[-1]["messages"][0]["content"]
+    assert raw_call.index("2023-05-02") < raw_call.index("2023-06-20")
+
+
+def test_no_summary_call_receives_the_question_the_answer_or_the_evidence(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    run_scale(out, clients)
+
+    summary_calls = clients["consolidation"].calls[2:]
+    assert len(summary_calls) == 1
+    for call in summary_calls:
+        text = call["system"] + "".join(m["content"] for m in call["messages"])
+        for marker in (
+            "How many laps do I swim now?",
+            "2023/07/01",
+            "EXPECTED-ANSWER-MARKER",
+            "EVIDENCE-OLD-MARKER",
+        ):
+            assert marker not in text
+        assert "I swim 20 laps at the pool." in text  # só as sessões
+
+
+def test_the_judge_gets_the_six_answers_and_the_summary_has_the_scale_conditions(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    summary = run_scale(out, clients)
+
+    (call,) = clients["judge"].calls
+    assert "six candidate answers A, B, C, D, E and F" in call["system"]
+    for answer in ("ANSWER-COMPACTED", "ANSWER-RAW", "ANSWER-FLAT"):
+        assert answer in call["messages"][0]["content"]
+    assert list(summary["labels"]) == [*CONDITIONS, *SCALE]
+    assert summary["labels"][COMPACTED]["current"]["wrong"] == 1
+    assert summary["labels"][RAW_TRUNCATED]["current"]["abstained"] == 1
+    assert summary["not_run"] == dict.fromkeys(ALL_CONDITIONS, 0)
+    assert summary["compact_at"] == WINDOW
+    assert summary["input_tokens_per_answer"][COMPACTED] == 100
+
+
+FIVE = tuple(c for c in ALL_CONDITIONS if c != AGENT_PLAIN)  # o ensaio da M9.7 (D-E9-16)
+
+
+def test_without_agent_plain_the_condition_does_not_run_and_the_summary_has_no_o1(out):
+    script = scale_scripts("q1")
+    script["answer"] = script["answer"][3:]  # as 3 chamadas da `agent_plain`
+    order = assignment("q1", FIVE)
+    script["judge"] = [{**{f"label_{x}": "correct" for x in "abcde"}, "asks_for": "current"}]
+    clients = clients_for(script)
+
+    summary = run(make_dataset(make_question()), out, clients, conditions=FIVE, compact_at=WINDOW)
+
+    result = read_result(out)
+    assert list(result["conditions"]) == list(FIVE)
+    assert len(clients["answer"].calls) == 3 + 1 + 2  # harness, flat_dated, compacted e raw
+    assert "five candidate answers" in clients["judge"].calls[0]["system"]
+    assert len(order) == 5 and AGENT_PLAIN not in summary["labels"]
+    assert summary["changes"]["agent_plain_to_agent"] is None
+    assert summary["objective"] is None
+    table = format_summary(summary)
+    assert "Objective O1: not measured" in table
+    assert "Agent_plain to agent" not in table
+
+
+def test_the_summary_and_the_table_show_the_compaction_cost_apart_and_in_the_total(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    summary = run_scale(out, clients)
+    table = format_summary(summary)
+
+    compaction = stage_cost("consolidation", 1)
+    assert summary["compaction"] == {"summaries": 1, "calls": 1, "cost_usd": compaction}
+    assert summary["cost"]["compaction"] == compaction
+    stages = sum(summary["cost"]["by_stage"].values())
+    assert summary["cost"]["total"] == pytest.approx(stages + compaction)
+    assert f"compaction {compaction:.4f}, total" in table
+    assert f"Compaction: 1 summaries (window {WINDOW} estimated tokens), cost US$ " in table
+    assert "compacted" in table and "raw_truncated" in table
+
+
+def test_without_the_scale_conditions_nothing_is_compacted_and_the_table_has_no_compaction(out):
+    clients = clients_for(scripts("q1"))
+
+    summary = run(make_dataset(make_question()), out, clients)
+
+    assert read_result(out)["compaction"] == {
+        "summaries": 0,
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost_usd": 0.0,
+    }
+    assert summary["compaction"]["summaries"] == 0
+    assert "Compaction:" not in format_summary(summary)
+    assert "compact_at" in summary
+
+
+def test_the_ceiling_is_checked_before_each_summary_and_the_question_is_left_to_be_redone(out):
+    probe = tmp_ref = out.parent / "probe"
+    run_scale(probe, clients_for(scale_scripts("q1")))
+    spent = spent_before_the_summary(read_result(probe))
+
+    clients = clients_for(scale_scripts("q1"))
+    with pytest.raises(CostCeilingError, match="cost ceiling reached"):
+        run_scale(out, clients, max_cost_usd=spent * (1 - 1e-9))
+
+    assert len(clients["consolidation"].calls) == 2  # nenhum resumo
+    assert not (out / "q1" / RESULT_NAME).exists()
+    assert tmp_ref == probe
+
+
+def test_a_cost_at_the_ceiling_before_the_summary_does_not_stop_it(out):
+    probe = out.parent / "probe"
+    run_scale(probe, clients_for(scale_scripts("q1")))
+    spent = spent_before_the_summary(read_result(probe))
+
+    clients = clients_for(scale_scripts("q1"))
+    run_scale(out, clients, max_cost_usd=spent * (1 + 1e-9))
+
+    assert len(clients["consolidation"].calls) == 3
+
+
+def test_the_ceiling_counts_what_the_earlier_questions_spent_before_a_summary(out):
+    probe = out.parent / "probe"
+    run_scale(probe, clients_for(scale_scripts("q1")))
+    result = read_result(probe)
+    spent = spent_before_the_summary(result)
+    dataset = make_dataset(make_question("q1"), make_question("q2"))
+
+    clients = clients_for(scale_scripts("q1", "q2"))
+    # o teto cobre a 1.ª pergunta inteira (então ela roda), mas não a 2.ª antes do resumo
+    ceiling = result["cost_usd"] + spent * 0.5
+    with pytest.raises(CostCeilingError):
+        run(
+            dataset,
+            out,
+            clients,
+            conditions=ALL_CONDITIONS,
+            compact_at=WINDOW,
+            max_cost_usd=ceiling,
+        )
+
+    assert (out / "q1" / RESULT_NAME).exists()
+    assert not (out / "q2" / RESULT_NAME).exists()
+    assert len(clients["consolidation"].calls) == 5  # 2 + resumo + 2 da pergunta 2, sem o resumo
+
+
+def test_a_session_above_the_window_is_an_eval_error_with_the_question_id(out):
+    clients = clients_for(scale_scripts("q1"))
+
+    with pytest.raises(EvalError, match="question q1: a session of .* does not fit"):
+        run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=10)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"conditions": (*CONDITIONS, "succession")}, "--conditions must be distinct"),
+        ({"conditions": (*CONDITIONS, COMPACTED, COMPACTED)}, "--conditions must be distinct"),
+        ({"conditions": (AGENT_PLAIN, FLAT_DATED)}, "must include agent and agent_checked"),
+        ({"conditions": ALL_CONDITIONS, "compact_at": 0}, "window must be at least 1"),
+    ],
+)
+def test_bad_scale_arguments_are_refused_before_anything_is_created(out, kwargs, message):
+    clients = clients_for(scale_scripts("q1"))
+
+    with pytest.raises(EvalError, match=message):
+        run(make_dataset(make_question()), out, clients, **kwargs)
+
+    assert total_calls(clients) == 0
+    assert not out.exists()
+
+
+def test_resuming_with_fewer_conditions_is_an_error_that_keeps_the_folder(out):
+    run_scale(out, clients_for(scale_scripts("q1")))
+    before = read_result(out)
+    clients = clients_for(scripts("q1"))
+
+    with pytest.raises(EvalError, match="other conditions"):
+        run(make_dataset(make_question()), out, clients)
+
+    assert total_calls(clients) == 0
+    assert read_result(out) == before
+
+
+def test_resuming_with_other_scale_conditions_is_an_error_that_keeps_the_folder(out):
+    run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+    before = read_result(out)
+    clients = clients_for(scale_scripts("q1"))
+
+    with pytest.raises(EvalError, match="other conditions"):
+        run_scale(out, clients)
+
+    assert total_calls(clients) == 0
+    assert read_result(out) == before
+    assert set(SCALE_CONDITIONS) == set(SCALE)

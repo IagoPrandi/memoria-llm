@@ -428,6 +428,18 @@ class Database:
             for event_id, excerpts, description, paraphrase in rows
         ]
 
+    def head_triggers(self) -> dict[int, list[Trigger]]:
+        """`trigger`s de cada `head`, por `event_id`, numa só consulta (a base da busca; M9.2)."""
+        triggers: dict[int, list[Trigger]] = {}
+        for memory_id, event_id, excerpts, description, paraphrase in self._rows(
+            "SELECT t.memory_id, t.event_id, t.excerpts, t.description, t.paraphrase "
+            "FROM triggers t JOIN heads h ON h.id = t.memory_id ORDER BY t.memory_id, t.event_id"
+        ):
+            triggers.setdefault(memory_id, []).append(
+                Trigger(event_id, tuple(json.loads(excerpts)), description, bool(paraphrase))
+            )
+        return triggers
+
     def get_memory(self, memory_id: int) -> MemoryRow | None:
         rows = self._rows(
             "SELECT id, title, previous_id, isolated, merged_into, linked_by "

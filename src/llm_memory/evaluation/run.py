@@ -1,6 +1,5 @@
-"""Execução e relatório da E5a/E5b/E6/E7/E8 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4; PRD E7,
-§5.4; PRD E8, §5.5): uma pergunta
-por vez, sem paralelismo.
+"""Execução e relatório da E5a/E5b/E6/E7/E8/E9 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4;
+PRD E7, §5.4; PRD E8, §5.5; PRD E9, §5.5, M9.4): uma pergunta por vez, sem paralelismo.
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
 consolidação da E3 depois de cada um; com `--distractors`, junto das sessões distratoras do `_s`,
@@ -21,19 +20,42 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from llm_memory.consolidation.candidates import SEARCH_THRESHOLD
 from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
     AGENT_PLAIN,
+    ALL_CONDITIONS,
+    COMPACTED,
     CONDITIONS,
     FLAT_DATED,
+    FLAT_LIMIT,
+    RAW_TRUNCATED,
+    SCALE_CONDITIONS,
     SYSTEM_FLAT_DATED,
     answer_question,
     build_context,
+    build_message,
+    estimate_tokens,
+    tokens_for_chars,
 )
-from llm_memory.evaluation.dataset import Dataset, Question, SessionEvent, load_distractors
+from llm_memory.evaluation.compaction import (
+    COMPACT_AT,
+    CompactionError,
+    answer_from_history,
+    compact,
+    history_context,
+    truncate,
+)
+from llm_memory.evaluation.dataset import (
+    SOURCE_PREFIX,
+    Dataset,
+    Question,
+    SessionEvent,
+    load_distractors,
+)
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
 from llm_memory.harness import HarnessAnswer, Phase
@@ -73,6 +95,29 @@ RESULT_KEYS = frozenset(
 # M8.9 (D-E8-15): `trigger`s gravados com `paraphrase = 1` e `memory` descartadas na extração.
 # Um `result.json` sem eles é de antes da M8.9: não se mistura nem se migra.
 PARAPHRASE_KEYS = ("paraphrase_triggers", "discarded_memories")
+# M9.4 (§5.5): sessões que entraram, contexto bruto e a opção das sessões. Um `result.json` sem
+# eles é do formato anterior à E9: não se mistura nem se migra.
+# M9.5 (§5.6, §5.7): `compaction` é o custo dos resumos da `compacted`, à parte das respostas.
+# M9.7 (fix, D-E9-7): `per_event` é, por `event`, o número de `head`s antes de consolidar e o uso e
+# o custo da extração e da consolidação; sem ele não há como medir a meta (a) nem o custo por
+# faixa de `head`s, e um `result.json` sem ele não se mistura nem se migra.
+SCALE_KEYS = (
+    "session_ids",
+    "raw_context",
+    "full_sessions",
+    "sample_sessions",
+    "compaction",
+    "per_event",
+)
+# D-E9-7, meta (a): o custo da `consolidation` por `event` nos últimos `GROWTH_WINDOW` `event`s da
+# amostra é até `GROWTH_LIMIT` vezes o dos `GROWTH_WINDOW` primeiros depois que a busca entra
+# (`heads_before` acima de `SEARCH_THRESHOLD`, D-E9-2).
+GROWTH_LIMIT = 1.5
+GROWTH_WINDOW = 50
+# Faixas de `heads_before` do custo por `event` (M9.7.3): os limites superiores; a última é aberta.
+BAND_LIMITS = (SEARCH_THRESHOLD, 300, 600, 900)
+ANSWERED = "answered"
+NOT_RUN = "not_run"  # `flat_dated` acima de `FLAT_LIMIT`: sem chamada e sem ir ao juiz
 GROUPS = ("current", "previous", "abstention")
 CORRECT = "correct"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
@@ -105,6 +150,9 @@ def run_eval(
     limit: int | None = None,
     haystack: Path | None = None,
     distractors: int = 0,
+    flat_limit: int = FLAT_LIMIT,
+    conditions: Sequence[str] = CONDITIONS,
+    compact_at: int = COMPACT_AT,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
 ) -> dict:
@@ -114,7 +162,15 @@ def run_eval(
     inválido; `CostCeilingError` se o teto passou; `LLMError`, `IngestionError` e `StorageError`
     de uma pergunta sobem como `EvalError` com o `id` dela. `haystack` (o `_s`) e `distractors`
     (N sessões distratoras por pergunta, M6.4): N > 0 exige `haystack` e `haystack` exige N > 0;
-    os erros de configuração e de entrada saem antes de qualquer chamada à API.
+    os erros de configuração e de entrada saem antes de qualquer chamada à API. As sessões
+    inteiras e a amostra (M9.4) são do `dataset` (`full_sessions`, `sample_sessions`), que já traz
+    os `event`s prontos; não se combinam com `distractors`. `flat_limit` é o `FLAT_LIMIT`, em
+    *tokens* estimados, acima do qual `flat_dated` fica `not_run`. `conditions` (M9.6, D-E9-16) são
+    as condições que rodam (padrão, as quatro da E8): distintas, entre `ALL_CONDITIONS` e com
+    `agent` e `agent_checked`, que saem da mesma chamada ao *harness*; `agent_plain` pode faltar
+    (sem ela, o resumo não traz a mudança `agent_plain` para `agent` nem o objetivo O1).
+    `compacted` e `raw_truncated` (M9.5) usam a janela `compact_at`; a `compacted` resume com o
+    cliente e o modelo da `consolidation`, e cada resumo confere o teto de custo antes da chamada.
     """
     if distractors < 0:
         raise EvalError("--distractors must be zero or a positive number")
@@ -122,6 +178,21 @@ def run_eval(
         raise EvalError("--distractors needs --haystack")
     if distractors == 0 and haystack is not None:
         raise EvalError("--haystack is only used with --distractors above zero")
+    if distractors > 0 and (dataset.full_sessions or dataset.sample_sessions is not None):
+        raise EvalError(
+            "--distractors cannot be combined with --full-sessions or --sample-sessions"
+        )
+    unknown = [c for c in conditions if c not in ALL_CONDITIONS]
+    if unknown or len(set(conditions)) != len(conditions):
+        raise EvalError(
+            f"--conditions must be distinct and among {', '.join(ALL_CONDITIONS)}: "
+            f"got {', '.join(conditions)}"
+        )
+    if AGENT not in conditions or AGENT_CHECKED not in conditions:
+        raise EvalError(f"--conditions must include {AGENT} and {AGENT_CHECKED}")
+    selected = tuple(c for c in ALL_CONDITIONS if c in conditions)
+    if compact_at < 1:
+        raise EvalError("the compaction window must be at least 1 token")
     if not 0 < max_cost_usd < math.inf:
         raise EvalError("--max-cost-usd must be a positive number")
     for model in models.values():
@@ -146,6 +217,19 @@ def run_eval(
                     f"question {question.question_id} in --out was run with "
                     f"{existing['distractors']} distractors, not {distractors}: use another --out"
                 )
+            if (existing["full_sessions"], existing["sample_sessions"]) != (
+                dataset.full_sessions,
+                dataset.sample_sessions,
+            ):
+                raise EvalError(
+                    f"question {question.question_id} in --out was run with another session "
+                    "option (--full-sessions or --sample-sessions): use another --out"
+                )
+            if tuple(c for c in ALL_CONDITIONS if c in existing["conditions"]) != selected:
+                raise EvalError(
+                    f"question {question.question_id} in --out was run with other conditions "
+                    "(--conditions): use another --out"
+                )
             results[question.question_id] = existing
     spent = sum(result["cost_usd"] for result in results.values())
     for question in questions:
@@ -154,7 +238,19 @@ def run_eval(
             continue
         if spent > max_cost_usd:
             raise CostCeilingError(spent, max_cost_usd)
-        result = _run_question(question, out / question.question_id, clients, models, distractors)
+        result = _run_question(
+            question,
+            out / question.question_id,
+            clients,
+            models,
+            distractors,
+            dataset,
+            flat_limit,
+            selected=selected,
+            compact_at=compact_at,
+            spent=spent,
+            max_cost_usd=max_cost_usd,
+        )
         results[question.question_id] = result
         spent += result["cost_usd"]
         progress(f"question {question.question_id}: done, cost US$ {result['cost_usd']:.4f}")
@@ -166,6 +262,10 @@ def run_eval(
         (now or datetime.now(UTC)).isoformat(timespec="seconds"),
         distractors,
         haystack_sha256,
+        dataset,
+        flat_limit,
+        selected,
+        compact_at,
     )
     _write_json(out / SUMMARY_NAME, summary)
     return summary
@@ -202,8 +302,8 @@ def _in_date_order(
 
 def _read_complete(path: Path, question_id: str) -> dict | None:
     """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido. `EvalError`
-    é do formato da E7 (sem `agent_plain` ou com `succession`): o formato não se mistura nem se
-    migra."""
+    é do formato da E7 (sem `agent_plain` ou com `succession`), anterior à M8.9 (sem as marcas de
+    paráfrase) ou anterior à E9 (sem `SCALE_KEYS`): o formato não se mistura nem se migra."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):  # ausente, ilegível, truncado ou fora de UTF-8: a refazer
@@ -225,6 +325,11 @@ def _read_complete(path: Path, question_id: str) -> dict | None:
         raise EvalError(
             f"question {question_id} in --out has a {RESULT_NAME} from before the paraphrase "
             f"marks (without {' and '.join(PARAPHRASE_KEYS)}): use another --out"
+        )
+    if not data.keys() >= set(SCALE_KEYS):
+        raise EvalError(
+            f"question {question_id} in --out has a {RESULT_NAME} from before the scale format "
+            f"(without {', '.join(SCALE_KEYS)}): use another --out"
         )
     return data
 
@@ -257,6 +362,13 @@ def _run_question(
     clients: Mapping[str, LLMClient],
     models: Mapping[str, str],
     distractors: int,
+    dataset: Dataset,
+    flat_limit: int,
+    *,
+    selected: tuple[str, ...] = CONDITIONS,
+    compact_at: int = COMPACT_AT,
+    spent: float = 0.0,
+    max_cost_usd: float = math.inf,
 ) -> dict:
     if folder.exists():
         shutil.rmtree(folder)
@@ -265,13 +377,18 @@ def _run_question(
         for stage in STAGES
     }
     event_ids: list[int] = []
+    per_event: list[dict] = []
     memory_ids: list[list[int]] = []
     outcomes = dict.fromkeys(OUTCOMES, 0)
     refusals: list[list] = []
     paraphrase_triggers = discarded_memories = 0
+    compaction = {"summaries": 0, "calls": 0, "input_tokens": 0, "output_tokens": 0}
     try:
         with Store.open(Layout(folder)) as store:
             for event in question.events:
+                # os `head`s da memória antes deste `event` (a `memory` nova que a extração cria
+                # ainda não conta): os elegíveis da `consolidation`, que a busca limita
+                heads_before = len(store.heads_list())
                 ingested = ingest(
                     store,
                     clients["extraction"],
@@ -298,6 +415,24 @@ def _run_question(
                     consolidated.input_tokens,
                     consolidated.output_tokens,
                 )
+                per_event.append(
+                    {
+                        "event_id": ingested.event_id,
+                        "heads_before": heads_before,
+                        "extraction": _usage(
+                            ingested.calls,
+                            ingested.input_tokens,
+                            ingested.output_tokens,
+                            models["extraction"],
+                        ),
+                        "consolidation": _usage(
+                            consolidated.calls,
+                            consolidated.input_tokens,
+                            consolidated.output_tokens,
+                            models["consolidation"],
+                        ),
+                    }
+                )
                 if consolidated.llm_error is not None:
                     raise LLMError(consolidated.llm_error)
                 event_ids.append(ingested.event_id)
@@ -322,7 +457,7 @@ def _run_question(
             not_heads = [m for ids in memory_ids for m in ids if m not in heads]
             answer_model = models["answer"]
             conditions: dict[str, dict] = {}
-            for condition in CONDITIONS:
+            for condition in (c for c in CONDITIONS if c in selected):
                 if condition == AGENT_PLAIN:
                     # Chamada ao *harness* só da `agent_plain`: `list_heads` sem `triggers`, no
                     # mesmo banco; só a resposta conferida é a condição (a inicial não é julgada).
@@ -349,22 +484,73 @@ def _run_question(
                     conditions[AGENT_CHECKED] = _checked(harness, answer_model)
                 elif condition == FLAT_DATED:
                     context = build_context(store, condition, not_heads)
+                    estimated = estimate_tokens(build_message(question, context))
+                    if estimated > flat_limit:  # sem chamada: o juiz não recebe resposta dela
+                        conditions[condition] = {
+                            "status": NOT_RUN,
+                            "answer": None,
+                            "estimated_tokens": estimated,
+                            **_usage(0, 0, 0, answer_model),
+                        }
+                        continue
                     answer = answer_question(
                         clients["answer"], question, context, SYSTEM_FLAT_DATED
                     )
                     conditions[condition] = {
                         "answer": answer.text,
+                        "estimated_tokens": estimated,
                         **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
                     }
+            for condition in (c for c in SCALE_CONDITIONS if c in selected):
+                if condition == COMPACTED:
+
+                    def before_summary(calls: int, input_tokens: int, output_tokens: int) -> None:
+                        # §5.7: o teto vale também antes de cada resumo, com o que a pergunta já
+                        # gastou (extração, consolidação, respostas e os resumos anteriores).
+                        total = spent + _spent_in_question(stages, conditions, models)
+                        total += cost_usd(models["consolidation"], input_tokens, output_tokens)
+                        if total > max_cost_usd:
+                            raise CostCeilingError(total, max_cost_usd)
+
+                    compacted = compact(
+                        clients["consolidation"],
+                        question.events,
+                        compact_at=compact_at,
+                        before_summary=before_summary,
+                    )
+                    compaction = {
+                        "summaries": compacted.summaries,
+                        "calls": compacted.summaries,
+                        "input_tokens": compacted.input_tokens,
+                        "output_tokens": compacted.output_tokens,
+                    }
+                    context = history_context(compacted)
+                    extras = {"summaries": compacted.summaries, "sessions": len(compacted.sessions)}
+                else:
+                    assert condition == RAW_TRUNCATED
+                    kept = truncate(question.events, compact_at=compact_at)
+                    context = "\n\n".join(kept)
+                    extras = {"sessions": len(kept)}
+                answer = answer_from_history(clients["answer"], question, context)
+                conditions[condition] = {
+                    "answer": answer.text,
+                    "estimated_tokens": estimate_tokens(context),
+                    **extras,
+                    **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
+                }
+            for entry in conditions.values():
+                entry.setdefault("status", ANSWERED)
             verdict = judge_question(
-                clients["judge"], question, {c: conditions[c]["answer"] for c in CONDITIONS}
+                clients["judge"],
+                question,
+                {c: e["answer"] for c, e in conditions.items() if e["status"] == ANSWERED},
             )
             _count(stages["judge"], 1, verdict.input_tokens, verdict.output_tokens)
-    except (LLMError, IngestionError, StorageError) as error:
+    except (LLMError, IngestionError, StorageError, CompactionError) as error:
         raise EvalError(f"question {question.question_id}: {error}") from error
 
-    for condition in CONDITIONS:
-        conditions[condition]["label"] = verdict.labels[condition]
+    for condition in selected:
+        conditions[condition]["label"] = verdict.labels.get(condition)  # `None` se `not_run`
         if condition != AGENT:  # a leitura do `agent` já está em `agent_checked`: conta uma vez
             _count(
                 stages["answer"],
@@ -374,11 +560,19 @@ def _run_question(
             )
     for stage, usage in stages.items():
         usage["cost_usd"] = cost_usd(models[stage], usage["input_tokens"], usage["output_tokens"])
+    compaction["cost_usd"] = cost_usd(
+        models["consolidation"], compaction["input_tokens"], compaction["output_tokens"]
+    )
     result = {
         "question_id": question.question_id,
         "is_abstention": question.abstention,
         "distractors": distractors,
+        "full_sessions": dataset.full_sessions,
+        "sample_sessions": dataset.sample_sessions,
+        "session_ids": [event.source.removeprefix(SOURCE_PREFIX) for event in question.events],
+        "raw_context": _raw_context(question),
         "event_ids": event_ids,
+        "per_event": per_event,
         "heads": len(heads),
         "memory_ids": memory_ids,
         "decisions": decisions,
@@ -389,10 +583,29 @@ def _run_question(
         "conditions": conditions,
         "asks_for": verdict.asks_for,
         "stages": stages,
-        "cost_usd": sum(usage["cost_usd"] for usage in stages.values()),
+        "compaction": compaction,
+        "cost_usd": sum(usage["cost_usd"] for usage in stages.values()) + compaction["cost_usd"],
     }
     _write_json(folder / RESULT_NAME, result)
     return result
+
+
+def _spent_in_question(
+    stages: Mapping[str, dict], conditions: Mapping[str, dict], models: Mapping[str, str]
+) -> float:
+    """Custo da pergunta até aqui, antes do juiz: extração e consolidação (contadas na hora) e as
+    respostas já dadas (o `agent` já está em `agent_checked`) com o uso devolvido pela API."""
+    ingestion = sum(
+        cost_usd(models[stage], stages[stage]["input_tokens"], stages[stage]["output_tokens"])
+        for stage in ("extraction", "consolidation")
+    )
+    return ingestion + sum(e["cost_usd"] for c, e in conditions.items() if c != AGENT)
+
+
+def _raw_context(question: Question) -> dict:
+    """Tamanho do contexto bruto: o texto de todos os `event`s que entraram (§5.5)."""
+    chars = sum(len(event.text) for event in question.events)
+    return {"chars": chars, "tokens": tokens_for_chars(chars)}
 
 
 def _checked(harness: HarnessAnswer, model: str) -> dict:
@@ -419,6 +632,12 @@ def _mean(total: float, count: int) -> float | None:
     return total / count if count else None
 
 
+def _ran(results: list[dict], condition: str) -> list[dict]:
+    """Os `conditions[condition]` das perguntas em que a condição rodou (sem as `not_run`)."""
+    entries = (result["conditions"][condition] for result in results)
+    return [entry for entry in entries if entry["status"] == ANSWERED]
+
+
 def _summarize(
     results: list[dict],
     sha256: str,
@@ -426,6 +645,10 @@ def _summarize(
     date: str,
     distractors: int,
     haystack_sha256: str | None,
+    dataset: Dataset,
+    flat_limit: int,
+    conditions: Sequence[str] = CONDITIONS,
+    compact_at: int = COMPACT_AT,
 ) -> dict:
     labels = {
         condition: {
@@ -439,7 +662,7 @@ def _summarize(
             }
             for group in GROUPS
         }
-        for condition in CONDITIONS
+        for condition in conditions
     }
     by_stage = {
         stage: sum(result["stages"][stage]["cost_usd"] for result in results) for stage in STAGES
@@ -449,23 +672,43 @@ def _summarize(
     calls_by_stage = {
         stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
     }
-    total = sum(by_stage.values())
+    per_event = [item for result in results for item in result["per_event"]]
+    compaction = {
+        "summaries": sum(result["compaction"]["summaries"] for result in results),
+        "calls": sum(result["compaction"]["calls"] for result in results),
+        "cost_usd": sum(result["compaction"]["cost_usd"] for result in results),
+    }
+    total = sum(by_stage.values()) + compaction["cost_usd"]
+    with_plain = AGENT_PLAIN in conditions  # sem ela não há mudança nem objetivo O1 a medir
     changes = {
-        "agent_plain_to_agent": _changes(results, AGENT_PLAIN, AGENT),
+        "agent_plain_to_agent": _changes(results, AGENT_PLAIN, AGENT) if with_plain else None,
         "agent_to_agent_checked": _changes(results, AGENT, AGENT_CHECKED),
     }
-    agent_plain_correct = sum(labels[AGENT_PLAIN][g][CORRECT] for g in GROUPS)
-    agent_correct = sum(labels[AGENT][g][CORRECT] for g in GROUPS)
-    worsened = changes["agent_plain_to_agent"]["worsened"]
-    parts = {  # D-E8-8: (a) `agent` com tantos `correct` quanto `agent_plain`; (b) nenhuma piora
-        "agent_at_least_plain": agent_correct >= agent_plain_correct,
-        "no_regression": worsened == 0,
-    }
+    objective = None
+    if with_plain:
+        agent_plain_correct = sum(labels[AGENT_PLAIN][g][CORRECT] for g in GROUPS)
+        agent_correct = sum(labels[AGENT][g][CORRECT] for g in GROUPS)
+        worsened = changes["agent_plain_to_agent"]["worsened"]
+        parts = {  # D-E8-8: (a) `agent` com tantos `correct` quanto `agent_plain`; (b) sem piora
+            "agent_at_least_plain": agent_correct >= agent_plain_correct,
+            "no_regression": worsened == 0,
+        }
+        objective = {
+            "worsened": worsened,
+            "agent_plain_correct": agent_plain_correct,
+            "agent_correct": agent_correct,
+            "parts": parts,
+            "met": all(parts.values()),
+        }
     return {
         "dataset_sha256": sha256,
         "date": date,
         "distractors": distractors,
         "haystack_sha256": haystack_sha256,
+        "full_sessions": dataset.full_sessions,
+        "sample_sessions": dataset.sample_sessions,
+        "flat_limit": flat_limit,
+        "compact_at": compact_at,
         "models": dict(models),
         "questions": {
             "total": len(results),
@@ -475,6 +718,16 @@ def _summarize(
             "previous": sum(_group(result) == "previous" for result in results),
         },
         "heads_per_question": _mean(sum(result["heads"] for result in results), len(results)),
+        "sessions_per_question": _mean(
+            sum(len(result["session_ids"]) for result in results), len(results)
+        ),
+        "raw_context_per_question": {
+            unit: _mean(sum(result["raw_context"][unit] for result in results), len(results))
+            for unit in ("chars", "tokens")
+        },
+        "not_run": {
+            condition: len(results) - len(_ran(results, condition)) for condition in conditions
+        },
         "labels": labels,
         "limit": {
             phase: sum(result["conditions"][AGENT_CHECKED]["limit"] == phase for result in results)
@@ -483,10 +736,10 @@ def _summarize(
         "changes": changes,
         "input_tokens_per_answer": {
             condition: _mean(
-                sum(result["conditions"][condition]["input_tokens"] for result in results),
-                len(results),
+                sum(entry["input_tokens"] for entry in _ran(results, condition)),
+                len(_ran(results, condition)),
             )
-            for condition in CONDITIONS
+            for condition in conditions
         },
         "outcomes": {
             outcome: sum(result["outcomes"][outcome] for result in results) for outcome in OUTCOMES
@@ -495,28 +748,86 @@ def _summarize(
         "paraphrase_triggers": sum(result["paraphrase_triggers"] for result in results),
         "discarded_memories": sum(result["discarded_memories"] for result in results),
         "calls": {"total": sum(calls_by_stage.values()), "by_stage": calls_by_stage},
+        "compaction": compaction,
+        "consolidation_cost_growth": {
+            "threshold": SEARCH_THRESHOLD,
+            "window": GROWTH_WINDOW,
+            "limit": GROWTH_LIMIT,
+            "by_question": [_growth(result) for result in results],
+        },
+        "cost_by_heads": _by_heads(per_event),
         "cost": {
             "total": total,
             "by_stage": by_stage,
+            "compaction": compaction["cost_usd"],
             "extraction_per_event": _mean(by_stage["extraction"], events),
             "consolidation_per_call": _mean(by_stage["consolidation"], consolidations),
             "per_question": _mean(total, len(results)),
             "per_answer": {
                 condition: _mean(
-                    sum(result["conditions"][condition]["cost_usd"] for result in results),
-                    len(results),
+                    sum(entry["cost_usd"] for entry in _ran(results, condition)),
+                    len(_ran(results, condition)),
                 )
-                for condition in CONDITIONS
+                for condition in conditions
             },
         },
-        "objective": {
-            "worsened": worsened,
-            "agent_plain_correct": agent_plain_correct,
-            "agent_correct": agent_correct,
-            "parts": parts,
-            "met": all(parts.values()),
-        },
+        "objective": objective,
     }
+
+
+def _growth(result: dict) -> dict:
+    """Meta (a) da D-E9-7 numa pergunta: média do custo da `consolidation` por `event` nos
+    `GROWTH_WINDOW` primeiros e nos `GROWTH_WINDOW` últimos `event`s com `heads_before` acima de
+    `SEARCH_THRESHOLD`, e a razão últimos/primeiros. Com menos de `2 * GROWTH_WINDOW` deles, ou com
+    custo zero nos primeiros, não há medida: `ratio` e `within_limit` ficam `None`."""
+    above = [
+        item["consolidation"]["cost_usd"]
+        for item in result["per_event"]
+        if item["heads_before"] > SEARCH_THRESHOLD
+    ]
+    growth = {
+        "question_id": result["question_id"],
+        "events_above_threshold": len(above),
+        "first_mean": None,
+        "last_mean": None,
+        "ratio": None,
+        "within_limit": None,
+    }
+    if len(above) < 2 * GROWTH_WINDOW:
+        return growth
+    first = sum(above[:GROWTH_WINDOW]) / GROWTH_WINDOW
+    last = sum(above[-GROWTH_WINDOW:]) / GROWTH_WINDOW
+    growth["first_mean"], growth["last_mean"] = first, last
+    if first > 0:
+        growth["ratio"] = last / first
+        growth["within_limit"] = growth["ratio"] <= GROWTH_LIMIT
+    return growth
+
+
+def _band_label(index: int) -> str:
+    if index == 0:
+        return f"0-{BAND_LIMITS[0]}"
+    if index == len(BAND_LIMITS):
+        return f"{BAND_LIMITS[-1] + 1}+"
+    return f"{BAND_LIMITS[index - 1] + 1}-{BAND_LIMITS[index]}"
+
+
+def _by_heads(per_event: list[dict]) -> list[dict]:
+    """Custo da `consolidation` por `event`, em todas as perguntas, por faixa de `heads_before`
+    (`BAND_LIMITS`): número de `event`s, custo médio e *tokens* médios de entrada."""
+    bands: list[list[dict]] = [[] for _ in range(len(BAND_LIMITS) + 1)]
+    for item in per_event:
+        index = sum(item["heads_before"] > limit for limit in BAND_LIMITS)
+        bands[index].append(item["consolidation"])
+    return [
+        {
+            "band": _band_label(index),
+            "events": len(usages),
+            "cost_per_event": _mean(sum(u["cost_usd"] for u in usages), len(usages)),
+            "input_tokens_per_event": _mean(sum(u["input_tokens"] for u in usages), len(usages)),
+        }
+        for index, usages in enumerate(bands)
+    ]
 
 
 def _changes(results: list[dict], first: str, second: str) -> dict[str, int]:
@@ -546,6 +857,12 @@ def format_summary(summary: dict) -> str:
         f"Date: {summary['date']}",
         f"Distractors per question: {summary['distractors']}"
         + (f" (haystack SHA-256: {summary['haystack_sha256']})" if summary["distractors"] else ""),
+        f"Sessions: {'whole (User/Assistant)' if summary['full_sessions'] else 'user turns only'}"
+        + (
+            f", sample of {summary['sample_sessions']} per question"
+            if summary["sample_sessions"] is not None
+            else ", all sessions"
+        ),
         "Models: " + ", ".join(f"{stage}={model}" for stage, model in summary["models"].items()),
         f"Questions: {questions['total']} ({questions['current']} current value, "
         f"{questions['previous']} previous value, {questions['abstention']} abstention)",
@@ -562,6 +879,15 @@ def format_summary(summary: dict) -> str:
     lines += [
         "",
         f"Mean heads per question: {_decimal(summary['heads_per_question'])}",
+        f"Mean sessions per question: {_decimal(summary['sessions_per_question'])}; raw context "
+        f"per question: {_number(summary['raw_context_per_question']['chars'])} characters, "
+        f"{_number(summary['raw_context_per_question']['tokens'])} estimated tokens",
+        (
+            f"Not run (message above {summary['flat_limit']} estimated tokens): "
+            + ", ".join(f"{c} {n}" for c, n in summary["not_run"].items() if n)
+            if any(summary["not_run"].values())
+            else "Not run: none"
+        ),
         f"Harness limit reached: {summary['limit']['read']} in the read phase, "
         f"{summary['limit']['check']} in the check phase, of {questions['total']} questions",
         *(
@@ -572,6 +898,7 @@ def format_summary(summary: dict) -> str:
                 ("Agent_plain to agent", changes["agent_plain_to_agent"]),
                 ("Agent to agent_checked", changes["agent_to_agent_checked"]),
             )
+            if change is not None
         ),
         "Mean input tokens per answer: "
         + ", ".join(f"{c} {_number(v)}" for c, v in summary["input_tokens_per_answer"].items()),
@@ -584,20 +911,69 @@ def format_summary(summary: dict) -> str:
         + ", ".join(f"{stage} {count}" for stage, count in summary["calls"]["by_stage"].items()),
         "Cost (US$): "
         + ", ".join(f"{stage} {value:.4f}" for stage, value in cost["by_stage"].items())
+        + (f", compaction {cost['compaction']:.4f}" if COMPACTED in summary["labels"] else "")
         + f", total {cost['total']:.4f}",
+        *(
+            [
+                f"Compaction: {summary['compaction']['summaries']} summaries (window "
+                f"{summary['compact_at']} estimated tokens), cost US$ "
+                f"{summary['compaction']['cost_usd']:.4f}, apart from the answers"
+            ]
+            if COMPACTED in summary["labels"]
+            else []
+        ),
         f"Cost per event (extraction): {_money(cost['extraction_per_event'])}; "
         f"per consolidation call: {_money(cost['consolidation_per_call'])}; "
         f"per question: {_money(cost['per_question'])}",
+        *_growth_lines(summary["consolidation_cost_growth"]),
+        "Consolidation cost by heads before the event (band: events, cost per event, input "
+        "tokens per event): "
+        + "; ".join(
+            f"{band['band']}: {band['events']}, {_money(band['cost_per_event'])}, "
+            f"{_number(band['input_tokens_per_event'])}"
+            for band in summary["cost_by_heads"]
+        ),
         "Cost per answer: "
         + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items())
         + f" ({AGENT_PLAIN} is its own call; agent is the read phase, already inside "
         f"{AGENT_CHECKED}: do not add those two)",
-        f"Objective O1: {'met' if objective['met'] else 'not met'} "
-        f"(a: agent correct {objective['agent_correct']} vs agent_plain correct "
-        f"{objective['agent_plain_correct']}, needs at least as many; b: correct in agent_plain "
-        f"that stopped being correct in agent {objective['worsened']}, limit 0)",
+        *(
+            [
+                f"Objective O1: {'met' if objective['met'] else 'not met'} "
+                f"(a: agent correct {objective['agent_correct']} vs agent_plain correct "
+                f"{objective['agent_plain_correct']}, needs at least as many; b: correct in "
+                f"agent_plain that stopped being correct in agent {objective['worsened']}, "
+                "limit 0)"
+            ]
+            if objective is not None
+            else [f"Objective O1: not measured ({AGENT_PLAIN} did not run)"]
+        ),
     ]
     return "\n".join(lines)
+
+
+def _growth_lines(growth: dict) -> list[str]:
+    lines = [
+        f"Consolidation cost growth (D-E9-7 goal a): mean cost per event in the last "
+        f"{growth['window']} events over the first {growth['window']} above "
+        f"{growth['threshold']} heads, limit {growth['limit']}"
+    ]
+    for item in growth["by_question"]:
+        if item["ratio"] is None:
+            reason = (
+                f"{item['events_above_threshold']} events above {growth['threshold']} heads, "
+                f"needs at least {2 * growth['window']}"
+                if item["events_above_threshold"] < 2 * growth["window"]
+                else "zero cost in the first events"
+            )
+            lines.append(f"  {item['question_id']}: not measured ({reason})")
+        else:
+            lines.append(
+                f"  {item['question_id']}: first {_money(item['first_mean'])}, last "
+                f"{_money(item['last_mean'])}, ratio {item['ratio']:.2f}, "
+                f"{'within' if item['within_limit'] else 'above'} the limit of {growth['limit']}"
+            )
+    return lines
 
 
 def _row(values: Sequence[object]) -> str:

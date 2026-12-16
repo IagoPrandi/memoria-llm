@@ -1,4 +1,5 @@
-"""Servidor MCP (PRD E4, §5.5): `list_heads`, `open_memory`, `open_event` e `ingest_event`.
+"""Servidor MCP (PRD E4, §5.5; E9, §5.4): `list_heads`, `search_heads`, `open_memory`,
+`open_event` e `ingest_event`.
 
 `build_server` monta um `MCPServer` por processo (D15). Cada ferramenta abre o `Store` ao ser
 chamada e o fecha ao terminar: o SDK roda ferramenta síncrona numa *thread* de trabalho, e a
@@ -22,8 +23,9 @@ from llm_memory.consolidation.run import consolidate_pending
 from llm_memory.ingestion.errors import IngestionError
 from llm_memory.ingestion.ingest import ingest, prepare_event
 from llm_memory.llm import LLMClient, LLMError
-from llm_memory.read import ReadError, list_heads, open_event, open_memory
-from llm_memory.read.reader import EventView, HeadList, MemoryView
+from llm_memory.read import ReadError, list_heads, open_event, open_memory, search_heads
+from llm_memory.read.reader import DEFAULT_SEARCH_LIMIT, EventView, HeadList, MemoryView
+from llm_memory.search import SearchError
 from llm_memory.storage import Database, Layout, StorageError, Store
 
 INSTRUCTIONS = (
@@ -57,7 +59,13 @@ INSTRUCTIONS = (
 READ_TOOL_DESCRIPTIONS = {
     "list_heads": (
         "List every head memory as {id, title, triggers}, plus `previous` (id) when the head has "
-        "older versions."
+        "older versions. For a large memory use search_heads instead."
+    ),
+    "search_heads": (
+        "Search the head memories by words: returns up to `limit` heads (default 20, at most 50) "
+        "that best match the words of `query`, best first, as {id, title, triggers}, plus "
+        "`previous` (id) when the head has older versions. It matches words, not meaning: search "
+        "several times, with words of the question and with concrete names the answer may use."
     ),
     "open_memory": (
         "Open one memory: title, state, `previous` (id and title of the older version it "
@@ -93,7 +101,7 @@ def _tool_errors() -> Iterator[None]:
     """Os erros esperados (§5.5) viram `ToolError` com a mensagem original; o resto sobe."""
     try:
         yield
-    except (ReadError, IngestionError, LLMError, StorageError, ConfigError) as error:
+    except (ReadError, IngestionError, LLMError, StorageError, ConfigError, SearchError) as error:
         raise ToolError(str(error)) from error
 
 
@@ -117,6 +125,11 @@ def build_server(config: Config, client_factory: Callable[[str], LLMClient]) -> 
     def list_heads_tool() -> HeadList:
         with _tool_errors(), _open_to_read(config) as store:
             return list_heads(store)
+
+    @server.tool(name="search_heads", description=READ_TOOL_DESCRIPTIONS["search_heads"])
+    def search_heads_tool(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> HeadList:
+        with _tool_errors(), _open_to_read(config) as store:
+            return search_heads(store, query, limit)
 
     @server.tool(name="open_memory", description=READ_TOOL_DESCRIPTIONS["open_memory"])
     def open_memory_tool(id: int) -> MemoryView:

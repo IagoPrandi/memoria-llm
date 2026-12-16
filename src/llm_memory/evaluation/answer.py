@@ -7,6 +7,7 @@ a evidência nem a resposta esperada. (As condições `agent_plain`, `agent` e `
 *harness*, em `harness.py`.)
 """
 
+import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
@@ -19,12 +20,29 @@ AGENT = "agent"
 AGENT_CHECKED = "agent_checked"
 FLAT_DATED = "flat_dated"
 CONDITIONS = (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
+# M9.5 (§5.6): alternativas simples à memória, `compacted` e `raw_truncated`, que só rodam quando
+# o `eval` as recebe (`scale_conditions`).
+COMPACTED = "compacted"
+RAW_TRUNCATED = "raw_truncated"
+SCALE_CONDITIONS = (COMPACTED, RAW_TRUNCATED)
+ALL_CONDITIONS = (*CONDITIONS, *SCALE_CONDITIONS)
+# D-E9-5 e D-E9-12: `flat_dated` não roda se a mensagem passa de 200 mil *tokens* estimados.
+FLAT_LIMIT = 200_000
+CHARS_PER_TOKEN = 3  # estimativa conservadora (§5.5): caracteres ÷ 3
 SYSTEM = (
     "Answer the user's question using only the memories below, which are what you remember about "
     "the user. Be brief: one short sentence with the answer. If the memories do not contain the "
     "answer, say you don't know."
 )
 SYSTEM_FLAT_DATED = SYSTEM + " When memories contradict each other, the more recent ones prevail."
+# D-E9-15 (PRD E9): `SYSTEM` próprio da `compacted` e da `raw_truncated`, cujo contexto é histórico
+# de conversa (resumo e sessões), não memórias.
+SYSTEM_HISTORY = (
+    "Answer the user's question using only the conversation history below: a summary of the "
+    "earlier sessions, if there is one, followed by the most recent sessions. Be brief: one short "
+    "sentence with the answer. If the history does not contain the answer, say you don't know. "
+    "When the history contradicts itself, the more recent information prevails."
+)
 SCHEMA = {
     "type": "object",
     "properties": {"answer": {"type": "string"}},
@@ -75,15 +93,29 @@ def _block(store: Store, titles: dict[int, str], ids: list[int], dates: dict[int
     return "\n".join(lines)
 
 
-def answer_question(
-    client: LLMClient, question: Question, context: str, system: str = SYSTEM
-) -> Answer:
-    """Uma chamada ao leitor com o `system` da condição; da pergunta só saem `question_date` e
-    `question`."""
-    message = (
+def tokens_for_chars(chars: int) -> int:
+    """Estimativa de *tokens* de `chars` caracteres: ÷ 3, arredondada para cima (§5.5)."""
+    return math.ceil(chars / CHARS_PER_TOKEN)
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimativa de *tokens* de `text` (§5.5)."""
+    return tokens_for_chars(len(text))
+
+
+def build_message(question: Question, context: str) -> str:
+    """Mensagem do leitor: da pergunta só saem `question_date` e `question`."""
+    return (
         f"Today is {question.question_date}.\n\nMemories:\n{context}\n\n"
         f"Question: {question.question}"
     )
+
+
+def answer_question(
+    client: LLMClient, question: Question, context: str, system: str = SYSTEM
+) -> Answer:
+    """Uma chamada ao leitor com o `system` da condição."""
+    message = build_message(question, context)
     reply = client.complete_json(
         system=system, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )
