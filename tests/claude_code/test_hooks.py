@@ -133,3 +133,82 @@ def test_importar_os_hooks_nao_carrega_a_api_nem_a_cli():
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60
     )
     assert result.stdout.strip() == "[]"
+
+
+MEMORIA = {"agent_type": "llm-memory:memoria", "agent_id": "a1", "session_id": "s1"}
+
+
+def run_subagent(event, data, capsys):
+    assert run(event, data, Spawner()) == 0
+    return capsys.readouterr().out
+
+
+def test_check_leve_e_igual_ao_do_harness():
+    from llm_memory import harness
+    from llm_memory.claude_code import texts
+
+    assert texts.CHECK == harness.CHECK
+
+
+def test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera(home, capsys):
+    from llm_memory.claude_code.texts import CHECK
+
+    first = run_subagent("subagent-stop", {**MEMORIA, "stop_hook_active": False}, capsys)
+    assert json.loads(first) == {"decision": "block", "reason": CHECK}
+    second = run_subagent("subagent-stop", {**MEMORIA, "stop_hook_active": True}, capsys)
+    assert second == ""
+
+
+@pytest.mark.parametrize("event", ["subagent-start", "subagent-stop"])
+def test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto(home, capsys, event):
+    other = {"agent_type": "Explore", "agent_id": "a2", "session_id": "s1"}
+    assert run_subagent(event, other, capsys) == ""
+    assert not registry.registry_path(home).exists()
+
+
+def test_subagent_start_traz_a_data_e_a_contagem_de_heads(home, capsys):
+    from llm_memory.storage import Store
+    from llm_memory.storage.layout import Layout
+
+    with Store.open(Layout(home)) as store:
+        store.add_event_with_heads(
+            "A. B. C.",
+            None,
+            None,
+            "2026-12-13T00:00:00Z",
+            [(title, "d", [title], False) for title in ("A", "B", "C")],
+        )
+    out = json.loads(run_subagent("subagent-start", MEMORIA, capsys))
+    output = out["hookSpecificOutput"]
+    assert output["hookEventName"] == "SubagentStart"
+    today = __import__("datetime").date.today().isoformat()
+    assert output["additionalContext"] == f"Today is {today}.\n\nThe memory has 3 heads."
+    assert not registry.registry_path(home).exists()
+
+
+def test_subagent_start_sem_banco_conta_zero_e_nao_cria_nada(home, capsys):
+    out = json.loads(run_subagent("subagent-start", MEMORIA, capsys))
+    assert out["hookSpecificOutput"]["additionalContext"].endswith("The memory has 0 heads.")
+    assert not home.exists()
+
+
+def test_subagent_start_sem_a_pasta_de_dados_avisa_e_nao_da_contexto(monkeypatch, capsys):
+    monkeypatch.delenv("LLM_MEMORY_HOME", raising=False)
+    assert run("subagent-start", MEMORIA, Spawner()) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "LLM_MEMORY_HOME" in captured.err
+
+
+def test_subagent_com_json_invalido_registra_a_falha_e_sai_com_zero(home, capsys):
+    assert run("subagent-stop", None, Spawner(), raw=b"{") == 0
+    assert "failed" in capsys.readouterr().err
+    assert last_line(home)["result"] == registry.FAILED
+
+
+def test_subagent_stop_sem_a_pasta_de_dados_ainda_bloqueia_com_o_check(monkeypatch, capsys):
+    from llm_memory.claude_code.texts import CHECK
+
+    monkeypatch.delenv("LLM_MEMORY_HOME", raising=False)
+    out = run_subagent("subagent-stop", MEMORIA, capsys)
+    assert json.loads(out) == {"decision": "block", "reason": CHECK}
