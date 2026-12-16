@@ -4,6 +4,57 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: M10.2 (conversor da transcrição) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M10.2 é intermediário |
+| Subagente | `effort` medium: especificação fechada no PRD (formato e filtro) |
+| Tudo atendido | M10.2.1, M10.2.2 e os 4 critérios com teste ou comando nomeado |
+| Suíte limpa | Reexecutada: 1357 passaram, 13 desmarcados, 72,8 s; cobertura total 100%, `transcript.py` 100%; mutações 3/3 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E10 aberta. Turno único acima de 200 mil → erro: refino `*M10.2:*` (princípio 3; caso não coberto pelo PRD). Tipo de linha desconhecido ignorado: refino `*M10.2:*`. Escolhas menores (linha em branco, `local-command-stderr`, papéis) sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M10.2`: sem `FALHA` |
+| Publicação | Commits `8bf5bfe` (código) e o de documentação, sem push (não pedido) |
+
+**Branch:** `e10/uso-local`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.2, M10.2, D-E10-3 a D-E10-6); `full_session_text` em `evaluation/dataset.py`; `conv.py` do rascunho da M10.1 (regras das marcas).
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.2.1 | `src/llm_memory/claude_code/transcript.py`: `read_turns`, `chunks`, `TranscriptError`; só biblioteca padrão e `MAX_EVENT_CHARS` (sem `anthropic` no import) |
+| M10.2.2 | Fixtures sintéticas geradas em `tmp_path` (27 tipos de linha, todos os tipos de bloco, `isMeta`, `isSidechain`, 11 marcas injetadas, `pasted_content`, `chunk`, turno vazio); nenhuma transcrição real |
+| Testes | `tests/claude_code/test_transcript.py` (32 testes) |
+
+### Evidências (critérios da M10.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Saída retira `tool_use`, `tool_result`, `thinking`, `image`, `isMeta`, `isSidechain` e as marcas | `test_retira_saida_de_ferramenta_e_raciocinio`, `test_ignora_meta_e_subagente`, `test_retira_marca_injetada_com_o_conteudo`: passam |
+| Bloco desconhecido é erro com o tipo na mensagem | `test_bloco_desconhecido_e_erro_com_tipo_e_linha`: passa (mensagem com tipo e linha, sem conteúdo) |
+| Só turnos novos; corte na fronteira de turno | `test_trecho_a_partir_da_linha_devolve_so_turnos_novos`, `test_corte_acima_do_limite_na_fronteira_de_turno`: passam |
+| Lint, formatação, suíte rápida, cobertura ≥ 90% | ruff e format limpos; 1357 passaram, 13 desmarcados |
+
+- **Mutações:** 3/3 mortas (lista em `C:/Users/iagoo/AppData/Local/Temp/claude/s/822444562923/scratchpad/e10m1/mutacoes_m10_2.json`).
+- **Suíte:** lint e formatação limpos; testes: 1357 passaram, 13 desmarcados, 68 s; cobertura total 100%; `claude_code/transcript.py` 100%.
+
+### Decisões de implementação e desvios
+
+- Turno único acima de 200.000 caracteres: `TranscriptError` com a linha (o PRD não cobre; proposta: manter, pois cortar no meio da fala quebraria a fronteira de turno; alternativa a decidir na M10.3).
+- Tipo de linha desconhecido é ignorado, sem lista fechada (nota `*M10.2:*` na §5.2).
+- Linha em branco no JSONL é pulada (conta na numeração); linha `user`/`assistant` sem `message.content` ou com bloco `text` sem texto é erro.
+- Blocos `document`, `redacted_thinking`, `server_tool_use` e `web_search_tool_result` aceitos e retirados; `stderr` incluído em `local-command-*`.
+
+### Pendente
+
+- Nenhuma. Próximo: M10.3 (gravação pelos hooks), delegada a subagente novo.
+
+---
+
 ## 16/12/2026 — E10: PRD v1.1 e M10.1 aprovados
 
 **Branch:** `e10/uso-local`. Commit `docs(e10): PRD da uso-local e M10.1 (reconhecimento) aprovada`, sem push (D23).

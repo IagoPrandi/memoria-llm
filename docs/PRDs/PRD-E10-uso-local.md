@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **PRD v1.1 e M10.1 aprovados** (16/12/2026): D-E10-12, D-E10-13 e a variante de D-E10-3 decididas; próximo: M10.2 (conversor). Antes: **M10.1 entregue** (16/12/2026). |
+| Status | **M10.2 concluída e aprovada por critérios** (16/12/2026): conversor da transcrição; próximo: M10.3 (gravação pelos hooks). Antes: **PRD v1.1 e M10.1 aprovados** (16/12/2026). |
 
 ---
 
@@ -128,10 +128,10 @@ Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `l
 
 ### 5.2 Conversor (`transcript.py`)
 
-- Lê só as linhas `type: user` e `type: assistant` com `isSidechain` falso e sem `isMeta`; os demais tipos de linha (≈ 20 tipos de metadados, achado 4) são ignorados por lista de tipos conhecidos; um tipo de bloco de conteúdo desconhecido numa linha `user` ou `assistant` é erro (princípio 3).
+- Lê só as linhas `type: user` e `type: assistant` com `isSidechain` falso e sem `isMeta`; os demais tipos de linha (≈ 20 tipos de metadados, achado 4) são ignorados por lista de tipos conhecidos; um tipo de bloco de conteúdo desconhecido numa linha `user` ou `assistant` é erro (princípio 3). *M10.2:* qualquer tipo de linha além de `user` e `assistant` é ignorado, sem lista fechada: são 27 tipos medidos, alguns com uma ocorrência só, e nenhum carrega fala; a lista medida fica nas fixtures.
 - Mantém: texto do usuário (string ou blocos `text`) e blocos `text` do assistente. Retira: `tool_use`, `tool_result`, `thinking`, `image`, e as marcas injetadas pelo Claude Code com o seu conteúdo (D-E10-3), inclusive `scheduled-task` (variante de D-E10-3, achado 23).
 - Saída: trechos `User: …` / `Assistant: …` separados por linha em branco, no formato do `--full-sessions` (E9); turno vazio depois do filtro é omitido.
-- Trecho = turnos novos desde a última gravação da sessão (D-E10-5); acima de 200.000 caracteres, corta na fronteira de turno (D-E10-6).
+- Trecho = turnos novos desde a última gravação da sessão (D-E10-5); acima de 200.000 caracteres, corta na fronteira de turno (D-E10-6). *M10.2:* um turno que sozinho passa do limite é `TranscriptError` com a linha (princípio 3), sem cortar a fala; a maior sessão medida tem 170 mil caracteres (achado 23); na M10.3 o erro vai ao registro como qualquer falha.
 
 ### 5.3 Gravação (`record.py`, `hooks.py`) — RF-27
 
@@ -213,19 +213,19 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 ### M10.2 — Conversor da transcrição
 
-- [ ] **M10.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M10.2 aprovado** (16/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M10.2.1** — `claude_code/transcript.py` (§5.2) com o filtro da D-E10-3 e os trechos da D-E10-6
-- [ ] **M10.2.2** — Fixtures sintéticas com todos os tipos de linha e de bloco medidos no achado 4
+- [x] **M10.2.1** — `claude_code/transcript.py` (§5.2) com o filtro da D-E10-3 e os trechos da D-E10-6 *`test_retira_marca_injetada_com_o_conteudo`*
+- [x] **M10.2.2** — Fixtures sintéticas com todos os tipos de linha e de bloco medidos no achado 4 *`test_ignora_os_tipos_de_linha_de_metadados`*
 
 **Critérios de aprovação**
 
-- [ ] Saída retira `tool_use`, `tool_result`, `thinking`, `image`, `isMeta`, `isSidechain` e as marcas injetadas
-- [ ] Bloco desconhecido em linha `user`/`assistant` é erro com o tipo na mensagem
-- [ ] Trecho a partir de uma posição devolve só os turnos novos; acima de 200.000 caracteres, corte na fronteira de turno
-- [ ] Lint, formatação, suíte rápida e cobertura ≥ 90% (RNF-08)
+- [x] Saída retira `tool_use`, `tool_result`, `thinking`, `image`, `isMeta`, `isSidechain` e as marcas injetadas *`test_retira_saida_de_ferramenta_e_raciocinio`*
+- [x] Bloco desconhecido em linha `user`/`assistant` é erro com o tipo na mensagem *`test_bloco_desconhecido_e_erro_com_tipo_e_linha`*
+- [x] Trecho a partir de uma posição devolve só os turnos novos; acima de 200.000 caracteres, corte na fronteira de turno *`test_trecho_a_partir_da_linha_devolve_so_turnos_novos`*
+- [x] Lint, formatação, suíte rápida e cobertura ≥ 90% (RNF-08) *`ruff check`, `ruff format --check`, `pytest -m "not slow"`*
 
 ### M10.3 — Gravação pelos hooks
 
