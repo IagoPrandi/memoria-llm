@@ -4,6 +4,7 @@ import io
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -50,8 +51,11 @@ def test_hook_de_gravacao_dispara_o_record_destacado_e_sai_com_zero(home, event)
     ]  # fmt: skip
     assert kwargs["stdin"] == kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
     if WINDOWS:
-        # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB
-        assert kwargs["creationflags"] == 0x00000008 | 0x00000200 | 0x01000000
+        # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB
+        flags = kwargs["creationflags"]
+        assert flags == 0x08000000 | 0x00000200 | 0x01000000
+        assert flags & 0x08000000  # sem janela
+        assert not flags & 0x00000008  # DETACHED_PROCESS abre console visível no lançador do venv
     else:
         assert kwargs["start_new_session"] is True
     assert not registry.registry_path(home).exists()
@@ -76,8 +80,29 @@ def test_sem_permissao_para_sair_do_job_tenta_de_novo_sem_o_breakaway(home):
     spawner = Spawner(failures=1)
     assert run("session-end", {"transcript_path": TRANSCRIPT}, spawner) == 0
     flags = [kwargs["creationflags"] for _, kwargs in spawner.calls]
-    assert flags == [0x01000208, 0x00000208]
+    assert flags == [0x09000200, 0x08000200]
     assert not registry.registry_path(home).exists()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="console do Windows")
+def test_processo_de_fundo_do_venv_nao_abre_janela_visivel(tmp_path):
+    out = tmp_path / "probe.txt"
+    script = tmp_path / "probe.py"
+    script.write_text(
+        "import ctypes, sys\n"
+        "h = ctypes.windll.kernel32.GetConsoleWindow()\n"
+        "v = bool(h) and bool(ctypes.windll.user32.IsWindowVisible(h))\n"
+        "open(sys.argv[1], 'w').write(f'console={bool(h)} visible={v}')\n",
+        encoding="utf-8",
+    )
+    hooks._spawn([sys.executable, str(script), str(out)], subprocess.Popen)
+    deadline = time.monotonic() + 5
+    while not out.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.1)
+    # Sem console nenhum (não só invisível: em terminal virtual o console de `DETACHED_PROCESS`
+    # também não aparece, mas num `conhost` aparece).
+    assert out.read_text() == "console=False visible=False"
 
 
 @pytest.mark.parametrize(

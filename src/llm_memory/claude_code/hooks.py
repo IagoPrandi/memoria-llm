@@ -34,9 +34,11 @@ SUBAGENT_EVENTS = (SUBAGENT_START, SUBAGENT_STOP)
 EVENTS = (*RECORD_EVENTS, START_EVENT, *SUBAGENT_EVENTS)
 MEMORY_AGENT = "llm-memory:memoria"  # `<plugin>:<agente>` (M10.1, achado 16)
 
-# Sinalizadores do Windows (`subprocess` só os define lá): processo fora do console e do grupo do
-# Claude Code, e fora do *job* dele (`BREAKAWAY`), para viver depois do fim da sessão (M10.1).
-_DETACHED_PROCESS = 0x00000008
+# Sinalizadores do Windows (`subprocess` só os define lá): processo sem janela, fora do grupo do
+# Claude Code e fora do *job* dele (`BREAKAWAY`), para viver depois do fim da sessão (M10.1).
+# `CREATE_NO_WINDOW` e não `DETACHED_PROCESS`: o `python.exe` do venv é um lançador que inicia o
+# interpretador real, e sem console herdado este ganha um console novo e visível.
+_CREATE_NO_WINDOW = 0x08000000
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
@@ -61,11 +63,11 @@ def _spawn(command: list[str], popen: Popen) -> None:
     if sys.platform != "win32":
         popen(command, start_new_session=True, **quiet)
         return
-    flags = _DETACHED_PROCESS | _CREATE_NEW_PROCESS_GROUP | _CREATE_BREAKAWAY_FROM_JOB
+    flags = _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP | _CREATE_BREAKAWAY_FROM_JOB
     try:
         popen(command, creationflags=flags, **quiet)
     except OSError:
-        # Job que não permite sair dele: sem `BREAKAWAY` o processo ainda se solta do console.
+        # Job que não permite sair dele: sem `BREAKAWAY` o processo ainda nasce sem janela.
         popen(command, creationflags=flags & ~_CREATE_BREAKAWAY_FROM_JOB, **quiet)
 
 
