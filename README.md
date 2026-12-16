@@ -1,27 +1,41 @@
 # llm-memory
 
-Memória persistente para LLMs, local e em Python.
+Memória persistente para AI Agents.
 
-**Estado:** experimental, em desenvolvimento (versão 0.1.0); integração com o Claude Code em uso real a partir de 17/12/2026; sem repositório remoto e sem CI.
+O `llm-memory` é uma memória de longo prazo inspirada na divisão entre consciente e subconsciente. No consciente (a `surface`) ficam as memórias que são verdade hoje, de acesso fácil ao agente. As memórias superadas ou desatualizadas descem para o subconsciente (as `depths`), abaixo da superfície, e só são consultadas quando necessário. Cada memória nasce de um acontecimento e guarda os trechos que a justificam (os gatilhos). Só entra na janela de contexto o que a pergunta exige, o que usa o contexto com mais eficiência e torna a recuperação dos fatos mais consistente.
 
-O `llm-memory` é uma memória de longo prazo para o Claude Code. Um plugin local a instala como memória global: grava todas as sessões sozinho e responde perguntas sobre o passado em qualquer projeto, com conferência obrigatória antes de cada resposta.
-
-A memória entrega primeiro o estado vigente de cada fato, guarda o histórico e o motivo de cada mudança sem carregá-los à toa, e se mantém consistente quando os fatos mudam. Não usa *embeddings* nem banco vetorial: o agente lê os títulos das memórias e escolhe o que abrir, como na descoberta de *skills*. Fora do Claude Code, o acesso é por um servidor MCP local ou pela CLI.
+Acontecimentos, gatilhos e memórias do subconsciente nunca mudam, o que garante registro contínuo, integridade e continuidade da informação. Isso também reduz o esforço de manutenção: só as pontas de cada árvore de memórias (os `head`s) precisam de cuidado.
 
 ## Sumário
 
-- [Arquitetura](#arquitetura)
-- [Resultados nos benchmarks](#resultados-nos-benchmarks)
-- [Requisitos](#requisitos)
-- [Instalação](#instalação)
-- [Configuração](#configuração)
-- [Uso no Claude Code](#uso-no-claude-code)
-- [Uso pela CLI](#uso-pela-cli)
-- [Desenvolvimento](#desenvolvimento)
-- [Documentação](#documentação)
-- [Suporte e contato](#suporte-e-contato)
-- [Contribuindo](#contribuindo)
-- [Licença](#licença)
+- [llm-memory](#llm-memory)
+  - [Sumário](#sumário)
+  - [Arquitetura](#arquitetura)
+    - [Conceitos](#conceitos)
+    - [Fluxo](#fluxo)
+    - [Memória global no Claude Code](#memória-global-no-claude-code)
+    - [Armazenamento e integridade](#armazenamento-e-integridade)
+    - [Organização do código](#organização-do-código)
+  - [Resultados nos benchmarks](#resultados-nos-benchmarks)
+    - [Bases pequenas (≈ 13 sessões por pergunta)](#bases-pequenas--13-sessões-por-pergunta)
+    - [Histórico grande (170 sessões, ≈ 600 mil *tokens* por pergunta)](#histórico-grande-170-sessões--600-mil-tokens-por-pergunta)
+    - [Custo](#custo)
+  - [Requisitos](#requisitos)
+  - [Instalação](#instalação)
+  - [Configuração](#configuração)
+  - [Uso no Claude Code](#uso-no-claude-code)
+    - [Instalação](#instalação-1)
+    - [O que é gravado](#o-que-é-gravado)
+    - [Registro da integração](#registro-da-integração)
+    - [Como usar](#como-usar)
+    - [Riscos que ficam com o usuário](#riscos-que-ficam-com-o-usuário)
+    - [Desinstalar e regenerar](#desinstalar-e-regenerar)
+  - [Uso pela CLI](#uso-pela-cli)
+  - [Desenvolvimento](#desenvolvimento)
+  - [Documentação](#documentação)
+  - [Suporte e contato](#suporte-e-contato)
+  - [Contribuindo](#contribuindo)
+  - [Licença](#licença)
 
 ## Arquitetura
 
@@ -53,7 +67,7 @@ flowchart LR
   R --> DB
 ```
 
-1. **`ingestion`** (Claude Haiku 5.5): extrai de 1 a N `memory` de cada `event`. O código confere que cada `excerpt` aparece literalmente no texto. Cada `memory` nova vira um `head` `pending`.
+1. **`ingestion`** (Claude Haiku 5.5): extrai de 0 a N `memory` de cada `event`. O código confere que cada `excerpt` aparece literalmente no texto. Cada `memory` nova vira um `head` `pending`.
 2. **`consolidation`** (Claude Sonnet 5.5): compara o `title` novo com os `head`s e decide um resultado, gravado numa transação com o registro da decisão. Roda depois de cada `ingest` e sob demanda; erro do LLM deixa a `memory` `pending`.
 
    | Resultado | Efeito |
@@ -110,7 +124,7 @@ claude-code/        pacote do Claude Code (marketplace local e plugin `llm-memor
 
 ## Resultados nos benchmarks
 
-Medidos no [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (versão *cleaned*), com juiz Claude Sonnet 5.5. As amostras são pequenas: os números indicam direção, não taxa fina.
+Medidos no [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (versão *cleaned*), com juiz Claude Sonnet 5.5.
 
 **Condições comparadas:** `agent_checked` é a memória (leitura pelas ferramentas MCP e conferência, como no `llm-memory ask`); `flat_dated` traz todas as memórias extraídas, datadas e sem árvore; `compacted` traz o histórico bruto resumido antes de passar de 150 mil *tokens*; `raw_truncated` traz só as sessões mais recentes que cabem em 150 mil *tokens*.
 
@@ -122,8 +136,6 @@ Medidos no [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-
 | 8 *multi-session* | 7 | 7 |
 | 15 inéditas, 3 tipos | 14 | **15** |
 
-A memória empata com `flat_dated` e a supera por 1. A conferência não piorou nenhuma resposta.
-
 ### Histórico grande (170 sessões, ≈ 600 mil *tokens* por pergunta)
 
 | | Memória | `flat_dated` | `compacted` | `raw_truncated` |
@@ -131,8 +143,6 @@ A memória empata com `flat_dated` e a supera por 1. A conferência não piorou 
 | Acertos em 3 perguntas | **3** | 3 | 2 | 0 |
 | *Tokens* lidos por resposta | 13 a 34 mil | 65 a 69 mil | 13 a 105 mil | ≈ 150 mil |
 | Custo por resposta (US$) | **0,047** | 0,136 | 0,093 | 0,301 |
-
-A compactação perdeu itens no resumo, e o contexto truncado não alcança evidências antigas.
 
 ### Custo
 
@@ -170,7 +180,7 @@ Saída esperada:
 | Variável | Obrigatória | Padrão | Uso |
 |---|---|---|---|
 | `LLM_MEMORY_HOME` | sim, exceto no `eval` | — | Caminho absoluto da pasta dos dados (`memory.db`), fora do repositório. |
-| `ANTHROPIC_API_KEY` | para chamar a API | — | Lida do ambiente ou do `.env` na raiz do repositório (`ANTHROPIC_API_KEY=...`); o ambiente vence. O valor nunca aparece em mensagem. |
+| `ANTHROPIC_API_KEY` | sim, para chamar a API | — | Lida do ambiente ou do `.env` na raiz do repositório (`ANTHROPIC_API_KEY=...`); o ambiente vence. O valor nunca aparece em mensagem. |
 | `LLM_MEMORY_EXTRACTION_MODEL` | não | `claude-haiku-5-5` | Modelo da extração. |
 | `LLM_MEMORY_CONSOLIDATION_MODEL` | não | `claude-sonnet-5-5` | Modelo da `consolidation`. |
 | `LLM_MEMORY_ANSWER_MODEL` | não | `claude-sonnet-5-5` | Modelo que responde no `ask`. |
@@ -181,7 +191,7 @@ No Claude Code, `LLM_MEMORY_HOME` é uma pasta global, definida no ambiente do u
 
 ## Uso no Claude Code
 
-Um plugin local liga a memória ao Claude Code: grava todas as sessões sozinho e responde perguntas sobre o passado por um subagente `memoria`. Uma *skill* opcional grava na hora o que você pedir. O plugin leva subagente, *skill*, *hooks* e o registro do servidor MCP num pacote só, instalado para o usuário e desinstalável de uma vez.
+Devido a limitações de integração com Claude Desktop (e similares), a memória funciona somente no Claude Code (em outros harness não foi testado). Um plugin local liga a memória ao Claude Code: grava todas as sessões sozinho e responde perguntas sobre o passado por um subagente `memoria`. Uma *skill* opcional grava na hora o que você pedir. O plugin leva subagente, *skill*, *hooks* e o registro do servidor MCP num pacote só, instalado para o usuário e desinstalável de uma vez.
 
 ### Instalação
 
