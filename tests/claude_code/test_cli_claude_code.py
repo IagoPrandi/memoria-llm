@@ -94,3 +94,13 @@ def test_sem_home_e_erro_de_configuracao(monkeypatch, root, transcript, capsys):
     monkeypatch.delenv("LLM_MEMORY_HOME", raising=False)
     assert record(transcript, root) == 1
     assert "LLM_MEMORY_HOME" in capsys.readouterr().err
+
+
+def test_help_do_claude_code_cita_acoes_e_o_aviso_dos_segredos(capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["claude-code", "--help"])
+    assert stop.value.code == 0
+    text = " ".join(capsys.readouterr().out.split())
+    for expected in ("claude-code", "record", "recover", "claude-code.jsonl"):
+        assert expected in text
+    assert "a secret or personal data pasted into a session is recorded as it is, for good" in text

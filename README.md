@@ -14,6 +14,7 @@ O `llm-memory` dá a um agente LLM uma memória de longo prazo que entrega prime
 - [Instalação](#instalação)
 - [Configuração](#configuração)
 - [Uso](#uso)
+- [Uso no Claude Code](#uso-no-claude-code)
 - [Desenvolvimento](#desenvolvimento)
 - [Documentação](#documentação)
 - [Suporte e contato](#suporte-e-contato)
@@ -97,7 +98,10 @@ src/llm_memory/
 ├── harness.py      leitura e conferência antes de responder
 ├── llm.py          cliente da API da Anthropic e cliente falso para testes
 ├── mcp_server.py   servidor MCP (stdio)
+├── claude_code/    gravação das sessões, hooks e geração do pacote do Claude Code
 └── cli.py
+
+claude-code/        pacote do Claude Code (marketplace local e plugin `llm-memory`), gerado
 ```
 
 ## Resultados nos benchmarks
@@ -162,6 +166,8 @@ Saída esperada:
 
 O `.env` está no `.gitignore`; nunca o versione.
 
+No uso pelo Claude Code, `LLM_MEMORY_HOME` aponta uma pasta global, fora de qualquer repositório, e é definida no ambiente do usuário (veja [Uso no Claude Code](#uso-no-claude-code)). A chave fica no ambiente ou no `.env` da raiz do repositório; o pacote do Claude Code não a contém.
+
 ## Uso
 
 ```bash
@@ -175,6 +181,9 @@ uv run llm-memory --help
 | `check` | Verifica a integridade da memória sem alterar nada. |
 | `ask QUESTION` | Responde a partir da memória, com conferência antes de imprimir. Opção: `--date YYYY-MM-DD` (a data que o modelo toma como hoje). |
 | `serve` | Inicia o servidor MCP por stdio, com `list_heads`, `search_heads` (para memória grande), `open_memory`, `open_event` e `ingest_event`. |
+| `claude-code record TRANSCRIPT` | Grava os turnos novos da transcrição de uma sessão do Claude Code. Opção: `--event`. Rodado pelos hooks, não à mão. |
+| `claude-code recover PROJECTS_DIR` | Grava as transcrições alteradas desde a última recuperação, em todos os projetos, e consolida. Rodado pelo hook de abertura. |
+| `llm-memory-hook EVENTO` | Entrada leve dos hooks: `pre-compact`, `session-end`, `session-start`, `subagent-start` ou `subagent-stop`. Sai sempre com 0; a falha vai ao registro. |
 | `eval DATASET` | Mede as condições `agent_plain`, `agent`, `agent_checked` e `flat_dated` em perguntas do LongMemEval; `compacted` e `raw_truncated` são para os históricos grandes do `longmemeval_m`. |
 
 Exemplo, com `LLM_MEMORY_HOME` já definida:
@@ -229,6 +238,96 @@ Códigos de saída:
 | 5 | `eval`: teto de custo atingido. |
 | 6 | `ingest`, `consolidate`: sobrou `memory` `pending`. |
 | 7 | `ask`: limite de turnos atingido, sem resposta. |
+
+No `claude-code`, 0 é gravado ou nada novo, 1 é falha (a linha `failed` está no registro) e 6 é gravado com `memory` ainda `pending`.
+
+## Uso no Claude Code
+
+Um plugin local liga a memória ao Claude Code: grava as sessões sozinho, responde perguntas sobre o passado por um subagente `memoria` e grava afirmações explícitas por uma *skill*. O plugin leva subagente, *skill*, *hooks* e o registro do servidor MCP num pacote só, instalado para o usuário e desinstalável de uma vez.
+
+### Instalação
+
+1. Na pasta do repositório: `uv sync`.
+2. Defina `LLM_MEMORY_HOME` como variável de ambiente do usuário, com uma pasta global fora de qualquer repositório. No Windows (vale para novos terminais):
+
+   ```bash
+   setx LLM_MEMORY_HOME "C:\Users\<usuário>\llm-memory-data"
+   ```
+
+   Em POSIX, `export LLM_MEMORY_HOME=~/llm-memory-data` no perfil do *shell*. A chave `ANTHROPIC_API_KEY` fica no ambiente ou no `.env` do repositório; o pacote não a contém.
+3. Registre o marketplace local e instale o plugin:
+
+   ```bash
+   claude plugin marketplace add <repositório>/claude-code
+   claude plugin install llm-memory@llm-memory-local --scope user
+   ```
+
+   O Claude Code passa a referenciar a pasta do repositório, sem copiá-la.
+4. Libere sem pedir confirmação só as quatro ferramentas de leitura, em `permissions.allow` do `~/.claude/settings.json`. `ingest_event` continua pedindo confirmação a cada uso:
+
+   ```json
+   {
+     "permissions": {
+       "allow": [
+         "mcp__plugin_llm-memory_memoria__list_heads",
+         "mcp__plugin_llm-memory_memoria__search_heads",
+         "mcp__plugin_llm-memory_memoria__open_memory",
+         "mcp__plugin_llm-memory_memoria__open_event"
+       ]
+     }
+   }
+   ```
+
+5. Reinicie o Claude Code.
+
+### O que é gravado
+
+Gravado: as falas do usuário e o texto do assistente. Não é gravado: saída e chamadas de ferramenta, raciocínio, imagens, as marcas que o Claude Code injeta (inclusive `scheduled-task`) e as transcrições de subagentes. O conteúdo colado (`pasted_content`) entra sem a marca. Sessões anteriores à instalação não entram.
+
+Quando grava: antes de cada compactação (`PreCompact`), no fim da sessão (`SessionEnd`) e, na abertura de uma sessão, a recuperação (`SessionStart`) das transcrições alteradas desde a última recuperação, para cobrir sessões que terminaram sem o hook. A primeira recuperação só marca a data. A gravação roda em segundo plano e consolida em seguida.
+
+### Registro da integração
+
+Cada gravação e cada recuperação acrescenta uma linha a `claude-code.jsonl`, na pasta de `LLM_MEMORY_HOME`, com `at`, `event`, `session_id`, `result` e contagens (de sessões, de `event`s, de `memory` e de `pending`). Nunca traz texto da conversa nem mensagem de exceção. Resultados:
+
+| `result` | Significado |
+|---|---|
+| `recorded` | Houve turnos novos e foram gravados. |
+| `nothing_new` | Nada novo desde a última gravação. |
+| `no_memory` | Os turnos novos não renderam `memory` válida; o trecho fica marcado como tratado e não é extraído de novo. |
+| `failed` | Falhou; o campo `code` traz só o nome do erro. A sessão do Claude Code segue normalmente. |
+
+### Como usar
+
+- **Perguntar:** pergunte normalmente. O agente principal delega ao subagente `memoria`, que lê a memória, confere a resposta contra a pergunta antes de devolvê-la e responde no plano do Claude Code.
+- **Gravação explícita:** "lembre que...", "anote que...". A *skill* `memoria` chama `ingest_event` com a sua fala literal, sem paráfrase (`source` `claude-code-explicit`).
+- **Correção:** "isso mudou", "está errado". É uma nova gravação explícita; a `consolidation` decide se a `memory` nova substitui a antiga. Nada é editado nem apagado.
+- **Integridade:** a *skill* também roda `llm-memory check` e `consolidate` quando há `pending`.
+
+### Custo esperado
+
+Cerca de US$ 0,011 por sessão gravada (extração e `consolidation`), subindo com o número de `head`s. A leitura pelo `memoria` roda no plano do Claude Code, sem custo de API.
+
+### Riscos que ficam com o usuário
+
+- Segredo ou dado pessoal colado numa sessão fica gravado como está, para sempre: o `event` não muda e não há esquecimento.
+- O assistente pode repetir um valor antigo lido da memória, e ele volta como fala nova.
+- O servidor MCP do plugin leva cerca de 5 s para conectar; a primeira delegação ao `memoria` numa sessão nova pode falhar (o agente principal tenta de novo).
+- A delegação depende da `description` do subagente: se o agente principal não delegar, peça "use o agente memoria".
+- As transcrições do Claude Code somem em 30 dias; o que não foi gravado antes disso se perde.
+
+### Desinstalar e regenerar
+
+```bash
+claude plugin uninstall llm-memory@llm-memory-local
+claude plugin marketplace remove llm-memory-local
+```
+
+Remova também as quatro linhas de `permissions.allow`. Os dados em `LLM_MEMORY_HOME` ficam. Depois de mudar o texto de leitura do `harness`, regenere o pacote versionado (um teste confere que ele é idêntico ao gerado):
+
+```bash
+uv run python -m llm_memory.claude_code.package
+```
 
 ## Desenvolvimento
 

@@ -99,6 +99,22 @@ ANTHROPIC_API_KEY comes from the environment or from the .env at the repository 
 the server starts and only ingest_event fails.
 """
 
+CLAUDE_CODE_EPILOG = """\
+Run by the hooks of the llm-memory plugin of Claude Code, not by hand. record takes the new turns
+of one session transcript (PreCompact and SessionEnd); recover, at the start of a session, takes
+the transcripts changed since the last recovery in all projects.
+
+What is recorded: the user's messages and the assistant's text. Not recorded: tool output and tool
+calls, reasoning, images, the marks Claude Code injects (scheduled-task included) and the
+transcripts of subagents. Sessions from before the installation are not recorded.
+
+Warning: a secret or personal data pasted into a session is recorded as it is, for good. An event
+never changes and there is no forgetting. Every run is logged in claude-code.jsonl, in the data
+folder (results: recorded, nothing_new, no_memory, failed; failures log a code, never text).
+
+Exit codes: 0 recorded or nothing new; 1 failure; 6 some memory is still pending.
+"""
+
 EVAL_EPILOG = """\
 Large histories (longmemeval_m), pilot run (the estimated cost is about US$ 4.2 per question):
 
@@ -141,6 +157,8 @@ def build_parser() -> argparse.ArgumentParser:
                 "--occurred-at", metavar="ISO8601", help="when the conversation happened"
             )
         if name == "claude-code":
+            subparser.epilog = CLAUDE_CODE_EPILOG
+            subparser.formatter_class = argparse.RawDescriptionHelpFormatter
             _add_claude_code_arguments(subparser)
         if name == "ask":
             subparser.add_argument("question", metavar="QUESTION", help="the question to answer")

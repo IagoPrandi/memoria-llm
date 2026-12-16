@@ -1,0 +1,8 @@
+{
+  "name": "llm-memory",
+  "version": "0.1.0",
+  "description": "Persistent memory for Claude Code: records the sessions, answers questions about the past through the memoria agent and writes explicit statements through the memoria skill.",
+  "author": {
+    "name": "llm-memory"
+  }
+}
