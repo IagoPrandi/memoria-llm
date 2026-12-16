@@ -3,6 +3,46 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+## 16/12/2026 — E10: M10.4 (leitura e conferência pelo subagente) — entregue
+
+**Branch:** `e10/uso-local`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** PRD da E10 (§5.4, achados 9 a 11, 15 e 16, M10.4, D-E10-10, D-E10-12); `harness.py` (`SYSTEM`, `SEARCH_INSTRUCTIONS`, `CHECK`, `LIST_LIMIT`); `claude_code/hooks.py`; `storage/db.py` (abertura só de leitura); `teste.md` do rascunho da M10.1.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M10.4.1 | `claude_code/package.py` (`agent_markdown`, `write_package`, `python -m llm_memory.claude_code.package`) e `claude-code/llm-memory/agents/memoria.md` gerado |
+| M10.4.2 | `hooks.py`: eventos `subagent-start` (data e contagem) e `subagent-stop` (`CHECK` no primeiro término); `claude_code/texts.py` com o `CHECK` leve |
+| Testes | `test_agent_package.py` (4) e 7 testes novos em `test_hooks.py` |
+
+### Evidências (critérios da M10.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Corpo com `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; `reason` = `CHECK` | `test_corpo_contem_system_e_search_instructions_literais`, `test_check_leve_e_igual_ao_do_harness`: passam |
+| Primeiro término bloqueia, segundo libera; outro `agent_type` livre | `test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera`, `test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto`: passam |
+| `tools` sem `ingest_event` | `test_tools_sao_so_as_quatro_de_leitura_sem_ingest_event`: passa |
+| Lint, formatação, suíte, cobertura | ver abaixo |
+
+- **Mutações:** 4/4 mortas (`<rascunho>/mutacoes_m10_4.json` e `mutacoes_m10_4b.json`): ignorar `stop_hook_active`, bloquear qualquer `agent_type`, `ingest_event` nas `tools`, exigir `home` antes do bloqueio do `subagent-stop` (rodada 1).
+- **Suíte:** lint e formatação limpos; 1401 passaram, 14 desmarcados, 54,5 s; cobertura total 99%; `package.py` 92%, `hooks.py` 96%.
+- **Tempo do hook** (`uv run llm-memory-hook subagent-stop` com entrada real): 291, 225 e 280 ms.
+
+### Decisões de implementação e desvios
+
+- `test_agent_package.py` no lugar de `test_package.py`: já existe `tests/test_package.py` e o *pytest* (sem `__init__.py`) recusa dois módulos de mesmo nome.
+- O segundo término é reconhecido só por `stop_hook_active: true` (M10.1, achado 15); sem estado em arquivo, vale por `agent_id` sem guardá-lo.
+- `subagent-start` abre o banco só para leitura (`Database.open(write=False)`), sem importar `read`; sem banco, conta 0 e nada é criado. `hooks.py` passa a importar `storage` (leve, teste de `import` passa).
+- `CHECK` repetido em `texts.py` porque o hook não pode importar o `harness`; teste prova a igualdade.
+- `subagent-*` não exigem `transcript_path` na entrada; falha (JSON inválido, banco ilegível) segue a regra do `hooks.py`: registro `failed`, `stderr`, saída 0. Sem `LLM_MEMORY_HOME`, o `subagent-start` avisa em `stderr` e sai 0; o `subagent-stop` bloqueia mesmo assim (corrigido na revisão, RF-29: o `CHECK` não depende da pasta; `test_subagent_stop_sem_a_pasta_de_dados_ainda_bloqueia_com_o_check`).
+
+### Pendente
+
+- Aprovação da M10.4.
+
+---
 ## 16/12/2026 — E10: M10.3 (gravação pelos hooks) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).

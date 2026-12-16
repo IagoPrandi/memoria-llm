@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **M10.3 concluída e aprovada por critérios** (16/12/2026): gravação pelos hooks; próximo: M10.4 (leitura e conferência pelo subagente). Antes: **D-E10-14 decidida** (16/12/2026). |
+| Status | **M10.4 entregue, aguardando aprovação** (16/12/2026): subagente `memoria` gerado do `harness` e hooks `subagent-start` e `subagent-stop`. Antes: **M10.3 aprovada por critérios** (16/12/2026). |
 
 ---
 
@@ -253,14 +253,14 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 **Submilestones**
 
-- [ ] **M10.4.1** — `claude_code/package.py` gera `agents/memoria.md` a partir de `harness.SYSTEM`, `SEARCH_INSTRUCTIONS` e da tabela da §5.4
-- [ ] **M10.4.2** — `llm-memory hook subagent-start` (data e contagem) e `hook subagent-stop` (`CHECK` no primeiro término de cada `agent_id`)
+- [ ] **M10.4.1** — `claude_code/package.py` gera `agents/memoria.md` a partir de `harness.SYSTEM`, `SEARCH_INSTRUCTIONS` e da tabela da §5.4 *`test_pacote_versionado_e_igual_ao_gerado`*
+- [ ] **M10.4.2** — `llm-memory hook subagent-start` (data e contagem) e `hook subagent-stop` (`CHECK` no primeiro término de cada `agent_id`) *`test_subagent_start_traz_a_data_e_a_contagem_de_heads`*
 
 **Critérios de aprovação**
 
-- [ ] O corpo gerado contém `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; o `reason` do bloqueio é o `CHECK` literal
-- [ ] Primeiro término bloqueia, segundo libera, por `agent_id`; outro `agent_type` nunca é bloqueado
-- [ ] `tools` do subagente sem `ingest_event`
+- [ ] O corpo gerado contém `SYSTEM` e `SEARCH_INSTRUCTIONS` literais; o `reason` do bloqueio é o `CHECK` literal *`test_corpo_contem_system_e_search_instructions_literais`, `test_check_leve_e_igual_ao_do_harness`*
+- [ ] Primeiro término bloqueia, segundo libera, por `agent_id`; outro `agent_type` nunca é bloqueado *`test_primeiro_termino_bloqueia_com_o_check_e_o_segundo_libera`, `test_outro_agent_type_nunca_e_bloqueado_nem_recebe_contexto`*
+- [ ] `tools` do subagente sem `ingest_event` *`test_tools_sao_so_as_quatro_de_leitura_sem_ingest_event`*
 - [ ] Lint, formatação, suíte rápida e cobertura ≥ 90%
 
 ### M10.5 — Skill, empacotamento e documentação operacional
