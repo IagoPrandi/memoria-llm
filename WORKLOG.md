@@ -4,6 +4,61 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 15/12/2026 — fix(e9): custo por event no result.json — entregue
+
+Branch `e9/escala`, sem commit. Subagente Sonnet.
+
+**Problema.** A meta (a) de D-E9-7 (custo da `consolidation` por `event` nas 50 últimas vs. 50 primeiras sessões acima de 60 `head`s) e o custo por faixa de `head`s (M9.7.3) não podiam ser medidos: o `result.json` guardava só os totais por etapa e `_run_question` descartava o valor de cada `event`.
+
+**Arquivos alterados.**
+- `src/llm_memory/evaluation/run.py`: `per_event` no `result.json` (`event_id`, `heads_before`, `extraction` e `consolidation` com `calls`, `input_tokens`, `output_tokens`, `cost_usd`); `per_event` em `SCALE_KEYS` (formato antigo recusado, sem migração); resumo com `consolidation_cost_growth` (por pergunta: `events_above_threshold`, `first_mean`, `last_mean`, `ratio`, `within_limit`; `None` com menos de 100 `event`s acima de 60) e `cost_by_heads` (faixas 0-60, 61-300, 301-600, 601-900, 901+: `events`, `cost_per_event`, `input_tokens_per_event`); linhas novas em `format_summary`. `heads_before` é medido antes da ingestão do `event` (`len(store.heads_list())`), sem a `memory` que ele cria.
+- `tests/evaluation/test_run.py`, `tests/evaluation/test_scale_rehearsal.py`; `README.md` (não versionado).
+- Esquema SQLite, prompts, chamadas e `cli.py` intactos (a ajuda da CLI não descreve o resumo).
+
+**Testes novos (7, mais `per_event` na parametrização do formato antigo).** Soma de `per_event` igual aos `stages`; razão da meta (a) com limiar exclusivo, janelas e `None`; custo zero nos primeiros; faixas com limites inclusivos; texto do resumo; `heads_before` 0..209 e razão 1,00 no ensaio sem custo.
+
+**Suíte.** 1325 aprovados, 13 desmarcados (`slow`), 52 s, cobertura 100%. `ruff check` e `ruff format --check` limpos.
+
+**Mutações.** 2/2 mortas (recusa sem `per_event`; soma de `per_event` da extração contra `stages`). Lista: `C:/Users/iagoo/AppData/Local/Temp/claude/s/264523812932/scratchpad/mutacoes_fix_m9_7.json`.
+
+**Questões abertas.** (1) `heads_before` conta os `head`s antes de ingerir o `event`, o que equivale aos elegíveis da `consolidation`; contar depois da ingestão somaria 1. (2) Razão `None` também quando o custo médio dos 50 primeiros é zero. (3) A meta (a) conta os 50 últimos entre os `event`s acima de 60 `head`s, não os 50 últimos de toda a amostra (iguais com `head`s não decrescentes). (4) A meta é medida por pergunta; não há agregado entre perguntas.
+
+---
+
+## 15/12/2026 — E9: M9.7 (ensaio real, piloto) — entregue
+
+Branch `e9/escala`, sem commit. Documentos abertos: PRD E9 (M9.7, D-E9-6, D-E9-7, §8), `eval --help`, `evaluation/run.py`. Implementação: subagente Sonnet, esforço medium. Nenhum código, teste, configuração ou dado alterado. Só a pergunta `1e043500` (piloto autorizado, teto US$ 6).
+
+| Item | Resultado |
+|---|---|
+| Comando | `llm-memory eval <longmemeval_m> --out <rascunho>/ensaio_m9_7 --max-cost-usd 6 --question-id 1e043500 --full-sessions --sample-sessions 170 --conditions agent,agent_checked,flat_dated,compacted,raw_truncated`; saída 0 |
+| Tempo | 1682 s (28 min) |
+| Entrada | 170 sessões (170 `event`s), contexto bruto 1.784.711 caracteres, 594.904 *tokens* estimados; 904 `head`s; 4 resumos da compactação |
+| Gasto (US$) | extração 0,2096; `consolidation` 1,6593; respostas 0,5068; juiz 0,0030; compactação 1,3974; **total 3,7762** |
+| Chamadas | extração 275, `consolidation` 275 (1,6 por `event`: a busca entrou), respostas 7, juiz 1 |
+| `agent` | correct, "Summer Vibes", 3475 *tokens* de entrada (parte da leitura, dentro do `agent_checked`) |
+| `agent_checked` | correct, "Summer Vibes" (abriu a memória 146 e a conversa), 12.744 *tokens*, US$ 0,0279 |
+| `flat_dated` | correct (rodou), 61.152 *tokens* estimados, 68.096 de entrada, US$ 0,1365 |
+| `compacted` | correct, 18.631 estimados, 20.188 de entrada, 3 sessões após 4 resumos, US$ 0,0407 |
+| `raw_truncated` | abstained ("I don't know"), 149.277 estimados, 42 sessões, 150.710 de entrada, US$ 0,3018 |
+| Meta (b) | atendida: 12.744 <= 30.000 |
+| Meta (c) | atendida: `agent_checked` 1 correct >= `compacted` 1, `flat_dated` 1, `raw_truncated` 0 |
+| Meta (a) | **não medida**: `result.json` e `memory.db` só guardam totais por etapa, sem custo ou *tokens* por `event`; as primeiras e últimas 50 sessões não se separam |
+| Custo por faixa de `head`s | **não medido** pelo mesmo motivo. Aproximação: `consolidation` média US$ 0,0098 por `event` com `head`s de 0 a 900 (E8: US$ 0,0401 só até 539); a busca entrou no `event` 13 (>60 `head`s); `head`s no `event` 50: 260, 100: 542, 170: 900 |
+| Suíte inteira | 1330 aprovados em 90 s, cobertura 100% (só Windows local; sem `.github/workflows`, D23: sem CI remoto) |
+| Segredos (valor real da chave) | 0 no repositório (117 arquivos), 0 na pasta de saída, 0 no log, 0 em `git log --all -p`; `.env` não rastreado |
+| SHA-256 do conjunto | `9d79e552...eacee495f`, igual ao esperado |
+
+Direção com 1 pergunta: a memória acertou com 12,7 mil *tokens* por resposta, 5 vezes menos que `flat_dated` e 12 vezes menos que `raw_truncated`; o custo de ingestão (US$ 1,87) supera o da compactação (US$ 1,40). Proposta, sem aplicar: gravar `input_tokens`, `output_tokens` e o número de `head`s por `event` no `result.json` para medir (a) e a faixa de `head`s numa próxima rodada.
+
+### Pendente
+
+- Aprovação da M9.7 e assinatura da DoD pelo responsável (desvio da meta (a) a aceitar ou a medir).
+- M9.7.2: `4f54b7c9` e `gpt4_b5700ca9`, ***Pendente de nova autorização do responsável***.
+- Push, CI, merge `--no-ff`, tag e PRD mãe: ***Pendente de autorização do responsável***.
+
+---
+
 ## 15/12/2026 — E9: M9.6 (integração e documentação operacional) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).

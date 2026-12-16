@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E9** (§13.1, nova), objetivos O1, O3 e O5, requisitos RF-22, RF-25 e RF-29 (§7.4), RNF-01 e RNF-05 (§8), §10.1 passo 1, decisões D18, D19 e D22 |
 | Pré-requisitos | E0 a E8 concluídas e aprovadas (última: [PRD-E8-sintese-list-heads.md](PRD-E8-sintese-list-heads.md)) |
 | Branch | `e9/escala`, criada a partir de `feat/memoria-llm` (tag `e9-escala` no commit de merge) |
-| Status | **M9.6 concluída e aprovada por critérios** (15/12/2026): `--conditions` no `eval` (no lugar de `scale_conditions`), `answer_session_ids` obrigatória com `--full-sessions`, ajuda da CLI e README com `search_heads` e os limiares, e o ensaio sem custo num histórico sintético de 210 `event`s acima de todos os limiares. Antes: **M9.5 concluída e aprovada** (15/12/2026), com D-E9-15 a D-E9-17 decididas: `compacted` (resumo antes de estourar `COMPACT_AT`, pelo modelo da `consolidation`) e `raw_truncated` (sessões mais recentes inteiras), com o custo dos resumos no teto do `eval` e à parte no `result.json`. Antes: **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
+| Status | **M9.7 entregue (piloto), aguardando aprovação e assinatura da DoD** (15/12/2026): a pergunta `1e043500` custou US$ 3,78 (teto US$ 6), `agent_checked` acertou com 12,7 mil *tokens* de entrada e empatou com `compacted` e `flat_dated`, enquanto `raw_truncated` se absteve. Antes: **M9.6 concluída e aprovada por critérios** (15/12/2026): `--conditions` no `eval` (no lugar de `scale_conditions`), `answer_session_ids` obrigatória com `--full-sessions`, ajuda da CLI e README com `search_heads` e os limiares, e o ensaio sem custo num histórico sintético de 210 `event`s acima de todos os limiares. Antes: **M9.5 concluída e aprovada** (15/12/2026), com D-E9-15 a D-E9-17 decididas: `compacted` (resumo antes de estourar `COMPACT_AT`, pelo modelo da `consolidation`) e `raw_truncated` (sessões mais recentes inteiras), com o custo dos resumos no teto do `eval` e à parte no `result.json`. Antes: **M9.4 concluída e aprovada por critérios** (15/12/2026): leitura do conjunto por partes, sessões inteiras, `flat_dated` `not_run` acima de `FLAT_LIMIT`, juiz com as condições que rodaram, `result.json` em formato novo e `--sample-sessions`. Antes: **M9.3 concluída e aprovada por critérios** (15/12/2026). |
 
 ---
 
@@ -312,17 +312,17 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 **Submilestones**
 
-- [ ] **M9.7.1** — Piloto: 1 pergunta, amostra de 170 sessões, dentro do teto de D-E9-6
-- [ ] **M9.7.2** — Com nova autorização do responsável: as outras 2 perguntas
-- [ ] **M9.7.3** — O1 e O5 contra a meta de D-E9-7; custo por `event` por faixa de `head`s (como o achado 2)
-- [ ] **M9.7.4** — Suíte inteira, PRD mãe, merge e tag
+- [ ] **M9.7.1** — Piloto: 1 pergunta, amostra de 170 sessões, dentro do teto de D-E9-6 — `1e043500`, `llm-memory eval ... --question-id 1e043500`, saída 0, US$ 3,78 (WORKLOG)
+- [ ] **M9.7.2** — Com nova autorização do responsável: as outras 2 perguntas — ***Pendente de nova autorização do responsável***
+- [ ] **M9.7.3** — O1 e O5 contra a meta de D-E9-7; custo por `event` por faixa de `head`s (como o achado 2) — (b) e (c) atendidas; (a) e a faixa de `head`s sem medida: o custo por `event` não é gravado (WORKLOG) *fix(e9): custo por event gravado em per_event; razão da meta (a) e faixas no resumo (`test_per_event_records_the_usage_and_cost_of_each_event_and_adds_up_to_the_stages`, `test_the_growth_ratio_is_the_last_window_over_the_first_one_above_the_search_threshold`, `test_the_threshold_is_exclusive_and_below_100_events_above_it_the_ratio_is_not_measured`, `test_a_zero_cost_in_the_first_events_leaves_the_ratio_not_measured`, `test_the_cost_by_heads_has_five_bands_with_inclusive_limits`, `test_the_table_says_the_growth_was_not_measured_below_100_events_above_the_threshold`, `test_per_event_has_the_heads_before_each_event_and_the_summary_the_growth_and_the_bands`)*
+- [ ] **M9.7.4** — Suíte inteira, PRD mãe, merge e tag — suíte inteira: 1330 aprovados, cobertura 100%; PRD mãe, merge e tag: ***Pendente de autorização do responsável***
 
 **Critérios de aprovação**
 
-- [ ] Meta de D-E9-7 atingida ou desvio explicado.
-- [ ] Gasto dentro do teto decidido.
-- [ ] Nenhuma credencial em log, relatório, banco ou histórico git.
-- [ ] Checklist da §8 completo e assinado pelo responsável.
+- [ ] Meta de D-E9-7 atingida ou desvio explicado. (b) e (c) atingidas; (a) não medida, desvio no WORKLOG
+- [ ] Gasto dentro do teto decidido. US$ 3,78 de US$ 6
+- [ ] Nenhuma credencial em log, relatório, banco ou histórico git. Busca literal: 0 ocorrências
+- [ ] Checklist da §8 completo e assinado pelo responsável. ***Pendente de autorização do responsável***
 
 ### Resumo e sequência
 
@@ -339,13 +339,13 @@ Objetivo: fechar com o arquivo real o que a §2.2 estima (achados 8, 11 e 12). N
 
 ## 8. Definition of Done da E9
 
-- [ ] Todos os critérios de M9.1–M9.7 marcados, com evidência.
-- [ ] Nenhuma chamada da `consolidation` nem turno de leitura recebe lista proporcional ao número de `head`s acima dos limiares.
-- [ ] Com bancos pequenos, mensagens idênticas às da E8.
-- [ ] Memória comparada com a compactação e o contexto truncado numa amostra do `longmemeval_m` (170 sessões por pergunta), com a mesma entrada e o mesmo orçamento; meta de D-E9-7 atingida ou desvio aceito.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git.
+- [ ] Todos os critérios de M9.1–M9.7 marcados, com evidência. M9.7 aguarda aprovação
+- [ ] Nenhuma chamada da `consolidation` nem turno de leitura recebe lista proporcional ao número de `head`s acima dos limiares. `test_no_message_sent_to_the_fake_client_is_above_its_ceiling`; o ensaio não gravou o tamanho das chamadas
+- [ ] Com bancos pequenos, mensagens idênticas às da E8. `test_up_to_the_threshold_every_eligible_head_is_a_candidate_even_if_unrelated`, `test_up_to_the_list_limit_the_request_is_the_one_of_e8`
+- [ ] Memória comparada com a compactação e o contexto truncado numa amostra do `longmemeval_m` (170 sessões por pergunta), com a mesma entrada e o mesmo orçamento; meta de D-E9-7 atingida ou desvio aceito. Piloto de 1 pergunta: (b) e (c) atingidas, (a) não medida; desvio a aceitar pelo responsável
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, banco ou histórico git. Busca literal: 0 ocorrências
 - [ ] Documentação suficiente para iniciar a etapa seguinte sem contexto adicional.
-- [ ] Merge e tag realizados; PRD mãe atualizado.
+- [ ] Merge e tag realizados; PRD mãe atualizado. ***Pendente de autorização do responsável***
 
 ## 9. Decisões
 
