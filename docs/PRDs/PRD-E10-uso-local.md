@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **M10.5 concluída e aprovada por critérios** (16/12/2026): skill, pacote do plugin e README; próximo: M10.6 (instalação, uso real por 3 dias úteis e encerramento). Antes: **M10.4 aprovada por critérios** (16/12/2026). |
+| Status | **M10.6 em andamento** (16/12/2026): instalação real feita e conferida; uso real de 3 dias úteis a partir de 17/12/2026. Antes: **M10.5 aprovada por critérios** (16/12/2026). |
 
 ---
 
@@ -286,7 +286,7 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 **Submilestones**
 
-- [ ] **M10.6.1** — Instalação nesta máquina com `LLM_MEMORY_HOME` global
+- [ ] **M10.6.1** — Instalação nesta máquina com `LLM_MEMORY_HOME` global *`setx LLM_MEMORY_HOME`, `claude plugin install llm-memory@llm-memory-local --scope user`; sessão de conferência gravada (`claude-code.jsonl`: `recovery` e `session-end` `recorded`); `llm-memory check` 0*
 - [ ] **M10.6.2** — Uso real por 3 dias úteis (D-E10-1), registro da integração lido ao fim de cada dia
 - [ ] **M10.6.3** — Medições (*M10.5:* incluir o tempo do `SessionEnd` com `uv run` e se a skill acha a pasta do repositório para `check` e `consolidate`): sessões gravadas sobre sessões encerradas, `event`s duplicados, `check`, `pending`, parcela de `memory` dita pelo assistente, delegações ao `memoria`, conferências feitas, respostas conferidas pelo responsável, custo por dia
 - [ ] **M10.6.4** — Suíte inteira com os lentos; PRD mãe; Definition of Done

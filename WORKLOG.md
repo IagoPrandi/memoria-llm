@@ -3,6 +3,30 @@
 Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
+
+## 16/12/2026 — E10: M10.6 — instalação real (M10.6.1)
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): M10.6.1 instalação real`.
+
+**Documentos abertos antes da tarefa:** `~/.claude/settings.json` (chaves e `permissions`; cópia anterior no rascunho, `e10m1/settings.backup.json`).
+
+O responsável: “sim, pode instalar”.
+
+| Passo | Resultado |
+|---|---|
+| Pasta de dados | `C:\Users\iagoo\llm-memory-data`, fora de repositórios; `LLM_MEMORY_HOME` de usuário por `setx` |
+| Plugin | `claude plugin marketplace add <repo>/claude-code`; `claude plugin install llm-memory@llm-memory-local --scope user`: instalado e habilitado |
+| Permissões (D-E10-13) | `permissions.allow` com as 4 ferramentas de leitura do `memoria`; nada mais mudou no `settings.json` |
+| Conferência | Sessão `claude -p` curta no rascunho: `recovery` só marcou (0 sessões, D-E10-2); `session-end` `recorded` (1 `event`, 1 `memory`, `source` `claude-code:<sessão>:32`); `llm-memory check` 0 |
+| Gasto | Uma extração e uma consolidação de 36 caracteres (centavos de centavo) |
+
+Observação: a `memory` da conferência (“The user asked the assistant to reply only with ok.”) é ruído e ficou na memória real, que não tem esquecimento.
+
+### Pendente
+- Reiniciar o VS Code e o Claude Code para carregar a variável e o plugin.
+- Uso real de 3 dias úteis (M10.6.2), registro lido ao fim de cada dia; medições (M10.6.3); suíte inteira, PRD mãe e DoD (M10.6.4).
+
+---
 ## 16/12/2026 — E10: M10.5 (skill, pacote e documentação operacional) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; 0 rodada de correção do subagente).
