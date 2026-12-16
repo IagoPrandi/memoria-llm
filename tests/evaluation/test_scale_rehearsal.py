@@ -23,7 +23,7 @@ from llm_memory.evaluation.answer import (
 )
 from llm_memory.evaluation.compaction import COMPACT_AT, SUMMARY_MAX
 from llm_memory.evaluation.dataset import Dataset, EvidenceTurn, Question, SessionEvent
-from llm_memory.evaluation.run import NOT_RUN, RESULT_NAME, run_eval
+from llm_memory.evaluation.run import NOT_RUN, RESULT_NAME, format_summary, run_eval
 from llm_memory.harness import CHECK, LIST_LIMIT
 from llm_memory.llm import LLMReply, scripted_turn
 from llm_memory.read.reader import MAX_SEARCH_LIMIT
@@ -171,6 +171,32 @@ def test_no_message_sent_to_the_fake_client_is_above_its_ceiling(rehearsal):
     for item in sent:
         assert item.tokens <= ceilings[item.kind], (item.kind, item.tokens)
         assert item.tokens <= CEILING_ANSWER  # nenhuma passa do teto geral (§4, princípio 1)
+
+
+def test_per_event_has_the_heads_before_each_event_and_the_summary_the_growth_and_the_bands(
+    rehearsal,
+):
+    summary, _, out = rehearsal
+    result = json.loads((out / "synthetic" / RESULT_NAME).read_text("utf-8"))
+
+    # cada `event` deixa uma `head`: antes do `event` n há n `head`s (sem a `memory` que ele cria)
+    assert [item["heads_before"] for item in result["per_event"]] == list(range(EVENTS))
+    assert [item["event_id"] for item in result["per_event"]] == list(range(1, EVENTS + 1))
+    above = EVENTS - SEARCH_THRESHOLD - 1
+    growth = summary["consolidation_cost_growth"]["by_question"][0]
+    assert growth["events_above_threshold"] == above
+    assert growth["ratio"] == pytest.approx(1.0)  # uma chamada de 100/10 *tokens* por `event`
+    assert growth["within_limit"] is True
+    bands = {band["band"]: band for band in summary["cost_by_heads"]}
+    assert {name: band["events"] for name, band in bands.items()} == {
+        "0-60": SEARCH_THRESHOLD + 1,
+        "61-300": above,
+        "301-600": 0,
+        "601-900": 0,
+        "901+": 0,
+    }
+    assert bands["61-300"]["input_tokens_per_event"] == 100
+    assert "ratio 1.00, within the limit of 1.5" in format_summary(summary)
 
 
 def test_the_consolidation_gets_only_the_searched_candidates_above_the_threshold(rehearsal):

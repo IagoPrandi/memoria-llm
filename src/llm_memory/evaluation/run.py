@@ -20,6 +20,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from llm_memory.consolidation.candidates import SEARCH_THRESHOLD
 from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
 from llm_memory.evaluation.answer import (
@@ -97,7 +98,24 @@ PARAPHRASE_KEYS = ("paraphrase_triggers", "discarded_memories")
 # M9.4 (§5.5): sessões que entraram, contexto bruto e a opção das sessões. Um `result.json` sem
 # eles é do formato anterior à E9: não se mistura nem se migra.
 # M9.5 (§5.6, §5.7): `compaction` é o custo dos resumos da `compacted`, à parte das respostas.
-SCALE_KEYS = ("session_ids", "raw_context", "full_sessions", "sample_sessions", "compaction")
+# M9.7 (fix, D-E9-7): `per_event` é, por `event`, o número de `head`s antes de consolidar e o uso e
+# o custo da extração e da consolidação; sem ele não há como medir a meta (a) nem o custo por
+# faixa de `head`s, e um `result.json` sem ele não se mistura nem se migra.
+SCALE_KEYS = (
+    "session_ids",
+    "raw_context",
+    "full_sessions",
+    "sample_sessions",
+    "compaction",
+    "per_event",
+)
+# D-E9-7, meta (a): o custo da `consolidation` por `event` nos últimos `GROWTH_WINDOW` `event`s da
+# amostra é até `GROWTH_LIMIT` vezes o dos `GROWTH_WINDOW` primeiros depois que a busca entra
+# (`heads_before` acima de `SEARCH_THRESHOLD`, D-E9-2).
+GROWTH_LIMIT = 1.5
+GROWTH_WINDOW = 50
+# Faixas de `heads_before` do custo por `event` (M9.7.3): os limites superiores; a última é aberta.
+BAND_LIMITS = (SEARCH_THRESHOLD, 300, 600, 900)
 ANSWERED = "answered"
 NOT_RUN = "not_run"  # `flat_dated` acima de `FLAT_LIMIT`: sem chamada e sem ir ao juiz
 GROUPS = ("current", "previous", "abstention")
@@ -359,6 +377,7 @@ def _run_question(
         for stage in STAGES
     }
     event_ids: list[int] = []
+    per_event: list[dict] = []
     memory_ids: list[list[int]] = []
     outcomes = dict.fromkeys(OUTCOMES, 0)
     refusals: list[list] = []
@@ -367,6 +386,9 @@ def _run_question(
     try:
         with Store.open(Layout(folder)) as store:
             for event in question.events:
+                # os `head`s da memória antes deste `event` (a `memory` nova que a extração cria
+                # ainda não conta): os elegíveis da `consolidation`, que a busca limita
+                heads_before = len(store.heads_list())
                 ingested = ingest(
                     store,
                     clients["extraction"],
@@ -392,6 +414,24 @@ def _run_question(
                     consolidated.calls,
                     consolidated.input_tokens,
                     consolidated.output_tokens,
+                )
+                per_event.append(
+                    {
+                        "event_id": ingested.event_id,
+                        "heads_before": heads_before,
+                        "extraction": _usage(
+                            ingested.calls,
+                            ingested.input_tokens,
+                            ingested.output_tokens,
+                            models["extraction"],
+                        ),
+                        "consolidation": _usage(
+                            consolidated.calls,
+                            consolidated.input_tokens,
+                            consolidated.output_tokens,
+                            models["consolidation"],
+                        ),
+                    }
                 )
                 if consolidated.llm_error is not None:
                     raise LLMError(consolidated.llm_error)
@@ -532,6 +572,7 @@ def _run_question(
         "session_ids": [event.source.removeprefix(SOURCE_PREFIX) for event in question.events],
         "raw_context": _raw_context(question),
         "event_ids": event_ids,
+        "per_event": per_event,
         "heads": len(heads),
         "memory_ids": memory_ids,
         "decisions": decisions,
@@ -631,6 +672,7 @@ def _summarize(
     calls_by_stage = {
         stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
     }
+    per_event = [item for result in results for item in result["per_event"]]
     compaction = {
         "summaries": sum(result["compaction"]["summaries"] for result in results),
         "calls": sum(result["compaction"]["calls"] for result in results),
@@ -707,6 +749,13 @@ def _summarize(
         "discarded_memories": sum(result["discarded_memories"] for result in results),
         "calls": {"total": sum(calls_by_stage.values()), "by_stage": calls_by_stage},
         "compaction": compaction,
+        "consolidation_cost_growth": {
+            "threshold": SEARCH_THRESHOLD,
+            "window": GROWTH_WINDOW,
+            "limit": GROWTH_LIMIT,
+            "by_question": [_growth(result) for result in results],
+        },
+        "cost_by_heads": _by_heads(per_event),
         "cost": {
             "total": total,
             "by_stage": by_stage,
@@ -724,6 +773,61 @@ def _summarize(
         },
         "objective": objective,
     }
+
+
+def _growth(result: dict) -> dict:
+    """Meta (a) da D-E9-7 numa pergunta: média do custo da `consolidation` por `event` nos
+    `GROWTH_WINDOW` primeiros e nos `GROWTH_WINDOW` últimos `event`s com `heads_before` acima de
+    `SEARCH_THRESHOLD`, e a razão últimos/primeiros. Com menos de `2 * GROWTH_WINDOW` deles, ou com
+    custo zero nos primeiros, não há medida: `ratio` e `within_limit` ficam `None`."""
+    above = [
+        item["consolidation"]["cost_usd"]
+        for item in result["per_event"]
+        if item["heads_before"] > SEARCH_THRESHOLD
+    ]
+    growth = {
+        "question_id": result["question_id"],
+        "events_above_threshold": len(above),
+        "first_mean": None,
+        "last_mean": None,
+        "ratio": None,
+        "within_limit": None,
+    }
+    if len(above) < 2 * GROWTH_WINDOW:
+        return growth
+    first = sum(above[:GROWTH_WINDOW]) / GROWTH_WINDOW
+    last = sum(above[-GROWTH_WINDOW:]) / GROWTH_WINDOW
+    growth["first_mean"], growth["last_mean"] = first, last
+    if first > 0:
+        growth["ratio"] = last / first
+        growth["within_limit"] = growth["ratio"] <= GROWTH_LIMIT
+    return growth
+
+
+def _band_label(index: int) -> str:
+    if index == 0:
+        return f"0-{BAND_LIMITS[0]}"
+    if index == len(BAND_LIMITS):
+        return f"{BAND_LIMITS[-1] + 1}+"
+    return f"{BAND_LIMITS[index - 1] + 1}-{BAND_LIMITS[index]}"
+
+
+def _by_heads(per_event: list[dict]) -> list[dict]:
+    """Custo da `consolidation` por `event`, em todas as perguntas, por faixa de `heads_before`
+    (`BAND_LIMITS`): número de `event`s, custo médio e *tokens* médios de entrada."""
+    bands: list[list[dict]] = [[] for _ in range(len(BAND_LIMITS) + 1)]
+    for item in per_event:
+        index = sum(item["heads_before"] > limit for limit in BAND_LIMITS)
+        bands[index].append(item["consolidation"])
+    return [
+        {
+            "band": _band_label(index),
+            "events": len(usages),
+            "cost_per_event": _mean(sum(u["cost_usd"] for u in usages), len(usages)),
+            "input_tokens_per_event": _mean(sum(u["input_tokens"] for u in usages), len(usages)),
+        }
+        for index, usages in enumerate(bands)
+    ]
 
 
 def _changes(results: list[dict], first: str, second: str) -> dict[str, int]:
@@ -821,6 +925,14 @@ def format_summary(summary: dict) -> str:
         f"Cost per event (extraction): {_money(cost['extraction_per_event'])}; "
         f"per consolidation call: {_money(cost['consolidation_per_call'])}; "
         f"per question: {_money(cost['per_question'])}",
+        *_growth_lines(summary["consolidation_cost_growth"]),
+        "Consolidation cost by heads before the event (band: events, cost per event, input "
+        "tokens per event): "
+        + "; ".join(
+            f"{band['band']}: {band['events']}, {_money(band['cost_per_event'])}, "
+            f"{_number(band['input_tokens_per_event'])}"
+            for band in summary["cost_by_heads"]
+        ),
         "Cost per answer: "
         + ", ".join(f"{c} {_money(v)}" for c, v in cost["per_answer"].items())
         + f" ({AGENT_PLAIN} is its own call; agent is the read phase, already inside "
@@ -838,6 +950,30 @@ def format_summary(summary: dict) -> str:
         ),
     ]
     return "\n".join(lines)
+
+
+def _growth_lines(growth: dict) -> list[str]:
+    lines = [
+        f"Consolidation cost growth (D-E9-7 goal a): mean cost per event in the last "
+        f"{growth['window']} events over the first {growth['window']} above "
+        f"{growth['threshold']} heads, limit {growth['limit']}"
+    ]
+    for item in growth["by_question"]:
+        if item["ratio"] is None:
+            reason = (
+                f"{item['events_above_threshold']} events above {growth['threshold']} heads, "
+                f"needs at least {2 * growth['window']}"
+                if item["events_above_threshold"] < 2 * growth["window"]
+                else "zero cost in the first events"
+            )
+            lines.append(f"  {item['question_id']}: not measured ({reason})")
+        else:
+            lines.append(
+                f"  {item['question_id']}: first {_money(item['first_mean'])}, last "
+                f"{_money(item['last_mean'])}, ratio {item['ratio']:.2f}, "
+                f"{'within' if item['within_limit'] else 'above'} the limit of {growth['limit']}"
+            )
+    return lines
 
 
 def _row(values: Sequence[object]) -> str:

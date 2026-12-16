@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from llm_memory.consolidation.candidates import SEARCH_THRESHOLD
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
@@ -35,11 +36,15 @@ from llm_memory.evaluation.dataset import (
 from llm_memory.evaluation.judge import SYSTEM, assignment
 from llm_memory.evaluation.pricing import PricingError, cost_usd
 from llm_memory.evaluation.run import (
+    GROWTH_LIMIT,
+    GROWTH_WINDOW,
     RESULT_NAME,
     STAGES,
     SUMMARY_NAME,
     CostCeilingError,
     EvalError,
+    _by_heads,
+    _growth,
     format_summary,
     run_eval,
 )
@@ -371,6 +376,113 @@ def test_result_json_has_the_fields_of_the_prd_and_the_cost_of_each_stage(out):
     assert result["cost_usd"] == pytest.approx(
         sum(stage_cost(stage, n) for stage, n in zip(STAGES, CALLS_BY_STAGE, strict=True))
     )
+
+
+def test_per_event_records_the_usage_and_cost_of_each_event_and_adds_up_to_the_stages(out):
+    clients = clients_for(scripts("q1"))
+
+    run(make_dataset(make_question()), out, clients)
+
+    result = read_result(out)
+    per_event = result["per_event"]
+    assert [item["event_id"] for item in per_event] == result["event_ids"] == [1, 2]
+    assert all(
+        item.keys() == {"event_id", "heads_before", "extraction", "consolidation"}
+        for item in per_event
+    )
+    # 1 chamada de extração por `event`; as 2 da `consolidation` (ligação e decisão) são do 2.º
+    for stage, calls in (("extraction", [1, 1]), ("consolidation", [0, 2])):
+        found = [item[stage] for item in per_event]
+        assert [usage["calls"] for usage in found] == calls
+        assert [usage["input_tokens"] for usage in found] == [100 * n for n in calls]
+        assert [usage["output_tokens"] for usage in found] == [10 * n for n in calls]
+        for name in ("calls", "input_tokens", "output_tokens", "cost_usd"):
+            assert sum(usage[name] for usage in found) == pytest.approx(
+                result["stages"][stage][name]
+            )
+        assert [usage["cost_usd"] for usage in found] == pytest.approx(
+            [stage_cost(stage, n) for n in calls]
+        )
+
+
+def growth_result(costs, *, heads_from=SEARCH_THRESHOLD + 1, question_id="q1"):
+    """`result` mínimo: um `event` por custo, com `head`s a partir de `heads_from`."""
+    return {
+        "question_id": question_id,
+        "per_event": [
+            {"heads_before": heads_from + n, "consolidation": {"cost_usd": cost}}
+            for n, cost in enumerate(costs)
+        ],
+    }
+
+
+def test_the_growth_ratio_is_the_last_window_over_the_first_one_above_the_search_threshold():
+    below = [{"heads_before": n, "consolidation": {"cost_usd": 99.0}} for n in range(5)]
+    above = growth_result([1.0] * GROWTH_WINDOW + [9.0] * 10 + [2.0] * GROWTH_WINDOW)
+    above["per_event"] = [*below, *above["per_event"]]  # os `event`s sem busca não entram
+
+    growth = _growth(above)
+
+    assert growth["events_above_threshold"] == 2 * GROWTH_WINDOW + 10
+    assert (growth["first_mean"], growth["last_mean"]) == (1.0, 2.0)
+    assert growth["ratio"] == 2.0
+    assert growth["within_limit"] is False
+    assert _growth(growth_result([1.0] * 60 + [GROWTH_LIMIT] * 40))["within_limit"] is True
+
+
+def test_the_threshold_is_exclusive_and_below_100_events_above_it_the_ratio_is_not_measured():
+    at_threshold = growth_result(
+        [1.0] * 100, heads_from=SEARCH_THRESHOLD
+    )  # o 1.º tem exatamente 60
+    assert _growth(at_threshold)["events_above_threshold"] == 99
+    assert _growth(at_threshold)["ratio"] is None
+    exact = growth_result([1.0] * 100)
+    assert _growth(exact)["ratio"] == 1.0  # 100 `event`s: a janela inicial e a final não se cruzam
+    assert _growth(growth_result([]))["ratio"] is None
+
+
+def test_a_zero_cost_in_the_first_events_leaves_the_ratio_not_measured():
+    growth = _growth(growth_result([0.0] * GROWTH_WINDOW + [1.0] * GROWTH_WINDOW))
+
+    assert (growth["first_mean"], growth["last_mean"]) == (0.0, 1.0)
+    assert (growth["ratio"], growth["within_limit"]) == (None, None)
+
+
+def test_the_cost_by_heads_has_five_bands_with_inclusive_limits():
+    heads = [0, 60, 61, 300, 301, 600, 601, 900, 901, 5000]
+    per_event = [
+        {"heads_before": n, "consolidation": {"cost_usd": float(i), "input_tokens": 10 * i}}
+        for i, n in enumerate(heads)
+    ]
+
+    bands = _by_heads(per_event)
+
+    assert [band["band"] for band in bands] == ["0-60", "61-300", "301-600", "601-900", "901+"]
+    assert [band["events"] for band in bands] == [2, 2, 2, 2, 2]
+    assert [band["cost_per_event"] for band in bands] == [0.5, 2.5, 4.5, 6.5, 8.5]
+    assert [band["input_tokens_per_event"] for band in bands] == [5, 25, 45, 65, 85]
+    empty = _by_heads(per_event[:2])
+    assert [band["events"] for band in empty] == [2, 0, 0, 0, 0]
+    assert empty[4]["cost_per_event"] is None
+
+
+def test_the_table_says_the_growth_was_not_measured_below_100_events_above_the_threshold(out):
+    summary = run(make_dataset(make_question()), out, clients_for(scripts("q1")))
+
+    assert summary["consolidation_cost_growth"]["by_question"] == [
+        {
+            "question_id": "q1",
+            "events_above_threshold": 0,
+            "first_mean": None,
+            "last_mean": None,
+            "ratio": None,
+            "within_limit": None,
+        }
+    ]
+    table = format_summary(summary)
+    assert "  q1: not measured (0 events above 60 heads, needs at least 100)" in table
+    assert "0-60: 2, US$ 0.0" in table
+    assert "61-300: 0, n/a, n/a" in table
 
 
 TOOL_TURN = scripted_turn(tool_calls=[("open_memory", {"id": 1})])
@@ -1485,7 +1597,8 @@ def test_the_summary_averages_sessions_and_raw_context_and_shows_the_session_opt
 
 
 @pytest.mark.parametrize(
-    "key", ["session_ids", "raw_context", "full_sessions", "sample_sessions", "compaction"]
+    "key",
+    ["session_ids", "raw_context", "full_sessions", "sample_sessions", "compaction", "per_event"],
 )
 def test_a_result_json_of_the_format_before_the_scale_is_an_error_and_is_not_migrated(out, key):
     dataset = make_dataset(make_question())
