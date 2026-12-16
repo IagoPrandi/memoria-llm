@@ -286,7 +286,7 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 
 **Submilestones**
 
-- [ ] **M10.6.1** — Instalação nesta máquina com `LLM_MEMORY_HOME` global *`setx LLM_MEMORY_HOME`, `claude plugin install llm-memory@llm-memory-local --scope user`; sessão de conferência gravada (`claude-code.jsonl`: `recovery` e `session-end` `recorded`); `llm-memory check` 0*
+- [ ] **M10.6.1** — Instalação nesta máquina com `LLM_MEMORY_HOME` global *`setx LLM_MEMORY_HOME`, `claude plugin install llm-memory@llm-memory-local --scope user`; sessão de conferência gravada (`claude-code.jsonl`: `recovery` e `session-end` `recorded`); `llm-memory check` 0; dados da conferência apagados a pedido do responsável*
 - [ ] **M10.6.2** — Uso real por 3 dias úteis (D-E10-1), registro da integração lido ao fim de cada dia
 - [ ] **M10.6.3** — Medições (*M10.5:* incluir o tempo do `SessionEnd` com `uv run` e se a skill acha a pasta do repositório para `check` e `consolidate`): sessões gravadas sobre sessões encerradas, `event`s duplicados, `check`, `pending`, parcela de `memory` dita pelo assistente, delegações ao `memoria`, conferências feitas, respostas conferidas pelo responsável, custo por dia
 - [ ] **M10.6.4** — Suíte inteira com os lentos; PRD mãe; Definition of Done

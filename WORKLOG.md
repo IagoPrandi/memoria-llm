@@ -20,7 +20,7 @@ O responsável: “sim, pode instalar”.
 | Conferência | Sessão `claude -p` curta no rascunho: `recovery` só marcou (0 sessões, D-E10-2); `session-end` `recorded` (1 `event`, 1 `memory`, `source` `claude-code:<sessão>:32`); `llm-memory check` 0 |
 | Gasto | Uma extração e uma consolidação de 36 caracteres (centavos de centavo) |
 
-Observação: a `memory` da conferência (“The user asked the assistant to reply only with ok.”) é ruído e ficou na memória real, que não tem esquecimento.
+Observação: a `memory` da conferência (“The user asked the assistant to reply only with ok.”) era ruído. O responsável: “apague a pasta de dados e comece limpo”: `memory.db`, `claude-code.jsonl` e `claude-code.lock` apagados; a pasta ficou, vazia. A primeira `SessionStart` depois do reinício marca a recuperação de novo (D-E10-2).
 
 ### Pendente
 - Reiniciar o VS Code e o Claude Code para carregar a variável e o plugin.
