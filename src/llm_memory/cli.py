@@ -15,6 +15,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from llm_memory import __version__
+from llm_memory.claude_code import registry
+from llm_memory.claude_code.record import RecordOutcome, record_transcript, recover
 from llm_memory.config import (
     DEFAULT_ANSWER_MODEL,
     Config,
@@ -72,7 +74,11 @@ COMMANDS = {
         "start the MCP server (stdio): list_heads, search_heads (for a large memory), "
         "open_memory, open_event, ingest_event"
     ),
+    "claude-code": "record Claude Code transcripts in the memory (run by the hooks)",
 }
+
+# Eventos que o `claude-code record` aceita no registro (`recovery` é só do `recover`).
+RECORD_EVENTS = ("pre-compact", "session-end", "record")
 
 
 ClientFactory = Callable[[str], LLMClient]
@@ -134,6 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
             subparser.add_argument(
                 "--occurred-at", metavar="ISO8601", help="when the conversation happened"
             )
+        if name == "claude-code":
+            _add_claude_code_arguments(subparser)
         if name == "ask":
             subparser.add_argument("question", metavar="QUESTION", help="the question to answer")
             subparser.add_argument(
@@ -145,6 +153,28 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "eval":
             _add_eval_arguments(subparser)
     return parser
+
+
+def _add_claude_code_arguments(subparser: argparse.ArgumentParser) -> None:
+    actions = subparser.add_subparsers(dest="claude_code_command", required=True, metavar="ACTION")
+    record = actions.add_parser(
+        "record", help="record the new turns of a transcript", description="Record the new turns."
+    )
+    record.add_argument("transcript", metavar="TRANSCRIPT", help="path of the session .jsonl")
+    record.add_argument(
+        "--event",
+        choices=RECORD_EVENTS,
+        default="record",
+        help="what asked for the recording, for the log (default: %(default)s)",
+    )
+    recover_action = actions.add_parser(
+        "recover",
+        help="record the transcripts changed since the last recovery and consolidate",
+        description="Record the transcripts changed since the last recovery (all projects).",
+    )
+    recover_action.add_argument(
+        "projects_dir", metavar="PROJECTS_DIR", help="folder with one subfolder per project"
+    )
 
 
 def _parse_date(value: str) -> datetime.date:
@@ -268,6 +298,8 @@ def main(
         return run_consolidate(config, client_factory, repo_root)
     if args.command == "ask":
         return run_ask(config, args, client_factory, repo_root, today())
+    if args.command == "claude-code":
+        return run_claude_code(config, args, client_factory, repo_root)
     return run_serve(config, client_factory, repo_root)
 
 
@@ -381,6 +413,53 @@ def run_consolidate(config: Config, client_factory: ClientFactory, repo_root: Pa
         return EXIT_CONFIG_ERROR
     _report_consolidation(consolidated, left)
     return _consolidation_exit_code(consolidated, left)
+
+
+def run_claude_code(
+    config: Config,
+    args: argparse.Namespace,
+    client_factory: ClientFactory,
+    repo_root: Path | None,
+) -> int:
+    """`llm-memory claude-code record|recover` (PRD E10, §5.3): 0 gravado ou nada novo; 1 falha
+    (a linha `failed` está no registro); 6 gravado, mas sobrou `memory` `pending`.
+
+    Roda no processo de fundo que os hooks disparam. Nada vai a `stdout` nem ao registro com
+    texto da conversa: só resultado e contagens.
+    """
+    is_record = args.claude_code_command == "record"
+    event = args.event if is_record else registry.RECOVERY
+    try:
+        load_api_key_from_dotenv(repo_root or find_repo_root(Path(__file__)), os.environ)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        session_id = Path(args.transcript).stem if is_record else None
+        registry.append(
+            config.home,
+            event=event,
+            session_id=session_id,
+            result=registry.FAILED,
+            code=type(error).__name__,
+        )
+        return EXIT_CONFIG_ERROR
+    if is_record:
+        outcome = record_transcript(
+            config, args.transcript, event=event, client_factory=client_factory
+        )
+    else:
+        outcome = recover(config, args.projects_dir, client_factory=client_factory)
+    return _claude_code_report(args.claude_code_command, outcome)
+
+
+def _claude_code_report(action: str, outcome: RecordOutcome) -> int:
+    if outcome.result == registry.FAILED:
+        print(f"claude-code {action}: failed ({outcome.code}); see the integration log")
+        return EXIT_CONFIG_ERROR
+    print(
+        f"claude-code {action}: {outcome.result}, {outcome.events} events, "
+        f"{outcome.memories} memories, {outcome.pending} pending"
+    )
+    return EXIT_CONSOLIDATION_INCOMPLETE if outcome.pending else 0
 
 
 def run_ask(

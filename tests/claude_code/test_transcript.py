@@ -1,6 +1,5 @@
-import json
-
 import pytest
+from transcripts import TS, row, write_rows
 
 from llm_memory.claude_code.transcript import Chunk, TranscriptError, Turn, chunks, read_turns
 from llm_memory.evaluation.dataset import full_session_text
@@ -14,27 +13,9 @@ METADATA_TYPES = [
     "data-flow-incomplete", "history-suppression", "pr-link",
 ]  # fmt: skip
 
-TS = "2026-12-11T15:54:13.212Z"
-
-
-def row(kind, content, **extra):
-    return {
-        "type": kind,
-        "timestamp": TS,
-        "isSidechain": False,
-        "message": {"role": kind, "content": content},
-        **extra,
-    }
-
 
 def write(tmp_path, rows):
-    path = tmp_path / "sessao.jsonl"
-    path.write_text(
-        "\n".join(r if isinstance(r, str) else json.dumps(r, ensure_ascii=False) for r in rows)
-        + "\n",
-        encoding="utf-8",
-    )
-    return path
+    return write_rows(tmp_path / "sessao.jsonl", rows)
 
 
 def texts(path):
