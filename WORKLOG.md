@@ -4,6 +4,61 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: PRD v1.1 e M10.1 aprovados
+
+**Branch:** `e10/uso-local`. Commit `docs(e10): PRD da uso-local e M10.1 (reconhecimento) aprovada`, sem push (D23).
+
+**Documentos abertos antes da tarefa:** entrada anterior deste WORKLOG; PRD da E10 (já no contexto).
+
+O responsável: “aprovo”.
+
+| Item | Registro |
+|---|---|
+| M10.1 | Aprovada; todos os submilestones e critérios marcados |
+| D-E10-12 | Decidida: `llm-memory-hook <evento>` como entrada leve; propagada à §5.1 |
+| D-E10-13 | Decidida: só as 4 ferramentas de leitura liberadas; propagada à §5.5 |
+| D-E10-3 | Variante decidida: `scheduled-task` retirada com o conteúdo; propagada à §5.2 |
+| Portão | Aberto |
+
+Próximo: M10.2 (conversor), por subagente.
+
+---
+
+## 16/12/2026 — E10: M10.1 (reconhecimento) — entregue
+
+**Branch:** `e10/uso-local`. Sem commit: aguarda aprovação (a aprovação da M10.1 abre o portão).
+
+**Documentos abertos antes da tarefa:** skill prd-etapas (`SKILL.md`, `modelo-worklog.md` §2, cabeçalho de `aplicar_lote.py`); PRD da E10 (inteiro); entrada anterior deste WORKLOG; `cli.py`, `config.py`, `llm.py`, `evaluation/pricing.py`, `harness.py` (trechos).
+
+O responsável: “implemente e10”.
+
+**Execução:** orquestrador (a M10.1 não é delegada). Claude Code 2.1.347 em `-p` (plano do Claude Code, sem a chave da API); tudo no rascunho `e10m1/`.
+
+| Submilestone | Resultado |
+|---|---|
+| M10.1.1 `SubagentStop` | Bloqueio uma vez, resposta reescrita, segundo término com `stop_hook_active: true` liberado; o agente principal recebe só o relatório final (achado 15) |
+| M10.1.2 `SubagentStart` | Data e contagem chegam pelo `additionalContext`; num plugin, `agent_type` = `<plugin>:<agente>` (achado 16) |
+| M10.1.3 `SessionEnd`/`PreCompact` | Filho destacado sobrevive em 4 de 4; hook 25–38 ms; teto de 1,5 s confirmado (1 s termina, 3 s “Hook cancelled”); `llm-memory --help` 4,9–5,7 s por `import anthropic` (achados 17 e 18) |
+| M10.1.4 Plugin | Subagente, skill, hooks e MCP num projeto vazio; `list_heads` do `serve` real chamado pelo subagente; marketplace local instalado e removido num `CLAUDE_CONFIG_DIR` isolado; permissão das ferramentas MCP necessária; MCP leva ≈ 5 s para conectar (achados 19 a 21) |
+| M10.1.5 Conversor | 225 transcrições, 0 erros; mediana 10,1 mil, p90 40,0 mil, máximo 169,7 mil, 0 acima de 200 mil; `scheduled-task` 22 restantes (achado 23) |
+| M10.1.6 Medição paga | 5 sessões, 33 `memory`s, US$ 0,0554; 17 do responsável, 16 do assistente, 2 de conhecimento geral; 1 `title` infiel em 7; 3 perguntas pelo `ask`, 3 corretas segundo a memória, US$ 0,1707 (achados 24 e 25) |
+| M10.1.7 PRD | §2.3 (achados 15–25), anotações `*M10.1:*` em §5.1, §5.4, §5.6; D-E10-12, D-E10-13, variante de D-E10-3; riscos |
+
+### Evidências (critérios da M10.1)
+
+| Critério | Resultado |
+|---|---|
+| Achados 8–11 confirmados ou corrigidos | 9, 10 e 11 confirmados; 8 confirmado no fim de sessão e corrigido no tempo de partida da CLI → D-E10-12 proposta antes da M10.2 |
+| Gasto dentro de D-E10-1 | US$ 0,2261 de 0,30 (gravação 0,0554 + `ask` 0,1707) |
+| Nada real no repositório | `git status` sem arquivo novo; bancos e saídas no rascunho |
+
+### Pendente
+
+- Aprovação da M10.1 (e, com ela, do PRD ajustado).
+- D-E10-12 (entrada dos hooks; necessária na M10.3), D-E10-13 (permissões; M10.5) e a variante de D-E10-3 (`scheduled-task`; M10.2).
+
+---
+
 ## 16/12/2026 — E10: PRD v1.0 aprovado
 
 **Branch:** `e10/uso-local`. Commit do PRD, do README e do `.gitignore`, sem push (sem remoto, D23).

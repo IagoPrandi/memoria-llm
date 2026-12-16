@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 1.0 |
+| Versão | 1.1 |
 | Data | 16/12/2026 |
 | Responsável | Responsável pelo projeto (nome a confirmar) |
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E10** (§13.1, nova), objetivos O3 e O5, requisitos RF-25, RF-27 e RF-29 (§7.4, §7.5), RNF-01 a RNF-03 (§8), decisões D15, D19 e D22 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)) |
 | Branch | `e10/uso-local`, criada a partir de `feat/memoria-llm` (tag `e10-uso-local` no commit de merge) |
-| Status | **PRD v1.0 aprovado** (16/12/2026): D-E10-1 a D-E10-11 decididas (propostas confirmadas); próximo: M10.1 (reconhecimento). Antes: **Rascunho** (16/12/2026). |
+| Status | **PRD v1.1 e M10.1 aprovados** (16/12/2026): D-E10-12, D-E10-13 e a variante de D-E10-3 decididas; próximo: M10.2 (conversor). Antes: **M10.1 entregue** (16/12/2026). |
 
 ---
 
@@ -64,9 +64,23 @@ Fontes: as transcrições locais do Claude Code (`~/.claude/projects/**/*.jsonl`
 | 13 | **Custo por sessão** | Piloto da E9 com sessões inteiras (170 sessões, ≈ 3,5 mil *tokens* cada): extração US$ 0,2096 e `consolidation` 1,6593, ≈ US$ 0,011 por sessão; a mediana filtrada daqui (10,6 mil caracteres) é do mesmo tamanho | ≈ US$ 0,011 por sessão no começo, subindo com os `head`s (E9: 0,0044 a 0,0108 por chamada da `consolidation`); orçamento em D-E10-1 |
 | 14 | **Escrita em paralelo** | Toda escrita é `BEGIN IMMEDIATE … COMMIT` (`storage/db.py`); a trava de escrita do `serve` vale só dentro do processo | Duas sessões gravando ao mesmo tempo: uma trava de arquivo serializa a gravação do Claude Code (D-E10-7) |
 
-### 2.3 Medições da M10.1 (dd/mm/aaaa)
+### 2.3 Medições da M10.1 (16/12/2026)
 
-*Preenchida na M10.1.*
+Fontes: Claude Code 2.1.347 em modo `-p` (o executável da extensão do VS Code), projetos e plugin de prova no rascunho (`e10m1/`), `CLAUDE_CONFIG_DIR` isolado para a instalação; conversor descartável (`conv.py`) sobre as transcrições locais; medição paga (`pago.py`) num `LLM_MEMORY_HOME` de rascunho. As execuções de `claude -p` correm no plano do Claude Code, sem a chave da API.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 15 | **`SubagentStop` confirmado (achado 9)** | Bloqueio com `reason` → o subagente reescreve a resposta seguindo o texto; o segundo término chega com `stop_hook_active: true` e é liberado; o agente principal recebe só a resposta final, num `tool_result` marcado como relatório de subagente | §5.4: o segundo término é reconhecido por `stop_hook_active`, sem estado em arquivo (*M10.1:*) |
+| 16 | **`SubagentStart` confirmado (achado 11)** | `additionalContext` (“data … contagem 42”) chega ao subagente, que o repete; `matcher` filtra por `agent_type`; num plugin, `agent_type` = `<plugin>:<agente>` | Hooks do pacote filtram `llm-memory:memoria` |
+| 17 | **Processo de fundo sobrevive ao fim do Claude Code (achado 8)** | Filho criado com `DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP` e `CREATE_BREAKAWAY_FROM_JOB` escreve 8 s depois de o Claude Code sair, em 4 de 4 casos (`SessionEnd` × 3, `PreCompact` manual × 1); o hook leva 25–38 ms | §5.3 confirmada |
+| 18 | **A CLI não cabe no `SessionEnd`** | Teto de 1,5 s confirmado: hook de 1 s termina, hook de 3 s sai com “Hook cancelled”. `llm-memory --help` leva 4,9–5,7 s (`import anthropic` 5,0 s); `import llm_memory` 0,14 s, `config` e `storage` 0,23–0,29 s; `uv run --directory` acrescenta 0,15–0,3 s | O hook não pode passar pela `cli.py`; entrada leve em D-E10-12 |
+| 19 | **Plugin local confirmado (D-E10-9)** | Num projeto vazio, o plugin carrega subagente, skill, hooks e `.mcp.json`; o subagente chama `list_heads` do `serve` real; marketplace local (`source: directory`) instalado com `--scope user` referencia a pasta sem copiar; `plugin uninstall` deixa a configuração limpa; `plugin validate` passa | §5.1: pacote em `claude-code/`; ferramentas do MCP com o nome `mcp__plugin_<plugin>_<servidor>__<ferramenta>` |
+| 20 | **Ferramentas MCP do subagente pedem permissão** | Sem regra de permissão, `list_heads` e `search_heads` são negados no `-p` (no uso interativo, perguntariam a cada leitura) | Regras de permissão na instalação (D-E10-13) |
+| 21 | **MCP do plugin demora a conectar** | O `serve` também importa `anthropic` (≈ 5 s): no início da sessão o servidor está `pending`, e a primeira delegação ao subagente falhou em 2 de 2 execuções por ferramenta ainda não carregada; a segunda funcionou | Risco na §10, medido na M10.6; o `serve` não muda (§4, princípio 1) |
+| 22 | **Entrada dos hooks em UTF-8** | No Windows, `json.load(sys.stdin)` decodifica em cp1252 e troca os acentos | Os hooks leem `sys.stdin.buffer` como UTF-8 (*M10.1:* §5.6) |
+| 23 | **Conversor sem erro de formato (achados 1–2)** | 225 transcrições principais, 0 erros; 224 com fala do usuário; mediana 10,1 mil caracteres, p90 40,0 mil, máximo 169,7 mil, 0 acima de 200 mil; texto filtrado = 0,7% dos bytes do arquivo (o JSON inclui metadados); marcas restantes nas falas do usuário: `scheduled-task` 22, `chunk` 1, `create-pr-command` 1 | Variante proposta em D-E10-3 para `scheduled-task` |
+| 24 | **Extração em sessões reais** | 5 sessões deste projeto (10–16 mil caracteres, 11 a 14/12): 33 `memory`s (4 a 9 por sessão), 1 descartada, US$ 0,0554 (≈ 0,011 por sessão, achado 13); 17 de falas do responsável e 16 do assistente; conhecimento geral dito pelo assistente: 2 de 33 (6%, contra ≈ 29% na E9: as `memory` 13 e 14, sobre o Claude Code); 7 `title`s conferidos com os trechos: 1 infiel (a 6 diz que a DoD da E1 não foi assinada; o trecho fala do PRD da E1 aguardando aprovação); 2 de 33 descrevem estado passageiro (6 e 12) | Extração adequada ao domínio; sem mudança (§4, princípio 1); `title` infiel e estado passageiro medidos de novo na M10.6 |
+| 25 | **Leitura com conferência sobre a memória real** | 3 perguntas por `llm-memory ask`: 3 corretas segundo a memória (orçamento da E2, README, portão de PRD); 2 a 3 turnos de leitura e 1 de conferência; US$ 0,0522, 0,0518 e 0,0667; a resposta sobre o README repete o fato antigo, porque as sessões que o trouxeram de volta não foram gravadas | Total da M10.1.6: US$ 0,2261 (D-E10-1: até 0,30) |
 
 ## 3. Escopo
 
@@ -110,12 +124,12 @@ claude-code/llm-memory/          pacote instalável (D-E10-9), gerado e versiona
 └── hooks e registro do MCP
 ```
 
-Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `llm-memory hook <evento>` (lê o JSON do hook na entrada padrão) e `llm-memory claude-code record <transcrição>` (o processo de fundo); ambos usam `LLM_MEMORY_HOME` e a chave como os demais comandos.
+Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `llm-memory hook <evento>` (lê o JSON do hook na entrada padrão) e `llm-memory claude-code record <transcrição>` (o processo de fundo); ambos usam `LLM_MEMORY_HOME` e a chave como os demais comandos. *M10.1:* a `cli.py` leva ≈ 5 s para iniciar (achado 18); por D-E10-12, os hooks entram por `llm-memory-hook <evento>` (`[project.scripts]` → `claude_code/hooks.py`, só biblioteca padrão, `config` e `storage`), e a `cli.py` ganha só `claude-code record`. Nos arquivos do pacote, o caminho do repositório sai de `${CLAUDE_PLUGIN_ROOT}` (o pacote fica em `claude-code/llm-memory/`), a conferir na M10.5.
 
 ### 5.2 Conversor (`transcript.py`)
 
 - Lê só as linhas `type: user` e `type: assistant` com `isSidechain` falso e sem `isMeta`; os demais tipos de linha (≈ 20 tipos de metadados, achado 4) são ignorados por lista de tipos conhecidos; um tipo de bloco de conteúdo desconhecido numa linha `user` ou `assistant` é erro (princípio 3).
-- Mantém: texto do usuário (string ou blocos `text`) e blocos `text` do assistente. Retira: `tool_use`, `tool_result`, `thinking`, `image`, e as marcas injetadas pelo Claude Code com o seu conteúdo (D-E10-3).
+- Mantém: texto do usuário (string ou blocos `text`) e blocos `text` do assistente. Retira: `tool_use`, `tool_result`, `thinking`, `image`, e as marcas injetadas pelo Claude Code com o seu conteúdo (D-E10-3), inclusive `scheduled-task` (variante de D-E10-3, achado 23).
 - Saída: trechos `User: …` / `Assistant: …` separados por linha em branco, no formato do `--full-sessions` (E9); turno vazio depois do filtro é omitido.
 - Trecho = turnos novos desde a última gravação da sessão (D-E10-5); acima de 200.000 caracteres, corta na fronteira de turno (D-E10-6).
 
@@ -137,7 +151,7 @@ Nomes indicativos; cada responsabilidade com módulo e testes próprios. CLI: `l
 | `SYSTEM` (+ `SEARCH_INSTRUCTIONS` acima de 150 `head`s) | Corpo do arquivo = `SYSTEM` + `SEARCH_INSTRUCTIONS` + uma instrução de início: com até 150 `head`s, chamar `list_heads` primeiro; acima, usar `search_heads` |
 | Primeira mensagem: data, `list_heads` (ou a contagem) e a pergunta | `SubagentStart`: data e contagem de `head`s no contexto (achado 11); a pergunta vem do agente principal; o `list_heads` vem pela ferramenta |
 | Ferramentas `open_memory`, `open_event` (+ `search_heads`) | `tools`: `list_heads`, `search_heads`, `open_memory`, `open_event` do MCP; sem `ingest_event` |
-| `CHECK` depois do primeiro `end_turn` | `SubagentStop`: no primeiro término de cada `agent_id`, `block` com `reason` = `CHECK`; no segundo, libera (achado 9) |
+| `CHECK` depois do primeiro `end_turn` | `SubagentStop`: no primeiro término de cada `agent_id`, `block` com `reason` = `CHECK`; no segundo, libera (achado 9). *M10.1:* o segundo término chega com `stop_hook_active: true` (achado 15), que basta para liberar, sem estado em arquivo; `matcher` `llm-memory:memoria` (achado 16) |
 | 6 + 4 turnos; no limite, sem resposta | `maxTurns: 10` no total (D-E10-10) |
 | Modelo `LLM_MEMORY_ANSWER_MODEL` (Sonnet) | `model: sonnet` |
 
@@ -148,6 +162,7 @@ A resposta conferida vai ao agente principal, não ao responsável; o agente pri
 - **Gravação explícita** (“lembre que…”): `ingest_event` com a fala literal do responsável, sem paráfrase, `source` `claude-code-explicit`.
 - **Correção** (“isso mudou”, “está errado”): é uma gravação explícita da afirmação nova; a `consolidation` decide (`supersede`, E3); nunca editar nem apagar.
 - **Integridade**: `llm-memory check` e a leitura dos códigos de saída; `consolidate` quando houver `pending`.
+- *M10.1:* permissões por D-E10-13: só as 4 ferramentas de leitura em `permissions.allow`; `ingest_event` pede confirmação a cada gravação explícita.
 - A leitura não está na skill: vai ao subagente (§5.4).
 
 ### 5.6 Segurança e robustez
@@ -155,6 +170,7 @@ A resposta conferida vai ao agente principal, não ao responsável; o agente pri
 - RNF-03: a chave continua no ambiente ou no `.env` do repositório; o pacote não a contém; o registro da integração não guarda texto.
 - A pasta de dados é global e fora de qualquer repositório (a validação de `LLM_MEMORY_HOME` já recusa caminho dentro do repositório do `llm-memory`).
 - Nenhum hook bloqueia a sessão por falha da gravação: a falha vai ao registro (princípio 3) e a sessão segue.
+- *M10.1:* os hooks leem a entrada padrão como UTF-8 (`sys.stdin.buffer`), não na codificação do sistema (achado 22).
 
 ## 6. Rastreabilidade com o PRD mãe
 
@@ -177,23 +193,23 @@ A aprovação de cada milestone é dada pelo responsável depois de conferir os 
 
 Objetivo: comprovar na prática os achados 8–11 e medir a extração no domínio de código e projetos. Nenhum código de produção; scripts e arquivos de prova no rascunho, `LLM_MEMORY_HOME` de rascunho, resultados no WORKLOG. A aprovação da M10.1 é a aprovação deste PRD.
 
-- [ ] **M10.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M10.1 aprovado** (16/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M10.1.1** — Prova do `SubagentStop`, sem custo de API: um subagente de teste é bloqueado uma vez com um texto e continua; o agente principal recebe só a resposta final; o limite de continuações não atrapalha um bloqueio único
-- [ ] **M10.1.2** — Prova do `SubagentStart`: a data e uma contagem chegam ao subagente pelo contexto
-- [ ] **M10.1.3** — Prova do `SessionEnd` e do `PreCompact`: o processo disparado sobrevive ao fim do Claude Code; tempo de partida de `uv run --directory … llm-memory` medido (limite de 1,5 s)
-- [ ] **M10.1.4** — Prova do empacotamento (D-E10-9): subagente, skill, hooks e MCP valem num projeto qualquer
-- [ ] **M10.1.5** — Conversor descartável sobre as 219 sessões guardadas: 0 erros de formato; tamanhos conferidos com os achados 1–2
-- [ ] **M10.1.6** — Medição paga (D-E10-1): 5 sessões reais filtradas gravadas num banco de rascunho; `memory`s por sessão, parcela de conhecimento geral dito pelo assistente, `title`s conferidos à mão; 3 perguntas por `llm-memory ask`
-- [ ] **M10.1.7** — Ajustes registrados neste PRD (§2.3, §5, decisões)
+- [x] **M10.1.1** — Prova do `SubagentStop`, sem custo de API: um subagente de teste é bloqueado uma vez com um texto e continua; o agente principal recebe só a resposta final; o limite de continuações não atrapalha um bloqueio único *achado 15; `e10m1/proj1`, `logs/run1.json`*
+- [x] **M10.1.2** — Prova do `SubagentStart`: a data e uma contagem chegam ao subagente pelo contexto *achado 16; `logs/hooks.jsonl`*
+- [x] **M10.1.3** — Prova do `SessionEnd` e do `PreCompact`: o processo disparado sobrevive ao fim do Claude Code; tempo de partida de `uv run --directory … llm-memory` medido (limite de 1,5 s) *achados 17 e 18; `e10m1/proj2`, `proj3`, `logs/child.log`*
+- [x] **M10.1.4** — Prova do empacotamento (D-E10-9): subagente, skill, hooks e MCP valem num projeto qualquer *achados 19 a 21; `e10m1/plugin`, `proj4`, `logs/run5.jsonl`, `run6.json`*
+- [x] **M10.1.5** — Conversor descartável sobre as 219 sessões guardadas: 0 erros de formato; tamanhos conferidos com os achados 1–2 *achado 23; `e10m1/conv.py`*
+- [x] **M10.1.6** — Medição paga (D-E10-1): 5 sessões reais filtradas gravadas num banco de rascunho; `memory`s por sessão, parcela de conhecimento geral dito pelo assistente, `title`s conferidos à mão; 3 perguntas por `llm-memory ask` *achados 24 e 25; `e10m1/pago.py`, `home6/`*
+- [x] **M10.1.7** — Ajustes registrados neste PRD (§2.3, §5, decisões) *§2.3; anotações `*M10.1:*` na §5; D-E10-12, D-E10-13 e variante de D-E10-3 na §9; risco na §10*
 
 **Critérios de aprovação**
 
-- [ ] Achados 8–11 confirmados ou corrigidos com evidência; se algum mecanismo falhar, decisão proposta antes da M10.2
-- [ ] Gasto da M10.1.6 dentro do orçamento de D-E10-1
-- [ ] Nenhuma transcrição real, banco real ou segredo dentro do repositório
+- [x] Achados 8–11 confirmados ou corrigidos com evidência; se algum mecanismo falhar, decisão proposta antes da M10.2 *achados 15–18; achado 18 corrige o tempo do hook → D-E10-12*
+- [x] Gasto da M10.1.6 dentro do orçamento de D-E10-1 *US$ 0,2261 de 0,30 (achado 25)*
+- [x] Nenhuma transcrição real, banco real ou segredo dentro do repositório *`git status` sem arquivo novo; scripts, bancos e saídas só em `e10m1/` no rascunho*
 
 ### M10.2 — Conversor da transcrição
 
@@ -307,7 +323,7 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 |---|---|---|---|
 | D-E10-1 (D19) | Orçamento da etapa | M10.1 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: M10.1.6 até US$ 0,30 (5 sessões ≈ US$ 0,06 e 3 perguntas pelo `ask` ≈ 0,15, achado 13); M10.6 até US$ 1,50 por 3 dias úteis (≈ 10 sessões por dia, US$ 0,011 a 0,03 cada). A leitura pelo `memoria` roda no plano do Claude Code, sem custo de API |
 | D-E10-2 | Importar as sessões guardadas (219, ≈ 1,36 milhão de *tokens*, achado 3)? | M10.6 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: não na E10. Custaria ≈ US$ 2,5 a 4 (achado 13) antes de saber se a gravação funciona no dia a dia; reavaliar depois da M10.6, lembrando que as transcrições somem em 30 dias (achado 12) |
-| D-E10-3 | O que entra no texto do `event` | M10.2 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: falas do usuário e texto do assistente (responsável, 16/12/2026); fora `tool_use`, `tool_result`, `thinking`, `image`, `isMeta` e as marcas injetadas (`system-reminder`, `task-notification`, `ide_opened_file`, `ide_selection`, `command-*`, `local-command-*`) com o conteúdo; de `pasted_content`, sai a marca e fica o texto colado, porque foi trazido pelo responsável |
+| D-E10-3 | O que entra no texto do `event` | M10.2 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: falas do usuário e texto do assistente (responsável, 16/12/2026); fora `tool_use`, `tool_result`, `thinking`, `image`, `isMeta` e as marcas injetadas (`system-reminder`, `task-notification`, `ide_opened_file`, `ide_selection`, `command-*`, `local-command-*`) com o conteúdo; de `pasted_content`, sai a marca e fica o texto colado, porque foi trazido pelo responsável. **Variante decidida em 16/12/2026** (responsável confirmou a proposta; M10.1, achado 23): incluir `scheduled-task` na lista das marcas retiradas com o conteúdo: é o *prompt* guardado de uma tarefa agendada, repetido a cada disparo, não uma fala do responsável naquele momento (22 ocorrências); `chunk` e `create-pr-command` (1 cada) ficam como estão |
 | D-E10-4 | Gravar as transcrições de subagentes? | M10.2 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: não. São trabalho de ferramenta (achado 5); o relatório chega à sessão principal como `tool_result`, já fora pela D-E10-3; e a leitura do `memoria` não volta à memória |
 | D-E10-5 | Como saber o que já foi gravado | M10.3 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: pelo `source` de cada `event`: `claude-code:<sessão>:<última linha gravada>`, até 200 caracteres (D-E2-9); a posição vive na mesma transação do `event`, sem arquivo de estado nem mudança de esquema |
 | D-E10-6 | Um `event` por quê, e com que data | M10.2 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: um `event` por gravação (os turnos novos desde a anterior, `PreCompact` ou `SessionEnd`), com `occurred_at` do primeiro turno do trecho (achado 6); acima de 200 mil caracteres, vários `event`s cortados na fronteira de turno |
@@ -316,6 +332,8 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 | D-E10-9 | Como instalar globalmente | M10.1 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: plugin local do Claude Code (subagente, skill, hooks e MCP num pacote só, instalado para o usuário, desinstalável de uma vez); comprovar na M10.1.4. Alternativa: copiar os arquivos para `~/.claude/` e registrar o MCP com `claude mcp add --scope user` |
 | D-E10-10 | Limite de turnos do `memoria` | M10.4 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: `maxTurns: 10` no total, no lugar de 6 + 4 por fase; no limite, a saída sai marcada como parcial pelo Claude Code, em vez de não haver resposta (D-E7-4). Desvio do RF-29 registrado, medido na M10.6 (quantas leituras atingem o limite) |
 | D-E10-11 (D22) | Meta do uso real | M10.6 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: (a) 100% das sessões encerradas gravadas, 0 `event`s duplicados, `check` sem problemas; (b) conferência em 100% das leituras do `memoria`; (c) gasto dentro de D-E10-1. Qualidade das respostas e taxa de delegação medidas e registradas, sem meta (amostra de poucos dias) |
+| D-E10-12 | Entrada dos hooks, que precisa partir em menos de 1,5 s (achado 18) | M10.3 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: comando próprio `llm-memory-hook <evento>` (nova linha em `[project.scripts]`, apontando para `claude_code/hooks.py`), que importa só a biblioteca padrão, `config` e `storage` (≈ 0,3 s com o `uv run`) e dispara `llm-memory claude-code record` destacado (achado 17). A `cli.py` só ganha `claude-code record`. Alternativa: manter `llm-memory hook` adiando os `import`s pesados dentro da `cli.py`, o que reorganiza o módulo inteiro |
+| D-E10-13 | Permissões das ferramentas MCP (achado 20) | M10.5 | **Decidido em 16/12/2026** (responsável confirmou a proposta). **Proposta**: a instalação (README) acrescenta a `permissions.allow` do `~/.claude/settings.json` só as 4 ferramentas de leitura do `memoria` (`list_heads`, `search_heads`, `open_memory`, `open_event`); `ingest_event`, usado pela skill na gravação explícita, continua pedindo confirmação a cada uso, para o responsável ver o que vai ser gravado |
 
 ## 10. Riscos
 
@@ -327,5 +345,6 @@ Objetivo: comprovar na prática os achados 8–11 e medir a extração no domín
 | ≈ 29% de `memory` de conhecimento geral dito pelo assistente (E9) | Medido na M10.1.6 e na M10.6; decisão para uma etapa futura |
 | Segredo ou dado pessoal colado numa sessão fica gravado para sempre (o `event` não muda) | Fora da arquitetura testada; documentado no README; pasta de dados fora de repositórios |
 | O agente principal não delega ao `memoria` quando deveria | `description` do subagente; taxa de delegação medida na M10.6 |
-| A extração erra no domínio de código e projetos | Medido à mão na M10.1.6 antes de qualquer código |
+| A extração erra no domínio de código e projetos | Medido à mão na M10.1.6 antes de qualquer código: 1 `title` infiel em 7 conferidos, 2 de 33 com estado passageiro (achado 24); medido de novo na M10.6 |
+| O MCP do plugin ainda não conectou na primeira delegação da sessão (achado 21) | Sessões interativas são longas e o servidor conecta em ≈ 5 s; falhas da primeira delegação contadas na M10.6 |
 | Mudança de esquema numa etapa futura com dados reais | A E10 não muda o esquema; a próxima etapa que mudar precisa de migração |
