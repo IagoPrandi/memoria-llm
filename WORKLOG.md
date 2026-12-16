@@ -4,6 +4,27 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 16/12/2026 — E10: defeito das janelas de console corrigido (`fix`)
+
+**Branch:** `e10/uso-local`. Commit `46d19cb` (`fix(e10)`), por subagente novo (Sonnet, esforço medium: defeito com causa medida).
+
+**Documentos abertos antes da tarefa:** `hooks.py` (linhas 39–69); `claude-code.jsonl` real.
+
+O responsável: “reiniciei. ao abrir, diversas janelas de terminal abriram. era um comportamento esperado? justifique”.
+
+| Item | Registro |
+|---|---|
+| Causa | O disparo com `DETACHED_PROCESS` fazia o lançador `.venv/Scripts/python.exe` abrir um console novo e visível a cada `SessionStart` (prova no rascunho: `spawntest.py`, `console=True visible=True`; com `CREATE_NO_WINDOW`, sem console) |
+| Correção | `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB`; teste de regressão das flags e teste real no Windows sem console (`test_processo_de_fundo_do_venv_nao_abre_janela_visivel`); mutação morta |
+| Sobrevivência | `claude -p` no rascunho (`home_fix`, modelo inválido): `recovery` e `session-end` `failed`/`LLMError` gravados depois do fim do Claude Code |
+| Suíte | Reexecutada: 1408 passaram, 14 desmarcados, 60,7 s; `hooks.py` 96% |
+| Uso real | Registro real depois do reinício: 3 linhas `recovery` às 13:16 (uma por sessão aberta), a primeira só marcou (D-E10-2) |
+| `README.md` | Alterado às 10:19 por outra sessão (seção “Memória global no Claude Code (E10)” e passo 6 da instalação); fora deste commit, aguardando o responsável |
+
+Desvio da M10.3 (achado 17 dizia “sobrevive”, mas não media a janela): registrado aqui; regra da §5.3 inalterada.
+
+---
+
 ## 16/12/2026 — E10: M10.6 — instalação real (M10.6.1)
 
 **Branch:** `e10/uso-local`. Commit `docs(e10): M10.6.1 instalação real`.
