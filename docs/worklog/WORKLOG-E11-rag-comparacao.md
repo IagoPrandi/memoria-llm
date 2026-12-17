@@ -4,6 +4,28 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-4 — teto fixo recusado; *chunking* estruturado proposto
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-4 com chunking estruturado proposto`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** nenhum além dos da entrada anterior.
+
+O responsável: “não quero chuncking de tamanho fixo. deve ser estrturado ou recursivo, o que se adequar melhor”.
+
+Custo real: nenhum (só BM25). Script descartável `chunk_cmp2.py` no rascunho.
+
+| Item | Registro |
+|---|---|
+| Medição | Tamanho das 17.607 rodadas e 6 estratégias (achado 20) |
+| Resultado | Rodada mediana de 1.956 caracteres, 1,2% acima de 4.000; evidência no contexto de 27 a 29 de 31 em todas |
+| D-E11-4 | Proposta com teto de 1.200 recusada; nova: rodada inteira, guarda recursiva só acima de 4.000 |
+
+### Pendente
+
+- D-E11-4, D-E11-15 e autorização de ≈ US$ 0,2 para a medição com a densa.
+
+---
+
 ## 17/12/2026 — E11: D-E11-14 decidida; D-E11-4 reaberta; D-E11-15 recusada e reproposta
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-14 decidida; D-E11-4 reaberta`, sem push (não pedido).
