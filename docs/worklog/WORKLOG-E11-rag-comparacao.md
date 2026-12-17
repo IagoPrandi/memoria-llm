@@ -4,6 +4,26 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.5 interrompida por limite de rampa; orçamento da rodada 1 ampliado
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-8 alterada (rodada 1 até US$ 13,50)`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `m11_5_tempos.txt` e saídas dos grupos (rascunho); documentação de limites da Anthropic.
+
+O responsável: “se o motivo foi o aumento abrupto, basta iniciar os processos de forma escalonada ao invés de todos ao mesmo tempo”; “autorizo”.
+
+| Item | Registro |
+|---|---|
+| Fase 1 | *Embeddings* das 17: 0 do cache, 392 pedidos, 7,49 milhões de *tokens*, US$ 0,0749; latência do `rag` mediana 71,6 s, p90 85,9 s (D-E11-18) |
+| Fase 2 (1ª) | 7 processos com 90 s entre as partidas (18:28–18:37); desde 18:58 todos caíram com “Anthropic API rate limit reached”; limites por minuto da conta cheios na consulta (5 milhões de ITPM restantes): limite de rampa. Parada às 19:04 |
+| Concluídas | 3 das 17 (`a06e4cfe`, `91b15a6e`, `5809eb10`, US$ 1,6249) + 3 do piloto |
+| Falhas de extração | `gpt4_8279ba03` e `0862e8bf_abs`: “no valid memory was extracted” (*excerpts not literal*), não é limite de taxa |
+| Gasto perdido | Tentativas interrompidas fora dos `result.json`: estimativa de US$ 0,5 a 2 (só o painel da Anthropic dá o número) |
+| D-E11-8 | Rodada 1 até US$ 13,50 |
+| Relançamento | 14 perguntas em 7 grupos, 7 min entre as partidas, 5 min de espera antes de cada retomada; as duas com falha de extração num grupo próprio, uma por vez |
+
+---
+
 ## 17/12/2026 — E11: D-E11-18 decidida (rodada 1 em três fases)
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-18 decidida`, sem push (não pedido).
