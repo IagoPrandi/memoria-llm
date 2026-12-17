@@ -4,6 +4,29 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-15 decidida; medição da densa para D-E11-4
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-15 decidida; medição da densa (achado 21)`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `evaluation/embeddings.py` (classe `Embedder`).
+
+O responsável: “aprovo rodada inteira com recursivo acima de 4000, d15 e o gasto”.
+
+Custo real: ≈ US$ 0,19 de *embeddings* (autorizado: ≈ US$ 0,2). Script descartável `dense_cmp.py` no rascunho; cache de vetores no rascunho. Busca literal da chave (73 caracteres, sem exibir) no rascunho: 0 arquivos.
+
+| Item | Registro |
+|---|---|
+| D-E11-15 | Decidida: BM25 só com os chunks que casam |
+| D-E11-4 | Rodada inteira com recursivo acima de 4.000 aprovada; medição pedida antes de fixar |
+| Resultado | Evidência no contexto (de 31): atual 30, rodada 28 (achado 21); diferença em 2 perguntas *multi-session* |
+| Incidente | 1ª execução com 5 perguntas em paralelo caiu por HTTP 429 depois de 5 tentativas; a 2ª, com 2, completou com o cache |
+
+### Pendente
+
+- Confirmação de D-E11-4 pelo responsável diante do achado 21; depois, M11.2 reaberta (subagente novo).
+
+---
+
 ## 17/12/2026 — E11: D-E11-4 — teto fixo recusado; *chunking* estruturado proposto
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-4 com chunking estruturado proposto`, sem push (não pedido).
