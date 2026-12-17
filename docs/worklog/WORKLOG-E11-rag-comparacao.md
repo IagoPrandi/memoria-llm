@@ -4,6 +4,68 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.4 (piloto, 3 perguntas, Haiku na consolidation) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; sem rodada de correção).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M11.4 é intermediário |
+| Subagente | `effort` medium: ensaio real com comando, orçamento e teto definidos |
+| Tudo atendido | M11.4.1 e os 3 critérios; custo total conferido no `summary.json` (US$ 1,6223) |
+| Suíte limpa | Sem código novo; suíte da M11.3 vale |
+| Nada a decidir | Gasto da tentativa interrompida fora do `summary.json` (≤ US$ 0,3, estimado) entra na conta do teto da M11.5; razão de crescimento 1,52 em `b01defab` (limite 1,5, D-E9-7) só registrada, como na E9 |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M11.4`: sem `FALHA` |
+| Publicação | Commit `docs(e11): M11.4 aprovada por critérios`, sem push (não pedido) |
+
+**Tempo:** ≈ 45 a 55 min por pergunta (o PRD previa ≈ 20 min para a rodada inteira): as 17 restantes levam ≈ 14 h; M11.5 só com a confirmação do responsável.
+
+O responsável: “prossiga com o piloto da m11.4”. Teto de US$ 2,50 (D-E11-8).
+
+**Branch:** `e11/rag-comparacao` (sem commit).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (M11.4), `cli.py`, `config.py` e `evaluation/run.py` (opções, modelos padrão, leitura do `.env`).
+
+**Implementação:** subagente Sonnet (esforço medium), só execução e registro; nenhum código alterado.
+
+**Comando:** `LLM_MEMORY_CONSOLIDATION_MODEL=claude-haiku-5-5 llm-memory eval longmemeval_m_cleaned.json --out ../resultados_e11/rodada1_haiku --full-sessions --sample-sessions 170 --question-id gpt4_2ba83207 --question-id b01defab --question-id 618f13b2 --conditions rag,agent,agent_checked,flat_dated --max-cost-usd 2.5`. Modelos: extração e consolidação `claude-haiku-5-5`; leitor e juiz `claude-sonnet-5-5`. A 1ª execução (16:17) concluiu `618f13b2` e falhou em `b01defab` com “could not reach the Anthropic API (connection error)” (saída 1, transitório). Repetida **uma** vez, mesmo comando: retomou, pulou `618f13b2` e concluiu as outras duas; **saída 0**. Duração: cerca de 45 min + 55 min (1h40 no total).
+
+**Custo (US$; `summary.json` e `result.json`)**
+
+| Pergunta | Extração | Consolidação | Respostas (4 condições) | Juiz | Embeddings | Total |
+|---|---|---|---|---|---|---|
+| `gpt4_2ba83207` | 0,2069 | 0,0932 | 0,2616 | 0,0039 | 0,0044 | 0,5701 |
+| `b01defab` | 0,2109 | 0,0963 | 0,2119 | 0,0031 | 0,0048 | 0,5270 |
+| `618f13b2` | 0,2075 | 0,0973 | 0,2131 | 0,0030 | 0,0043 | 0,5253 |
+| **Total** | 0,6253 | 0,2869 | 0,6866 | 0,0101 | 0,0135 | **1,6223** |
+
+Média 0,5408 por pergunta (faixa aceita 0,32 a 0,66; projeção 0,40 a 0,55). Construção (extração e consolidação) 0,30 por pergunta, 1.659 chamadas no total. Por resposta: `agent` 0,0263, `agent_checked` 0,0499 (inclui a leitura do `agent`), `flat_dated` 0,1357, `rag` 0,0432. **Não contabilizado no resumo:** o gasto da tentativa interrompida de `b01defab` na 1ª execução (a memória parcial foi refeita; ordem de grandeza de uma construção, até cerca de US$ 0,3). O gasto real fica então abaixo de US$ 2,0, dentro do teto.
+
+**Acertos** (todas as respostas julgadas pelo Sonnet)
+
+| Condição | Principal (`gpt4_2ba83207`) | *knowledge-update* (`b01defab`, `618f13b2`, estrato visto) | Total |
+|---|---|---|---|
+| `agent` | 1/1 | 2/2 | 3/3 |
+| `agent_checked` | 1/1 | 2/2 | 3/3 |
+| `flat_dated` | 0/1 | 2/2 | 2/3 |
+| `rag` | 0/1 | 2/2 | 2/3 |
+
+Pares discordantes `rag` x `agent_checked` no estrato principal: só `agent_checked` acertou (1 par; McNemar exato p = 1,0). Contagem sem poder estatístico (n = 3).
+
+**`rag`:** contexto de 19.668, 19.714 e 19.911 *tokens* estimados (máximo 19.911 de 20.000); 40, 44 e 43 *chunks* no contexto, de 1.416, 1.542 e 1.412 no total; *tokens* de entrada do leitor 21.730, 20.267 e 22.055. Latência de recuperação 66,2, 71,6 e 83,6 s (mediana 71,6 s), quase toda a espera dos embeddings do corpus (1.417, 1.543 e 1.413 vetores, 23 a 25 pedidos, `qwen/qwen3-embedding-8b`, **concorrência 2**; `rag_cache` com 4.373 arquivos). Leitor 1,3 a 2,4 s.
+
+**Outros números:** média de 899 *heads* por pergunta; consolidação: merge 24, supersede 41, branch 2, new_root 2.538, 158 recusas, 42 gatilhos de paráfrase, 2 memórias descartadas. Crescimento do custo da consolidação (D-E9-7): razão 1,50 (`618f13b2`), 1,52 (`b01defab`, acima do limite 1,5) e 1,35. Limites do harness: 0 de 3. Avisos no *stderr*: nenhum além das linhas de progresso. Sem custo de compactação.
+
+**Evidências por critério** (caixas desmarcadas; aguarda aprovação)
+- M11.4.1: `summary.json` da `rodada1_haiku` (3 perguntas, modelos conforme acima, custo 1,6223 abaixo do teto).
+- Saída 0, custo por etapa e por pergunta: saída 0 na repetição; custo por pergunta 0,5408 (dentro de 0,32 a 0,66).
+- Contexto do `rag` até 20 mil *tokens*: `estimated_tokens` de `conditions.rag` em cada `result.json` (máx. 19.911).
+- Chaves: busca literal (`grep -rlF`) do valor de `ANTHROPIC_API_KEY` (106 caracteres) e de `OPENROUTER_API_KEY` (73) nos 4.380 arquivos da pasta de resultados e nos 4 arquivos de saída do rascunho: **0 arquivos**.
+
+**Pendências:** aprovação do responsável; decidir se o gasto não contabilizado da tentativa interrompida importa para o teto da M11.5; o `rag` demora cerca de 70 s por pergunta só para embeddar o corpus (relevante para o tempo da rodada de 20; vale reavaliar a concorrência 2).
+
+---
+
 ## 17/12/2026 — E11: M11.3 (condição `rag` no `eval`) — entregue e aprovada por critérios
 
 O responsável: “aprovo d16 e d17”.

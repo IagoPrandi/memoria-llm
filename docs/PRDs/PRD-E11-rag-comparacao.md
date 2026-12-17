@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.3 concluída e aprovada por critérios** (17/12/2026): condição `rag` no `eval` e resumo pareado; D-E11-16 e D-E11-17 decididas. Próximo: M11.4 (piloto com custo real), com confirmação do responsável. Antes: **M11.2 concluída e aprovada por critérios de novo** (17/12/2026). |
+| Status | **M11.4 concluída e aprovada por critérios** (17/12/2026): piloto de 3 perguntas, US$ 1,62 (US$ 0,54 por pergunta), ≈ 45 a 55 min por pergunta; M11.5 aguarda a confirmação do responsável pelo tempo (≈ 14 h). Antes: **M11.3 concluída e aprovada por critérios** (17/12/2026). |
 
 ---
 
@@ -227,17 +227,17 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 ### M11.4 — Piloto (3 perguntas, `consolidation` em Haiku)
 
-- [ ] **M11.4 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.4 aprovado** (17/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.4.1** — `eval` real em 3 das 20 primeiras perguntas, com `LLM_MEMORY_CONSOLIDATION_MODEL=claude-haiku-5-5` e leitor e juiz em Sonnet, dentro do teto de D-E11-8
+- [x] **M11.4.1** — `eval` real em 3 das 20 primeiras perguntas, com `LLM_MEMORY_CONSOLIDATION_MODEL=claude-haiku-5-5` e leitor e juiz em Sonnet, dentro do teto de D-E11-8. *`summary.json` da rodada1_haiku*
 
 **Critérios de aprovação**
 
-- [ ] Saída 0, custo por etapa registrado, custo por pergunta dentro de 20% da projeção da M11.1 para a rodada em Haiku.
-- [ ] Contexto do `rag` com no máximo 20 mil *tokens* em todas as respostas.
-- [ ] Nenhuma chave em log, relatório ou cache (busca literal sem exibir o valor).
+- [x] Saída 0, custo por etapa registrado, custo por pergunta dentro de 20% da projeção da M11.1 para a rodada em Haiku. *`summary.json` da rodada1_haiku: saída 0; US$ 0,5408 por pergunta*
+- [x] Contexto do `rag` com no máximo 20 mil *tokens* em todas as respostas. *`estimated_tokens` do `rag` nos `result.json` (máx. 19.911)*
+- [x] Nenhuma chave em log, relatório ou cache (busca literal sem exibir o valor). *`grep -rlF` dos dois valores na pasta `rodada1_haiku` e nas saídas: 0 arquivos*
 
 ### M11.5 — Rodada 1: 20 perguntas com a `consolidation` em Haiku
 
