@@ -4,6 +4,28 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-4 revista decidida; M11.2 reaberta
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-4 revista; M11.2 reaberta`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** nenhum além dos da entrada anterior.
+
+O responsável: “aprovo rodada com recursivo acima de 2000 e o gasto”.
+
+Custo real: US$ 0,0662 (autorizado: ≈ US$ 0,10); total dos *embeddings* de D-E11-4 ≈ US$ 0,26. Script descartável `dense_cmp2000.py` no rascunho, 2 perguntas em paralelo, sem HTTP 429.
+
+| Item | Registro |
+|---|---|
+| Medição | Rodada com recursivo acima de 2.000: 29 de 31 evidências no contexto (atual 30; rodada acima de 4.000: 28), achado 22 |
+| D-E11-4 | Alterada: rodada inteira até 2.000 caracteres, recursivo acima disso |
+| M11.2 | Reaberta (M11.2.1 e M11.2.2); correção em `fix(e11)` por subagente novo |
+
+### Pendente
+
+- Entrega da correção da M11.2; depois, a M11.3.
+
+---
+
 ## 17/12/2026 — E11: D-E11-15 decidida; medição da densa para D-E11-4
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-15 decidida; medição da densa (achado 21)`, sem push (não pedido).
