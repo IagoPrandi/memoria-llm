@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.1 concluída e aprovada** (17/12/2026; responsável: “aprovo e não prossiga para o próximo”): conjunto baixado e medido, lista de 50 fixada com os *knowledge-update* vistos à parte (D-E11-13), ensaio de *embeddings* feito. Próximo: M11.2, não iniciada por pedido do responsável. Antes: **PRD v1.0 aprovado** (17/12/2026), D-E11-1 a D-E11-12 decididas. |
+| Status | **M11.2 concluída e aprovada por critérios** (17/12/2026): `rag.py` e `embeddings.py` (*chunking*, BM25, RRF 2:1, contexto e cliente de *embeddings*); D-E11-14 e D-E11-15 propostas, a M11.3 aguarda o responsável. Antes: **M11.1 concluída e aprovada** (17/12/2026). |
 
 ---
 
@@ -114,11 +114,11 @@ Nomes indicativos; cada responsabilidade tem módulo e testes próprios.
 ### 5.2 Recuperação (`rag.py`) — proposta, sujeita às decisões
 
 1. **Entrada:** os `event`s da pergunta (sessões inteiras, `--full-sessions`, D-E9-9), cada um com data (`occurred_at`).
-2. ***Chunking* (D-E11-4):** cada sessão vira chunks de até 1.200 caracteres, empacotando turnos inteiros na ordem; turno maior que o limite quebra por linha, depois por frase (mesma lógica de `_split_long` e `_pack` do notebook). Cada chunk leva o prefixo `[data da sessão]` e o papel (`User:` ou `Assistant:`) de cada turno.
-3. **BM25:** `CountVectorizer(lowercase, token_pattern=\b\w+\b, stop_words="english")`, k1 = 1,5, b = 0,75, índice só dos chunks da pergunta; 300 melhores chunks.
-4. **Densa:** `qwen3-embedding-8b` pela API compatível com a da OpenAI do OpenRouter, vetores de 4.096 dims cortados nas 2.000 primeiras e renormalizados (Matryoshka, como `cut` do notebook); cosseno exato; 300 melhores chunks.
+2. ***Chunking* (D-E11-4):** cada sessão vira chunks de até 1.200 caracteres, empacotando turnos inteiros na ordem; turno maior que o limite quebra por linha, depois por frase (mesma lógica de `_split_long` e `_pack` do notebook). Cada chunk leva o prefixo `[data da sessão]` e o papel (`User:` ou `Assistant:`) de cada turno. *M11.2:* o prefixo `[data]` não conta nos 1.200 caracteres (o notebook também não desconta o prefixo `[seção]`); um turno quebrado repete o papel em cada parte (o rótulo conta nos 1.200); um bloco sem rótulo depois de linha em branco continua o turno anterior, e texto de sessão que não começa em turno é erro.
+3. **BM25:** `CountVectorizer(lowercase, token_pattern=\b\w+\b, stop_words="english")`, k1 = 1,5, b = 0,75, índice só dos chunks da pergunta; 300 melhores chunks. *M11.2:* como no notebook, chunk sem nenhum termo da pergunta (score 0) também entra nos 300 quando faltam chunks com termo; empate fica na ordem dos chunks (D-E11-15, proposta).
+4. **Densa:** `qwen3-embedding-8b` pela API compatível com a da OpenAI do OpenRouter, vetores de 4.096 dims cortados nas 2.000 primeiras e renormalizados (Matryoshka, como `cut` do notebook); cosseno exato; 300 melhores chunks. *M11.2:* o cliente embute o texto como o recebe (o prefixo de instrução da pergunta, se houver, é de quem chama; D-E11-14, proposta); o custo da resposta fica `None` quando a API não o informa.
 5. **Fusão:** RRF no nível de chunk, `score = Σ peso / (60 + posição)`, pesos 2 (BM25) e 1 (densa).
-6. **Contexto do leitor (D-E11-5):** do topo da fusão, chunks até 20 mil *tokens* (estimativa de `tokens_for_chars`, 3 caracteres por *token*), reordenados por data da sessão e depois pela posição na sessão, cada um com o prefixo de data.
+6. **Contexto do leitor (D-E11-5):** do topo da fusão, chunks até 20 mil *tokens* (estimativa de `tokens_for_chars`, 3 caracteres por *token*), reordenados por data da sessão e depois pela posição na sessão, cada um com o prefixo de data. *M11.2:* o limite conta o contexto final, com os separadores `\n\n`; o primeiro chunk que não cabe encerra a montagem.
 
 ### 5.3 Configuração
 
@@ -178,20 +178,20 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 ### M11.2 — Módulo de recuperação (`rag.py`, `embeddings.py`)
 
-- [ ] **M11.2 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.2 aprovado** (17/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.2.1** — *Chunking* de sessões (§5.2, passo 2), com testes
-- [ ] **M11.2.2** — BM25 e RRF com os parâmetros do notebook; teste de equivalência contra o cálculo de referência do `scikit-learn`
-- [ ] **M11.2.3** — Cliente de *embeddings* com lotes, novas tentativas, validação de dimensão e cache por hash, testado com servidor local falso
-- [ ] **M11.2.4** — Montagem do contexto (§5.2, passo 6)
+- [x] **M11.2.1** — *Chunking* de sessões (§5.2, passo 2), com testes *`test_whole_turns_are_packed_in_order_with_the_date_prefix_and_the_roles`, `test_a_long_turn_breaks_by_line_and_each_part_keeps_the_role`*
+- [x] **M11.2.2** — BM25 e RRF com os parâmetros do notebook; teste de equivalência contra o cálculo de referência do `scikit-learn` *`test_bm25_scores_equal_the_reference_calculation`, `test_rrf_scores_are_the_hand_calculated_sums_of_weight_over_60_plus_position`*
+- [x] **M11.2.3** — Cliente de *embeddings* com lotes, novas tentativas, validação de dimensão e cache por hash, testado com servidor local falso *`test_texts_go_in_batches_of_64_and_tokens_and_costs_add_up`, `test_transient_failures_are_retried_with_a_growing_wait`, `test_the_second_call_reads_the_cache_and_repeated_texts_are_requested_once`*
+- [x] **M11.2.4** — Montagem do contexto (§5.2, passo 6) *`test_the_context_stops_before_the_20000_token_limit`, `test_the_context_is_reordered_by_session_date_then_position_with_the_date_prefix`*
 
 **Critérios de aprovação**
 
-- [ ] Testes sem rede e sem chave; mutação para cada regra de integridade (dimensão, ordem do RRF, limite de *tokens*).
-- [ ] Cobertura do módulo na meta do `pyproject.toml`; `ruff check` e `ruff format --check` limpos.
-- [ ] Importar o módulo sem o grupo `rag` dá erro claro.
+- [x] Testes sem rede e sem chave; mutação para cada regra de integridade (dimensão, ordem do RRF, limite de *tokens*). *`test_a_vector_that_does_not_have_4096_dimensions_is_an_error_and_is_not_cached`, `test_the_bm25_signal_weighs_twice_the_dense_one_in_the_fusion`, `test_the_context_stops_before_the_20000_token_limit`; `mutar.py` com `mutacoes_m11_2.json`: 10 de 10 mortas*
+- [x] Cobertura do módulo na meta do `pyproject.toml`; `ruff check` e `ruff format --check` limpos. *`uv run pytest -q -m "not slow"` (total 99,59%; `rag.py` 100%, `embeddings.py` 100%), `ruff check`, `ruff format --check`*
+- [x] Importar o módulo sem o grupo `rag` dá erro claro. *`test_importing_rag_without_the_extra_group_says_to_install_it`, `test_importing_embeddings_without_numpy_says_to_install_the_rag_extra`*
 
 ### M11.3 — Condição `rag` no `eval` e documentação
 
@@ -300,6 +300,8 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | D-E11-13 | Como tratar o *knowledge-update*, que não tem pergunta inédita? (achado 13) | M11.1 | **Proposta**: **fora** da lista, como na D-E9-14: nenhuma pergunta desse tipo é inédita, e as instruções e a extração da memória foram ajustadas sobre elas, o que favoreceria a memória. Alternativa: incluir os já vistos num estrato à parte, reportado separado e marcado como visto **Decidido em 17/12/2026 com a alternativa** (responsável: “inclua também o 72 knowledge-update”): entram 3 *knowledge-update* nas 20 e 7 nas 50, sorteados entre os 72 vistos, marcados KU. Como são vistos, o resultado deles **não entra** no total geral nem na comparação principal: é reportado à parte, lido como favorável à memória (§5.5) |
 | D-E11-11 | Ampliar de 20 para 50 ao final? (achados 8 e 9) | M11.5 | **Proposta**: não rodar agora; deixar pronto. Fixam-se a lista das 50 e a execução retomável (resultados por pergunta já gravados, sem refazer as 20), e a M11.5 propõe a ampliação com o custo recalculado (≈ US$ 63 pelas 30, medido nas 20) e a leitura do poder (≈ 15 pontos). Rodar exige nova autorização do orçamento, como mudança de escopo **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-10 | Como comparar custo e latência? (achados 7 e 8) | M11.3 | **Proposta**: custo por resposta, custo por acerto e dois totais (com e sem a construção da memória, que o `rag` não tem); latência por resposta em mediana e p90, por etapa, sem a construção e sem acerto de cache; resultado descritivo, sem meta. Latência depende de rede, limite de taxa e hora do dia: lida como ordem de grandeza **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
+| D-E11-14 | Qual texto se embute para a pergunta? (questão da M11.2) | M11.3 | **Proposta**: manter o formato de instrução do notebook (o `qwen3-embedding-8b` é treinado com `Instruct: <tarefa>\nQuery: <pergunta>` na consulta e os trechos sem prefixo), trocando só a descrição da tarefa, que no notebook fala de documentos internos de empresa, por uma de conversas: `Instruct: Given a question about a user's past conversations with an assistant, retrieve the conversation passages that answer it\nQuery: <pergunta>`. Chunks continuam sem prefixo. Alternativa: o texto do notebook literal (fiel, mas descreve outro corpus) |
+| D-E11-15 | Chunks sem nenhum termo da pergunta (score 0 no BM25) entram nos 300? (questão da M11.2) | M11.3 | **Proposta**: **não**: a lista BM25 fica só com score > 0. No notebook o caso não ocorria (o *pool* tinha sempre mais de 300 chunks com termo); aqui, com ≈ 1.850 chunks por pergunta (achado 15) e perguntas curtas sem *stop words*, os chunks de score 0 completariam os 300 na ordem do arquivo (sessões mais antigas primeiro) e votariam no RRF com peso 2, um viés sem relação com a pergunta. A M11.2 seguiu o notebook literal; se aceita, a mudança entra na M11.3 com teste e mutação. Alternativa: manter como no notebook |
 
 ## 10. Riscos
 

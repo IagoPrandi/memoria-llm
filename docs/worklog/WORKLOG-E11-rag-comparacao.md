@@ -4,6 +4,68 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.2 (módulo de recuperação) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M11.2 é intermediário |
+| Subagente | `effort` high: cache em disco (dados persistidos) e novas tentativas (recuperação após falha); o responsável perguntou por que não *medium* (resposta: escolha de julgamento, o resto do milestone caberia em *medium*) |
+| Tudo atendido | M11.2.1 a M11.2.4 e os 3 critérios com teste nomeado (evidências abaixo); RRF conferido contra `rrf_chunks` do notebook (posição contada de 1) |
+| Suíte limpa | Reexecutada pelo orquestrador: 1.470 passaram, 14 desmarcados, 52 s; cobertura total 99%; mutações 10/10 mortas (relatado pelo subagente). `uv run --no-sync`: o `uv sync` falha com o plugin da E10 em execução (arquivo em uso); dependências instaladas com `uv pip install` e `uv.lock` atualizado |
+| Nada a decidir | Nenhuma D-E11 aberta da qual a M11.2 dependa. Questões do subagente: score 0 no BM25 (segue o notebook; vira D-E11-15 para a M11.3); prefixo de instrução da pergunta (o cliente embute o texto como recebe; D-E11-14 para a M11.3); custo `None` sem `usage.cost` e lotes em sequência: refinos para a M11.3, sem mudar regra |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M11.2`: sem `FALHA` |
+| Publicação | Commits `2be67ef` (código) e `docs(e11): M11.2 aprovada por critérios` (documentação), sem push (não pedido) |
+
+Próximo: M11.3 (condição `rag` no `eval`), depois de D-E11-14 e D-E11-15 decididas pelo responsável.
+
+**Branch:** `e11/rag-comparacao`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§4, §5.1 a §5.6, §7 M11.2), notebook `rag_organizado.ipynb` (`_pack`, `_split_long`, `cut`, `or_embed`, BM25, `rrf_chunks`), `evaluation/dataset.py` (`SessionEvent`, `full_session_text`), `evaluation/answer.py` (`tokens_for_chars`), `tests/conftest.py` e `tests/evaluation/conftest.py` (rede bloqueada).
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M11.2.1 | `rag.py`: `split_turns`, `chunk_session`, `chunk_events` (turnos inteiros em até 1.200 caracteres, quebra por linha, frase, palavra; prefixo `[data]`) |
+| M11.2.2 | `rag.py`: `Bm25Index` (k1 1,5, b 0,75), `top_indexes`, `dense_scores`, `rrf_scores`, `rrf` (2:1, constante 60), `rank_chunks` |
+| M11.2.3 | `embeddings.py`: `Embedder` (lotes de 64, 5 tentativas com espera, validação de quantidade e dimensão, corte e renormalização, cache `.npy` por hash do modelo e do texto, gravação por temporário e renomeação) |
+| M11.2.4 | `rag.py`: `build_context` (até 20 mil *tokens*, reordenado por data e posição) |
+| Testes | `tests/evaluation/test_rag.py` (28 testes) e `tests/evaluation/test_embeddings.py` (34 testes, servidor HTTP local falso) |
+| Dependências | `pyproject.toml`: extra `rag` (`numpy`, `scikit-learn`); `dev` inclui `llm-memory[rag]`; `uv.lock` atualizado |
+
+### Evidências (critérios da M11.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Sem rede e sem chave | Rede de `tests/evaluation` bloqueada; `test_embeddings.py` reabre só `127.0.0.1`; chave de mentira: passam |
+| Dimensão do vetor | `test_a_vector_that_does_not_have_4096_dimensions_is_an_error_and_is_not_cached` (3 tamanhos): passa |
+| Quantidade de vetores | `test_a_response_with_a_different_number_of_vectors_is_an_error`: passa |
+| Ordem e pesos do RRF | `test_the_bm25_signal_weighs_twice_the_dense_one_in_the_fusion`, `test_rrf_scores_are_the_hand_calculated_sums_of_weight_over_60_plus_position`: passam |
+| Limite de *tokens* | `test_the_context_stops_before_the_20000_token_limit` (59 de 70 chunks de 1.000 caracteres), `test_the_context_fits_exactly_up_to_the_limit_…`: passam |
+| BM25 = referência | `test_bm25_scores_equal_the_reference_calculation` (6 consultas, `rel` 1e-9): passa |
+| Cache | `test_the_cache_key_includes_the_model`, `test_a_corrupted_cache_entry_is_an_error_and_is_not_recomputed`: passam |
+| Chave fora de `repr`, erro e cache | `test_the_api_key_is_neither_in_the_repr_nor_in_the_cache` e as mensagens dos testes de falha: passam |
+| Importar sem o grupo `rag` | `test_importing_rag_without_the_extra_group_says_to_install_it` (numpy, sklearn), `test_importing_embeddings_without_numpy_…`: passam |
+
+- **Mutações:** 10/10 mortas (lista em `mutacoes_m11_2.json`, saída em `mutacoes_m11_2_saida.txt`, ambos no rascunho). A 3b (posição do RRF contada de 1) sobreviveu ao 1º teste, pois com constante 60 a ordem não muda; passou a morrer depois de testar os scores (`rrf_scores`).
+- **Suíte:** lint e formatação limpos; testes: 1.470 passaram, 14 desmarcados, 57 s; cobertura total 99,59%; `rag.py` 100%, `embeddings.py` 100%.
+
+### Decisões de implementação e desvios
+
+- O prefixo `[data]` não conta nos 1.200 caracteres e o turno quebrado repete o papel em cada parte: anotados como *M11.2:* na §5.2.
+- Chunk sem termo da pergunta (score 0) entra nos 300 do BM25, como no notebook; proposta de mudança no relatório do subagente, não decidida.
+- O custo vem de `usage.cost` quando a API informa; senão fica `None` (a M11.3 calcula pelo preço do achado 16). Os lotes vão em sequência (o notebook usava 8 em paralelo).
+- `uv sync` não terminou: dois `llm-memory.exe` em execução (plugin) travam a reinstalação do projeto. `uv.lock` foi atualizado e `numpy` e `scikit-learn` instalados com `uv pip install`; testes rodados com `uv run --no-sync`.
+
+### Pendente
+
+- D-E11-14 (texto embutido para a pergunta) e D-E11-15 (score 0 no BM25), antes da M11.3.
+- `uv sync` com o plugin fechado, para conferir o ambiente.
+
+---
+
 ## 17/12/2026 — E11: M11.1 — reconhecimento (entregue e aprovada)
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.1 aprovada; D-E11-13 decidida`, sem push (não pedido).
