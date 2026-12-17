@@ -4,6 +4,32 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.1 — reconhecimento (entregue e aprovada)
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.1 aprovada; D-E11-13 decidida`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§2.2, §7 M11.1, §9), `evaluation/dataset.py` (`load_dataset`, `_records`), `PRD-E9-escala.md` (achado 18, D-E9-14), PRDs e WORKLOGs das E3 a E9 (só os ids de pergunta citados).
+
+O responsável: “inclua também o 72 knowledge-update. aprovo e não prossiga para o próximo”.
+
+Custo real: ≈ US$ 0,0002 (ensaio de *embeddings*, 2 chamadas). Chave lida do `.env` sem exibir o valor; busca literal do valor em saída e arquivos do rascunho: não feita (nada foi gravado com a chave).
+
+| Item | Registro |
+|---|---|
+| Conjunto | `gestao-projetos/dados_longmemeval/longmemeval_m_cleaned.json`, SHA-256 `9d79e552…495f`, 500 perguntas (achado 12) |
+| Scripts | `recon_m111.py` (catálogo, lista, chunks) e `emb_smoke.py`, no rascunho (fora do repositório) |
+| Lista das 50 | Semente 11, 5 tipos e abstenção, sem as vistas; em §2.3 (achados 13 e 14) |
+| Desvio | O estrato *knowledge-update* não tem pergunta inédita (72 de 72 vistas): a lista saiu sem ele e a decisão virou D-E11-13 |
+| Ajuste | A 1ª versão da lista incluía `eeda8a6d_abs`, cuja pergunta-base foi usada no teste do MemoryAgentBench; regra ampliada (base e variante `_abs` contam como vistas) e lista refeita, ainda sem uso |
+| *Embeddings* | 4.096 dims, US$ 0,0100 por milhão de *tokens*, 313 *tokens* por chunk de 1.200 caracteres, 4,4 s por lote de 64 (achado 16) |
+| Custo | *Embeddings* ≈ US$ 0,09 nas 20 e ≈ US$ 0,22 nas 50; o resto da projeção não muda |
+| D-E11-13 | Decidida com a alternativa: *knowledge-update* vistos entram (3 nas 20, 7 nas 50), à parte; lista refeita com semente 11 (achados 13 e 14) |
+| Aprovação | M11.1 aprovada pelo responsável; M11.2 **não iniciada**, por pedido dele (“não prossiga para o próximo”) |
+
+---
+
+---
+
 ## 17/12/2026 — E11: PRD v1.0 aprovado (M11.1 em andamento)
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): PRD da rag-comparacao aprovado`, sem push (não pedido).

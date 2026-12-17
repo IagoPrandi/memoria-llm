@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **PRD v1.0 aprovado** (17/12/2026; responsável: “aprovado”); D-E11-1 a D-E11-12 decididas com as propostas; M11.1 (reconhecimento) em andamento, ainda sem aprovação: conjunto baixado fora do repositório, medições a fazer. Antes: v0.5, rascunho |
+| Status | **M11.1 concluída e aprovada** (17/12/2026; responsável: “aprovo e não prossiga para o próximo”): conjunto baixado e medido, lista de 50 fixada com os *knowledge-update* vistos à parte (D-E11-13), ensaio de *embeddings* feito. Próximo: M11.2, não iniciada por pedido do responsável. Antes: **PRD v1.0 aprovado** (17/12/2026), D-E11-1 a D-E11-12 decididas. |
 
 ---
 
@@ -60,7 +60,19 @@ Fonte: leitura do notebook `ia-lab/rag/rag_organizado.ipynb` (seções 3, 6, 7, 
 | 10 | **Dados do LongMemEval fora do alcance desta sessão** | Busca em `C:\Users\iagoo` (6 níveis) sem `longmemeval*.json`; o README os coloca fora do repositório | O responsável informa o caminho; a M11.1 mede o tamanho real |
 | 11 | **O Sonnet está em 3 dos 4 papéis; o Haiku nunca foi medido neles** | Extração Haiku; `consolidation`, leitor e juiz Sonnet (D18, `config.py`, D-E6-7). Preços por milhão de *tokens*: Sonnet US$ 2,00 / 10,00, Haiku 0,10 / 0,50 (20 vezes menos). Único dado Haiku × Sonnet: juiz, 4 de 6 contra 6 de 6 na abstenção (PRD da E6, §2.2). Construir a memória de 170 sessões ≈ US$ 1,8, quase todo na `consolidation` (extração ≈ 0,26) | Com a `consolidation` em Haiku a construção cairia para ≈ US$ 0,1 a 0,3 (mesmos *tokens*), sem medida de acertos: por isso a rodada em Haiku vem primeiro, barata, e a em Sonnet depois (D-E11-12); o `eval` já lê o modelo pela variável `LLM_MEMORY_CONSOLIDATION_MODEL`, sem código novo |
 
-### 2.3 Medições da M11.1 (a preencher)
+### 2.3 Medições da M11.1 (17/12/2026)
+
+Fonte: `longmemeval_m_cleaned.json` baixado em `gestao-projetos/dados_longmemeval/` (fora do repositório; o responsável não tinha o caminho); scripts descartáveis fora do repositório, só leitura (`recon_m111.py`, `emb_smoke.py`). Único gasto: o ensaio de *embeddings*, ≈ US$ 0,0002.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 12 | **Conjunto lido e conferido** | 2.737.100.077 bytes; SHA-256 `9d79e5524794a2e6900a3aa9cb7d9152c5a3e8319c9a87c25494ba1eacee495f`; 500 perguntas; 460 a 490 sessões por pergunta (mediana 476); leitura por partes sem estourar a memória | O arquivo serve ao `eval` com `--full-sessions` e `--sample-sessions 170` (D-E9-13) |
+| 13 | **Não há *knowledge-update* inédito** | Dos 72 respondíveis, 72 aparecem nos documentos das etapas anteriores (confere com o PRD da E9, §2.2). Candidatas inéditas por estrato (total no arquivo): abstenção 19 (30), *multi-session* 102 (121), *single-session-assistant* 56 (56), *single-session-preference* 30 (30), *single-session-user* 53 (64), *temporal-reasoning* 115 (127). Em abstenção, a pergunta-base e a variante `_abs` contam como vistas: a base de `eeda8a6d_abs` foi usada no teste do MemoryAgentBench | A regra “sem repetir” de D-E11-2 não se cumpre para *knowledge-update*; o responsável o incluiu mesmo assim, como estrato visto e à parte (D-E11-13) |
+| 14 | **Lista das 50 fixada** | Semente 11, sorteio por estrato; os 6 tipos e a abstenção, com o *knowledge-update* sorteado entre os 72 já vistos (D-E11-13) e os demais sem as já vistas. Alocação nas 50: *temporal-reasoning* 13, *multi-session* 12, *knowledge-update* 7, *single-session-assistant* 6, *single-session-user* 6, abstenção 3, *single-session-preference* 3. Nas 20 primeiras: 5, 5, 3, 2, 3, 1, 1 | Lista abaixo; as 20 primeiras já são estratificadas e cabem nas 50; os 7 *knowledge-update* (3 nas 20) vêm marcados KU e são reportados à parte |
+| 15 | **Tamanho da amostra de 170 sessões** | Todas as 50 com 170 sessões; ≈ 582 mil *tokens* por pergunta (539 mil a 626 mil, estimativa de 3 caracteres por *token*); 1.848 chunks de 1.200 caracteres (máximo 1.988) na lista final | ≈ 1.850 chunks por pergunta: busca exata em memória (D-E11-6); ≈ 29 lotes de 64 por pergunta |
+| 16 | **Ensaio real do `qwen3-embedding-8b`** | Vetores de 4.096 dims (cortam-se para 2.000); 313 *tokens* para 1.200 caracteres (3,8 caracteres por *token*, ≈ 77% da estimativa de 3); preço devolvido pela API US$ 0,0100 por milhão de *tokens* (US$ 0,00020086 por 20.086); lote de 64 chunks em 4,4 s, primeiro pedido 14,1 s; gasto do ensaio ≈ US$ 0,0002 (texto sintético de 1 modelo: conferir no piloto) | *Embeddings* ≈ US$ 0,0045 por pergunta: ≈ US$ 0,09 nas 20 e ≈ US$ 0,22 nas 50; custo desprezível diante da memória (achado 8); estimativa de 3 caracteres por *token* continua para o limite de contexto do leitor |
+
+**Lista das 50 perguntas** (tipo entre parênteses: TR *temporal-reasoning*, MS *multi-session*, KU *knowledge-update* já visto, SSU, SSA e SSP *single-session* de usuário, assistente e preferência, ABS abstenção). As 20 primeiras, na ordem de execução: gpt4_2ba83207 (MS), b01defab (KU), 618f13b2 (KU), 37f165cf (MS), b0479f84 (SSP), a06e4cfe (SSU), 2133c1b5 (KU), 91b15a6e (MS), cc6d1ec1 (TR), gpt4_8279ba03 (TR), gpt4_4cd9eba1 (TR), 5809eb10 (SSA), 1b9b7252 (SSA), 75499fd8 (SSU), 5e1b23de (TR), 77eafa52 (MS), 0862e8bf_abs (ABS), a3332713 (MS), e01b8e2f (SSU), gpt4_7bc6cf22 (TR). As 30 seguintes (D-E11-11): gpt4_2f584639 (TR), 67e0d0f2 (MS), dc439ea3 (SSA), 993da5e2 (TR), 71017277 (TR), 18bc8abd (KU), gpt4_8c8961ae (TR), 58470ed2 (SSA), 2318644b (MS), 51b23612 (SSA), cf22b7bf (KU), c8090214 (TR), 0100672e (MS), dcfa8644 (TR), a08a253f (MS), faba32e5 (SSU), b86304ba (SSU), 603deb26 (KU), bc8a6e93_abs (ABS), d3ab962e (MS), e3038f8c (MS), 19b5f2b3_abs (ABS), 9ea5eabc (KU), b46e15ee (TR), a89d7624 (SSP), 8a137a7f (SSU), 0e5e2d1a (SSA), 06878be2 (SSP), gpt4_b5700ca0 (TR), gpt4_372c3eed (MS).
 
 ## 3. Escopo
 
@@ -123,6 +135,7 @@ Grupo opcional `rag` no `pyproject.toml` (`numpy`, `scikit-learn`), fora das dep
 - Resumo: acertos por condição e por tipo de pergunta; **pares discordantes** `rag` × `agent_checked` e `rag` × `flat_dated`; intervalo de Wilson de 95%; teste exato de McNemar; custo por resposta e total.
 - **Comparação de custo** (D-E11-10): por condição, custo por resposta (média e mediana) e *tokens* lidos; custo de construção da memória por pergunta, mostrado **à parte**, e dois totais por condição, com e sem a construção (só a memória a tem); custo por acerto (total ÷ respostas corretas).
 - **Comparação de latência** (D-E11-10): por condição, mediana e p90 da latência por resposta, separada por etapa; a construção da memória fica fora, como no custo. Para o `rag`, medida **sem acerto de cache** de *embeddings* (cache só vale para repetir o ensaio, não para o número reportado) e com a concorrência declarada; chamadas com novas tentativas contam o tempo total.
+- **Estrato visto (D-E11-13):** acertos, custo e latência dos *knowledge-update* aparecem numa tabela própria, marcada como “perguntas vistas nas etapas anteriores”; o total geral e os pares discordantes principais usam só as inéditas (13 das 20 e 43 das 50).
 - Sem meta de acertos, de custo nem de latência: o resultado é descritivo (D-E11-9).
 
 ### 5.6 Segurança e robustez
@@ -146,22 +159,22 @@ A aprovação de cada milestone é dada pelo responsável depois de conferir os 
 
 Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de produção; scripts descartáveis fora do repositório, resultados no WORKLOG. A aprovação da M11.1 é a aprovação deste PRD: o código de produção da etapa começa depois dela.
 
-- [ ] **M11.1 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.1 aprovado** (17/12/2026) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.1.1** — `longmemeval_m_cleaned.json` localizado (ou baixado) fora do repositório; SHA-256; por pergunta: sessões, caracteres e chunks de 1.200 caracteres na amostra de 170 sessões
-- [ ] **M11.1.2** — Lista das 50 perguntas (D-E11-2): semente fixa, estratos por tipo, sem as já usadas nas E5a–E9; as 20 primeiras já estratificadas e as 30 seguintes completando os estratos das 50; `question_id` registrados na ordem
-- [ ] **M11.1.3** — Ensaio de custo mínimo (≤ US$ 0,05): *embeddings* de poucos chunks pelo `qwen3-embedding-8b`, dimensão e preço por *token* conferidos
-- [ ] **M11.1.4** — Custo recalculado para a seleção real; ajustes registrados neste PRD (§5, decisões)
+- [x] **M11.1.1** — `longmemeval_m_cleaned.json` localizado (ou baixado) fora do repositório; SHA-256; por pergunta: sessões, caracteres e chunks de 1.200 caracteres na amostra de 170 sessões *achados 12 e 15; `recon_m111.py`*
+- [x] **M11.1.2** — Lista das 50 perguntas (D-E11-2): semente fixa, estratos por tipo, sem as já usadas nas E5a–E9; as 20 primeiras já estratificadas e as 30 seguintes completando os estratos das 50; `question_id` registrados na ordem *achados 13 e 14; D-E11-13*
+- [x] **M11.1.3** — Ensaio de custo mínimo (≤ US$ 0,05): *embeddings* de poucos chunks pelo `qwen3-embedding-8b`, dimensão e preço por *token* conferidos *achado 16; `emb_smoke.py`, ≈ US$ 0,0002*
+- [x] **M11.1.4** — Custo recalculado para a seleção real; ajustes registrados neste PRD (§5, decisões) *achados 15 e 16; D-E11-13*
 
 **Critérios de aprovação**
 
-- [ ] Número de chunks e de *tokens* por pergunta medido nas 50 da lista, com o custo projetado para 20 e para 50.
-- [ ] Dimensão do vetor e preço do `qwen3-embedding-8b` confirmados pela resposta real da API.
-- [ ] Lista das 50 perguntas fixada, por tipo, com a semente; as 20 primeiras cobrem os mesmos estratos.
-- [ ] Todas as decisões D-E11-1 a D-E11-12 decididas pelo responsável.
-- [ ] Nenhuma alteração em `src/` e `tests/`; nenhum dado real nem segredo no repositório.
+- [x] Número de chunks e de *tokens* por pergunta medido nas 50 da lista, com o custo projetado para 20 e para 50. *achados 15 e 16*
+- [x] Dimensão do vetor e preço do `qwen3-embedding-8b` confirmados pela resposta real da API. *achado 16*
+- [x] Lista das 50 perguntas fixada, por tipo, com a semente; as 20 primeiras cobrem os mesmos estratos. *achado 14*
+- [x] Todas as decisões D-E11-1 a D-E11-13 decididas pelo responsável. *D-E11-13 decidida em 17/12/2026*
+- [x] Nenhuma alteração em `src/` e `tests/`; nenhum dado real nem segredo no repositório. *`git status`: só documentos em `docs/`*
 
 ### M11.2 — Módulo de recuperação (`rag.py`, `embeddings.py`)
 
@@ -252,7 +265,7 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 
 | Milestone | Depende de | Esforço estimado |
 |---|---|---|
-| M11.1 Reconhecimento | D-E11-1 a D-E11-12 | 0,5 d |
+| M11.1 Reconhecimento | D-E11-1 a D-E11-13 | 0,5 d |
 | M11.2 Módulo de recuperação | M11.1 | 1 d |
 | M11.3 Condição `rag` no `eval` | M11.2 | 1 d |
 | M11.4 Piloto (Haiku) | M11.3 | 0,25 d |
@@ -275,7 +288,7 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | # | Pergunta | Necessária em | Proposta padrão |
 |---|---|---|---|
 | D-E11-1 | O que significa “sem *rerank*”? (achados 1, 2 e 5) | M11.1 | **Proposta**: parar no RRF 2:1 do 1º estágio. Ficam fora o Haiku, a 1ª e a 2ª regressão logística: as regressões pedem treino com gabarito e, com 50 perguntas, restariam 25 por metade. Alternativa: manter só a 1ª regressão, treinada nas sessões de evidência do próprio LongMemEval **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
-| D-E11-2 | Quais perguntas, com o conjunto pronto para 50? (achado 9) | M11.1 | **Proposta**: lista de 50 em `longmemeval_m`, 170 sessões com todas as de evidência (D-E9-13), semente fixa, estratificadas pelos 6 tipos mais abstenção, **sem repetir** as usadas nas E5a–E9 (as instruções da memória foram ajustadas sobre elas; ver o PRD da E9, §2.2). Roda-se as 20 primeiras, já estratificadas; as 30 seguintes completam os estratos das 50. Lista fixada antes de rodar **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
+| D-E11-2 | Quais perguntas, com o conjunto pronto para 50? (achado 9) | M11.1 | **Proposta**: lista de 50 em `longmemeval_m`, 170 sessões com todas as de evidência (D-E9-13), semente fixa, estratificadas pelos 6 tipos mais abstenção, **sem repetir** as usadas nas E5a–E9 (as instruções da memória foram ajustadas sobre elas; ver o PRD da E9, §2.2). Roda-se as 20 primeiras, já estratificadas; as 30 seguintes completam os estratos das 50. Lista fixada antes de rodar **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”)*M11.1:* o *knowledge-update* não tem inéditas; entra como estrato visto (D-E11-13) |
 | D-E11-3 | Quais condições entram? (achado 8) | M11.1 | **Proposta**: `rag`, `agent_checked` e `flat_dated`. Fora `compacted` (compactação ≈ US$ 1,6 por pergunta no piloto da E9) e `raw_truncated` (0 de 3 e piso conhecido); `agent_plain` e `agent` não acrescentam nada à pergunta da etapa **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-4 | Como dividir as sessões em chunks? (achado 4) | M11.2 | **Proposta**: 1.200 caracteres (o do notebook), turnos inteiros empacotados, prefixo de data da sessão e papel no turno; sem a heurística de seções e cabeçalhos de e-mail, que não se aplica a conversas **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-5 | O que o leitor recebe? (achado 3) | M11.2 | **Proposta**: chunks do topo da fusão até 20 mil *tokens* (faixa de 13 a 34 mil que o `agent_checked` leu na E9), em ordem cronológica e com a data de cada um. A ordem cronológica é a única mudança em relação ao notebook, que só ordena; ajuda perguntas temporais. Alternativa: ordem do *ranking*, sem reordenar **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
@@ -284,6 +297,7 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | D-E11-8 | Qual o orçamento? (achados 8 e 11) | M11.1 | **Proposta**: rodada 1 (Haiku), piloto incluído, ≤ US$ 12 (≈ US$ 0,4 a 0,55 por pergunta: construção 0,1 a 0,3 + respostas 0,25 + *embeddings* 0,006); rodada 2 (Sonnet) ≤ US$ 42 (≈ US$ 1,9 por pergunta, sem refazer o `rag`), só com autorização depois da M11.5; ampliação às 30 restantes com orçamento próprio em D-E11-11. **A rodada 1 já cabe perto do limite de ≈ US$ 1 por pergunta dos ensaios anteriores, mas o total passa muito dele**; precisa de decisão expressa. Alternativa: parar na rodada 1 **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”); a rodada 2 continua exigindo autorização própria (D-E11-12) |
 | D-E11-9 | Que conclusão 20 perguntas permitem? (achado 9) | M11.1 | **Proposta**: resultado descritivo, sem meta de acertos: tabela pareada, pares discordantes, Wilson de 95% e McNemar exato, dito junto que 20 perguntas só enxergam diferenças de ≈ 30 pontos e 50, de ≈ 15. Qualquer “a memória vence” fica como indício **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-12 | Em que ordem entram a `consolidation` em Haiku e em Sonnet? (achado 11) | M11.5 | **Decidido em 17/12/2026** (responsável: “primeiro vem o teste com haiku”): a rodada com a `consolidation` em Haiku vem **primeiro** (M11.4 e M11.5), por custar ≈ 20 vezes menos. **Proposta** para a rodada seguinte: em Sonnet (M11.6), a configuração medida em todas as etapas anteriores, **só com autorização** do responsável depois de ver a rodada 1, com custo recalculado; sem ela, a E11 encerra com a rodada 1 e dito que a memória foi medida só com Haiku na `consolidation`. Leitor e juiz ficam em Sonnet nas duas rodadas (o juiz já foi medido pior em Haiku, achado 11); resultados em pastas separadas, sem misturar. Compara-se Haiku × Sonnet por pares discordantes, custo e latência (§5.5) |
+| D-E11-13 | Como tratar o *knowledge-update*, que não tem pergunta inédita? (achado 13) | M11.1 | **Proposta**: **fora** da lista, como na D-E9-14: nenhuma pergunta desse tipo é inédita, e as instruções e a extração da memória foram ajustadas sobre elas, o que favoreceria a memória. Alternativa: incluir os já vistos num estrato à parte, reportado separado e marcado como visto **Decidido em 17/12/2026 com a alternativa** (responsável: “inclua também o 72 knowledge-update”): entram 3 *knowledge-update* nas 20 e 7 nas 50, sorteados entre os 72 vistos, marcados KU. Como são vistos, o resultado deles **não entra** no total geral nem na comparação principal: é reportado à parte, lido como favorável à memória (§5.5) |
 | D-E11-11 | Ampliar de 20 para 50 ao final? (achados 8 e 9) | M11.5 | **Proposta**: não rodar agora; deixar pronto. Fixam-se a lista das 50 e a execução retomável (resultados por pergunta já gravados, sem refazer as 20), e a M11.5 propõe a ampliação com o custo recalculado (≈ US$ 63 pelas 30, medido nas 20) e a leitura do poder (≈ 15 pontos). Rodar exige nova autorização do orçamento, como mudança de escopo **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-10 | Como comparar custo e latência? (achados 7 e 8) | M11.3 | **Proposta**: custo por resposta, custo por acerto e dois totais (com e sem a construção da memória, que o `rag` não tem); latência por resposta em mediana e p90, por etapa, sem a construção e sem acerto de cache; resultado descritivo, sem meta. Latência depende de rede, limite de taxa e hora do dia: lida como ordem de grandeza **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 
@@ -297,5 +311,5 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | Latência variar com rede e limite de taxa do provedor | D-E11-10: mediana e p90, concorrência declarada, leitura como ordem de grandeza |
 | Preço ou dimensão do `qwen3-embedding-8b` divergirem do notebook | M11.1.3 confere na resposta real antes de qualquer milestone de código |
 | `consolidation` em Haiku piorar a memória, e a E11 encerrar sem a rodada em Sonnet | D-E11-12: a conclusão fica dita como “memória com Haiku na `consolidation`”; a rodada em Sonnet é proposta ao responsável com o custo recalculado; pastas separadas por rodada |
-| Perguntas de ajuste (E5a–E9) favorecerem a memória | D-E11-2: perguntas inéditas |
+| Perguntas de ajuste (E5a–E9) favorecerem a memória | D-E11-2: perguntas inéditas no total geral; os *knowledge-update*, vistos, ficam à parte (D-E11-13) |
 | Chave nova (`OPENROUTER_API_KEY`) vazar em log ou cache | Busca literal em todas as saídas (M11.4, M11.5); cache só com texto e vetores |
