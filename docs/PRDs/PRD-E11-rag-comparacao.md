@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.2 reaberta pelo responsável** (17/12/2026): D-E11-4 revista (rodada com recursivo acima de 2.000, achado 22) e D-E11-15 decidida; correção delegada. Antes: **M11.2 concluída e aprovada por critérios** (17/12/2026). |
+| Status | **M11.2 concluída e aprovada por critérios de novo** (17/12/2026): *chunking* por rodada com recursivo acima de 2.000 (D-E11-4 revista) e BM25 só com score > 0 (D-E11-15). Antes: **M11.2 reaberta pelo responsável** (17/12/2026). |
 
 ---
 
@@ -191,12 +191,12 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 ### M11.2 — Módulo de recuperação (`rag.py`, `embeddings.py`)
 
-- [ ] **M11.2 aprovado** (17/12/2026, por critérios) **Reaberto pelo responsável em 17/12/2026:** D-E11-4 revista (rodada com recursivo acima de 2.000) e D-E11-15 decidida mudam o *chunking* e o BM25; correção em `fix(e11)` — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.2 aprovado** (17/12/2026, por critérios; de novo em 17/12/2026, por critérios, depois da reabertura) **Reaberto pelo responsável em 17/12/2026:** D-E11-4 revista (rodada com recursivo acima de 2.000) e D-E11-15 decidida mudam o *chunking* e o BM25; correção em `fix(e11)` — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.2.1** — *Chunking* de sessões (§5.2, passo 2), com testes *`test_whole_turns_are_packed_in_order_with_the_date_prefix_and_the_roles`, `test_a_long_turn_breaks_by_line_and_each_part_keeps_the_role`*
-- [ ] **M11.2.2** — BM25 e RRF com os parâmetros do notebook; teste de equivalência contra o cálculo de referência do `scikit-learn` *`test_bm25_scores_equal_the_reference_calculation`, `test_rrf_scores_are_the_hand_calculated_sums_of_weight_over_60_plus_position`*
+- [x] **M11.2.1** — *Chunking* de sessões (§5.2, passo 2), com testes *`test_a_round_up_to_2000_characters_is_one_whole_chunk_with_user_and_assistant`, `test_a_round_over_2000_characters_splits_and_every_part_starts_with_the_user_turn`, `test_a_user_turn_over_400_characters_is_shortened_in_the_header_and_whole_in_the_body`, `test_assistant_turns_before_the_first_user_turn_form_a_round_of_their_own`, `test_the_recursive_split_goes_down_a_level_only_for_the_piece_over_the_limit`*
+- [x] **M11.2.2** — BM25 e RRF com os parâmetros do notebook; teste de equivalência contra o cálculo de referência do `scikit-learn` *`test_bm25_scores_equal_the_reference_calculation`, `test_rrf_scores_are_the_hand_calculated_sums_of_weight_over_60_plus_position`, `test_the_bm25_list_keeps_only_chunks_with_a_positive_score_in_score_order`, `test_a_question_with_no_term_in_any_chunk_ranks_by_the_dense_signal_alone`*
 - [x] **M11.2.3** — Cliente de *embeddings* com lotes, novas tentativas, validação de dimensão e cache por hash, testado com servidor local falso *`test_texts_go_in_batches_of_64_and_tokens_and_costs_add_up`, `test_transient_failures_are_retried_with_a_growing_wait`, `test_the_second_call_reads_the_cache_and_repeated_texts_are_requested_once`*
 - [x] **M11.2.4** — Montagem do contexto (§5.2, passo 6) *`test_the_context_stops_before_the_20000_token_limit`, `test_the_context_is_reordered_by_session_date_then_position_with_the_date_prefix`*
 

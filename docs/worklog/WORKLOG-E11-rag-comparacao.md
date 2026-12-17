@@ -4,6 +4,44 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.2 reaberta (chunking por rodada e D-E11-15) — entregue e aprovada por critérios
+
+**Aprovação por critérios** (orquestrador; nenhuma rodada de correção).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M11.2 é intermediário; reaberto pelo responsável e corrigido conforme D-E11-4 revista e D-E11-15 |
+| Subagente | `effort` medium: especificação fechada e lógica já medida no rascunho |
+| Tudo atendido | M11.2.1 a M11.2.4 e os 3 critérios com teste nomeado; *chunking* idêntico ao medido nos dados reais (20 perguntas, 28.951 chunks, 0 divergências, `conf_real.py`) |
+| Suíte limpa | Reexecutada: 1.476 passaram, 14 desmarcados, 60 s; `rag.py` 100%; mutações 4/4 mortas (relatado pelo subagente) |
+| Nada a decidir | Nenhuma D-E11 aberta; nenhuma questão do subagente |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M11.2`: sem `FALHA` |
+| Publicação | Commits `ad8b242` (`fix(e11)`) e `docs(e11): M11.2 aprovada por critérios de novo`, sem push (não pedido) |
+
+Próximo: M11.3 (condição `rag` no `eval`).
+
+**Branch:** `e11/rag-comparacao`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `rag.py`, `tests/evaluation/test_rag.py`, PRD da E11 (D-E11-4, D-E11-15), scripts `chunk_cmp.py` e `chunk_cmp2.py` do rascunho.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele.
+
+| Item | Entregue |
+|---|---|
+| D-E11-4 revista | `split_rounds` agrupa os turnos em rodadas (um `User: ` e os `Assistant: ` seguintes; turnos antes do primeiro `User: ` formam rodada própria); `split_recursive` divide por `\n\n`, `\n`, fim de frase e espaço (desce só para a peça acima do limite, junta vizinhas pequenas, corte duro por último); `chunk_session` põe a rodada até `ROUND_CHARS` = 2.000 num chunk e, acima disso, divide e repete o turno do usuário (`USER_HEADER_CHARS` = 400, com `…` e o turno inteiro no corpo se maior). Saem `_pack`, `_split_long`, `_fit_turn` e `CHUNK_CHARS` |
+| D-E11-15 | `matching_indexes`: lista BM25 só com score > 0 (até 300, empate na ordem dos chunks); `rank_chunks` a usa, e sem termo nenhum o RRF fica só com a densa. `top_indexes` segue para a densa |
+| Testes | `test_rag.py`: 34 testes. Novos: rodada com vários turnos de assistente, assistente antes do usuário, rodada acima de 2.000 com cabeçalho do usuário, divisor recursivo (só a peça grande desce; vizinhas juntadas; corte duro), usuário acima de 400, rodada longa sem usuário, `matching_indexes`, pergunta sem termo (ranking = densa). Reescritos: rodada até 2.000, `test_the_notebook_parameters_do_not_change`. Removidos: empacotamento, teto de 1.200, linha, frase e corte duro por turno |
+
+- **Mutações:** 4/4 mortas (lista em `<rascunho>/mutacoes_m11_2_fix.json`; saída em `mutacoes_m11_2_fix_saida.txt`).
+- **Suíte:** lint e formatação limpos; 1.476 passaram, 14 desmarcados, 61 s; cobertura total 99,59%; `rag.py` 100%.
+- **Conferência com o rascunho:** a saída de `chunk_session` é idêntica à de `rodada_rec(q, 2000)` em 400 sessões sintéticas aleatórias (parágrafos, linhas, frases, usuários longos), script `conf.py` no rascunho; não rodada em dados reais.
+
+### Pendente
+
+- M11.3.
+
+---
+
 ## 17/12/2026 — E11: D-E11-4 revista decidida; M11.2 reaberta
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-4 revista; M11.2 reaberta`, sem push (não pedido).
