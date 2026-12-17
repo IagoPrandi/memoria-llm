@@ -4,6 +4,32 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-14 decidida; D-E11-4 reaberta; D-E11-15 recusada e reproposta
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-14 decidida; D-E11-4 reaberta`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§9), `evaluation/rag.py` (*chunking* e BM25), `evaluation/dataset.py` (`load_dataset`, `EvidenceTurn`).
+
+O responsável: “aprovo d14, a solução proposta para d15 é paleativa e fraca, o problema é a regra de chuncking. o notebook aplica estrutura para a estrutura do documento que o notebook trabalha, veja qual estratégia de chuncking é mais adequada e ou regra”.
+
+Custo real: nenhum (só BM25). Script descartável `chunk_cmp.py` no rascunho, fora do repositório.
+
+| Item | Registro |
+|---|---|
+| D-E11-14 | Decidida como proposta: pergunta com `Instruct: …\nQuery: …` e tarefa descrita para conversas |
+| Medição | 20 perguntas, 170 sessões, 5 estratégias (atual, turno, rodada 1.200 e 2.400, sessão); achados 17 a 19 |
+| Achado principal | O score 0 não vem do *chunking*: 11 a 14 das 20 perguntas têm menos de 300 chunks com termo em qualquer unidade; uma (`0862e8bf_abs`) não tem nenhum |
+| Evidência no contexto (BM25 só) | 28, 28, 28, 27 e 29 de 31: a unidade quase não muda o BM25 |
+| D-E11-4 | Reaberta; proposta revista: chunk = rodada, confirmada pela densa (≈ US$ 0,2, a autorizar) |
+| D-E11-15 | Proposta original recusada; nova proposta: BM25 só com os chunks que casam (regra de motor lexical), com o motivo medido |
+| M11.2 | Continua aprovada; se D-E11-4 mudar, volta com `**Reaberto pelo responsável**` e a correção entra em `fix(e11)` |
+
+### Pendente
+
+- D-E11-4 (rodada) e autorização de ≈ US$ 0,2 para a medição com a densa; D-E11-15 (nova proposta).
+
+---
+
 ## 17/12/2026 — E11: M11.2 (módulo de recuperação) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção do subagente).
