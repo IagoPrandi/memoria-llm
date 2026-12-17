@@ -4,6 +4,65 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: M11.3 (condição `rag` no `eval`) — entregue e aprovada por critérios
+
+O responsável: “aprovo d16 e d17”.
+
+**Aprovação por critérios** (orquestrador; 1 rodada de ajuste do subagente, para D-E11-17).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M11.3 é intermediário |
+| Subagente | `effort` high: teto de custo, retomada de resultados gravados e pedidos simultâneos |
+| Tudo atendido | M11.3.1 a M11.3.3 e os 5 critérios com teste nomeado |
+| Suíte limpa | Reexecutada: 1.519 passaram, 14 desmarcados, 59 s; cobertura 99%; mutações 8/8 mortas (relatado pelo subagente) |
+| Nada a decidir | D-E11-16 e D-E11-17 decididas pelo responsável; o restante são refinos `*M11.3:*`. Limitação registrada: o juiz julga todas as respostas da pergunta numa chamada, e o `rag` acrescenta uma |
+| Documentos consistentes | `verificar_prd.py` e `verificar_portao.py --milestone M11.3`: sem `FALHA` |
+| Publicação | Commits `d4aae7b` (código) e `docs(e11): M11.3 aprovada por critérios`, sem push (não pedido) |
+
+Próximo: M11.4 (piloto, custo real), com confirmação do responsável antes de rodar.
+
+**Branch:** `e11/rag-comparacao`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `run.py`, `answer.py`, `pricing.py`, `cli.py`, `config.py`, `embeddings.py`, `rag.py`, `judge.py`, `dataset.py`, `test_run.py`, `test_cli_eval.py`, `test_embeddings.py`, `README.md`, `README.pt-BR.md`, PRD da E11 (§5.2, §5.3, §5.5).
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M11.3.1 | `rag` em `ALL_CONDITIONS` (fora das padrão); `_answer_rag`: chunks, *embeddings* de chunks e pergunta (instrução de D-E11-14) numa chamada, `rank_chunks`, `build_context`, `answer_question`; resultado com tokens do contexto, chunks, uso de *embeddings* e latência por etapa (também `agent_checked` e `flat_dated`); custo dos *embeddings* no da pergunta e no teto; `Embedder` com `concurrency` (padrão 2); chave da OpenRouter do ambiente ou do `.env`, recusa na partida |
+| M11.3.2 | `evaluation/comparison.py`: `wilson`, `mcnemar_exact`, p90, custo (por resposta, por acerto, totais com e sem construção), latência, estrato visto (KU) à parte; `format_summary` com as duas tabelas |
+| M11.3.3 | `--help` do `eval` e os dois README (condição, chave, extra `rag`, `rag_cache`, comando da rodada) |
+| Testes | `test_comparison.py` (17), `test_run_rag.py` (12), novos em `test_cli_eval.py`, `test_embeddings.py`, `test_dataset.py`, `test_config.py`; `test_judge.py` e `conftest.py` ajustados |
+
+### Evidências (critérios da M11.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Condições existentes idênticas | `test_conditions_without_rag_have_the_same_results_with_or_without_it_beside_them`; `test_run.py` passa sem expectativa alterada |
+| `rag` sem chave recusada | `test_rag_without_the_openrouter_key_is_refused_at_the_start_without_any_call`: saída 1, 0 chamadas |
+| Resumo contra o cálculo manual | `test_comparison.py` (Wilson 15/20, McNemar 6-0 e 3-1, pares, KU à parte) |
+| Latência por etapa, sem cache | `test_latency_is_recorded_per_stage_in_the_three_conditions`, `test_retrieval_latency_leaves_the_cache_read_out_and_is_null_with_a_cached_vector` |
+| Custo por resposta, por acerto, totais | `test_cost_per_answer_per_correct_answer_and_the_totals_with_and_without_the_build` |
+
+- **Mutações:** 8/8 mortas (lista em `<rascunho>/mutacoes_m11_3.json`).
+- **Suíte:** lint e formatação limpos; 1.519 passaram, 14 desmarcados, 54 s; cobertura total 99,62%; `run.py` 100%, `comparison.py` 100%.
+
+### Decisões de implementação e desvios
+
+- `agent` é obrigatório com `agent_checked`: `rag,agent_checked,flat_dated` (D-E11-3) é recusado; a rodada usa `rag,agent,agent_checked,flat_dated` (sem chamada a mais, o juiz vê 4 respostas). **Proposta:** manter; ou aceitar `agent_checked` sem `agent`.
+- Corrigido `_read_complete`: um `result.json` sem `agent_plain` era tratado como formato da E7 e a pergunta não se retomava; agora só `succession` marca a E7 (indispensável para retomar a rodada).
+- **Prompt do leitor do `rag` (D-E11-17, decidida):** `SYSTEM_RAG` e cabeçalho `Conversation excerpts:`, `test_the_rag_reader_gets_its_own_instruction_and_the_conversation_excerpts_header`.
+- O juiz passou a aceitar 7 respostas; sua latência e seu custo são por pergunta e ficam fora dos totais por condição.
+- `result.json` sempre grava `question_type`, `judge_seconds` e `latency_seconds` (aditivo); sem `rag` o resumo é o de antes.
+- Sem caminho para a chave entrar em resultado, cache ou log: nenhuma mutação sobre isso.
+
+### Pendente
+
+- M11.4 (piloto em 3 perguntas, `consolidation` em Haiku), com confirmação do responsável.
+
+---
+
 ## 17/12/2026 — E11: M11.2 reaberta (chunking por rodada e D-E11-15) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; nenhuma rodada de correção).

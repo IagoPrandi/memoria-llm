@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.2 concluída e aprovada por critérios de novo** (17/12/2026): *chunking* por rodada com recursivo acima de 2.000 (D-E11-4 revista) e BM25 só com score > 0 (D-E11-15). Antes: **M11.2 reaberta pelo responsável** (17/12/2026). |
+| Status | **M11.3 concluída e aprovada por critérios** (17/12/2026): condição `rag` no `eval` e resumo pareado; D-E11-16 e D-E11-17 decididas. Próximo: M11.4 (piloto com custo real), com confirmação do responsável. Antes: **M11.2 concluída e aprovada por critérios de novo** (17/12/2026). |
 
 ---
 
@@ -136,7 +136,7 @@ Nomes indicativos; cada responsabilidade tem módulo e testes próprios.
 ### 5.3 Configuração
 
 - `OPENROUTER_API_KEY`: obrigatória só para a condição `rag`; ausente, a condição é recusada na partida, sem mexer nas demais.
-- Opções de `eval`: `rag` entra em `--conditions`; sem mudança nos padrões existentes.
+- Opções de `eval`: `rag` entra em `--conditions`; sem mudança nos padrões existentes. *M11.3:* a chave também vem do `.env` na raiz do repositório (como a da Anthropic; o ambiente vence); `agent` segue obrigatório com `agent_checked` (a mesma chamada ao *harness*), então a rodada se passa `rag,agent,agent_checked,flat_dated` (D-E11-3 lista três; ver o WORKLOG).
 
 ### 5.4 Dependências (D-E11-7)
 
@@ -150,6 +150,7 @@ Grupo opcional `rag` no `pyproject.toml` (`numpy`, `scikit-learn`), fora das dep
 - **Comparação de latência** (D-E11-10): por condição, mediana e p90 da latência por resposta, separada por etapa; a construção da memória fica fora, como no custo. Para o `rag`, medida **sem acerto de cache** de *embeddings* (cache só vale para repetir o ensaio, não para o número reportado) e com a concorrência declarada; chamadas com novas tentativas contam o tempo total.
 - **Estrato visto (D-E11-13):** acertos, custo e latência dos *knowledge-update* aparecem numa tabela própria, marcada como “perguntas vistas nas etapas anteriores”; o total geral e os pares discordantes principais usam só as inéditas (13 das 20 e 43 das 50).
 - Sem meta de acertos, de custo nem de latência: o resultado é descritivo (D-E11-9).
+- *M11.3:* o resumo pareado (`comparison` em `summary.json`, `evaluation/comparison.py`) só existe quando `rag` roda. O juiz é uma chamada por pergunta para todas as condições: seu custo e sua latência ficam à parte, fora dos totais por condição. A construção (extração e `consolidation`) conta para `agent_plain`, `agent`, `agent_checked` e `flat_dated`, só nas perguntas em que a condição respondeu; `compacted` tem a dos resumos; `rag` e `raw_truncated`, nenhuma. O leitor das condições de memória é a chamada inteira ao *harness* (a busca na memória está dentro dele; não há etapa de recuperação separada). O p90 é o posto mais próximo (`ceil(0,9 n)`-ésimo menor); Wilson com z = 1,96; os pares só contam as perguntas em que as duas condições responderam; o custo dos *embeddings* sai da tabela de preços e o informado pela API fica ao lado (`api_cost_usd`).
 
 ### 5.6 Segurança e robustez
 
@@ -208,21 +209,21 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 ### M11.3 — Condição `rag` no `eval` e documentação
 
-- [ ] **M11.3 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.3 aprovado** (17/12/2026, por critérios) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.3.1** — `rag` em `--conditions`, com a etapa de recuperação, custo e *tokens* por etapa, e teto de custo
-- [ ] **M11.3.2** — Resumo pareado (§5.5): pares discordantes, Wilson, McNemar
-- [ ] **M11.3.3** — README (em inglês e em português) e `--help` atualizados
+- [x] **M11.3.1** — `rag` em `--conditions`, com a etapa de recuperação, custo e *tokens* por etapa, e teto de custo *`test_rag_gets_the_retrieved_context_the_same_reader_and_the_same_judge`, `test_the_embeddings_cost_is_in_the_question_cost_and_in_the_ceiling`, `test_latency_is_recorded_per_stage_in_the_three_conditions`, `test_no_more_than_two_requests_are_in_flight_by_default_and_the_order_is_kept`*
+- [x] **M11.3.2** — Resumo pareado (§5.5): pares discordantes, Wilson, McNemar *`test_wilson_of_15_out_of_20_is_the_hand_calculated_interval`, `test_mcnemar_exact_is_the_two_sided_binomial_over_the_discordant_pairs`, `test_the_discordant_pairs_and_mcnemar_use_only_the_main_stratum`*
+- [x] **M11.3.3** — README (em inglês e em português) e `--help` atualizados *`test_the_help_of_eval_documents_the_rag_condition_its_key_cache_and_the_round_command`; `README.md` e `README.pt-BR.md`*
 
 **Critérios de aprovação**
 
-- [ ] Condições existentes com resultados idênticos aos de antes (teste de regressão).
-- [ ] `rag` sem `OPENROUTER_API_KEY` é recusada na partida, sem chamada paga.
-- [ ] Resumo reproduz, a partir de resultados de exemplo, os números do cálculo manual.
-- [ ] Latência por etapa registrada para as 3 condições, com teste de que o tempo da recuperação do `rag` não inclui leitura de cache.
-- [ ] Resumo traz custo por resposta, custo por acerto e os dois totais (com e sem construção), conferidos contra o cálculo manual.
+- [x] Condições existentes com resultados idênticos aos de antes (teste de regressão). *`test_conditions_without_rag_have_the_same_results_with_or_without_it_beside_them`; `tests/evaluation/test_run.py` sem expectativa alterada*
+- [x] `rag` sem `OPENROUTER_API_KEY` é recusada na partida, sem chamada paga. *`test_rag_without_the_openrouter_key_is_refused_at_the_start_without_any_call`*
+- [x] Resumo reproduz, a partir de resultados de exemplo, os números do cálculo manual. *`test_correct_answers_by_condition_and_type_with_the_wilson_interval`, `test_the_discordant_pairs_and_mcnemar_use_only_the_main_stratum`, `test_the_knowledge_update_questions_are_a_stratum_of_their_own`*
+- [x] Latência por etapa registrada para as 3 condições, com teste de que o tempo da recuperação do `rag` não inclui leitura de cache. *`test_latency_is_recorded_per_stage_in_the_three_conditions`, `test_retrieval_latency_leaves_the_cache_read_out_and_is_null_with_a_cached_vector`*
+- [x] Resumo traz custo por resposta, custo por acerto e os dois totais (com e sem construção), conferidos contra o cálculo manual. *`test_cost_per_answer_per_correct_answer_and_the_totals_with_and_without_the_build`, `test_the_summary_separates_the_seen_stratum_and_costs_the_embeddings_in_the_total`*
 
 ### M11.4 — Piloto (3 perguntas, `consolidation` em Haiku)
 
@@ -315,6 +316,8 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | D-E11-10 | Como comparar custo e latência? (achados 7 e 8) | M11.3 | **Proposta**: custo por resposta, custo por acerto e dois totais (com e sem a construção da memória, que o `rag` não tem); latência por resposta em mediana e p90, por etapa, sem a construção e sem acerto de cache; resultado descritivo, sem meta. Latência depende de rede, limite de taxa e hora do dia: lida como ordem de grandeza **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-14 | Qual texto se embute para a pergunta? (questão da M11.2) | M11.3 | **Proposta**: manter o formato de instrução do notebook (o `qwen3-embedding-8b` é treinado com `Instruct: <tarefa>\nQuery: <pergunta>` na consulta e os trechos sem prefixo), trocando só a descrição da tarefa, que no notebook fala de documentos internos de empresa, por uma de conversas: `Instruct: Given a question about a user's past conversations with an assistant, retrieve the conversation passages that answer it\nQuery: <pergunta>`. Chunks continuam sem prefixo. Alternativa: o texto do notebook literal (fiel, mas descreve outro corpus) **Decidido em 17/12/2026** (responsável confirmou a proposta: “aprovo d14”) |
 | D-E11-15 | Chunks sem nenhum termo da pergunta (score 0 no BM25) entram nos 300? (questão da M11.2) | M11.3 | **Proposta**: **não**: a lista BM25 fica só com score > 0. No notebook o caso não ocorria (o *pool* tinha sempre mais de 300 chunks com termo); aqui, com ≈ 1.850 chunks por pergunta (achado 15) e perguntas curtas sem *stop words*, os chunks de score 0 completariam os 300 na ordem do arquivo (sessões mais antigas primeiro) e votariam no RRF com peso 2, um viés sem relação com a pergunta. A M11.2 seguiu o notebook literal; se aceita, a mudança entra na M11.3 com teste e mutação. Alternativa: manter como no notebook. Proposta **recusada pelo responsável em 17/12/2026** (“paleativa e fraca, o problema é a regra de chuncking”). **Nova proposta** (achado 17): a medição mostrou que o score 0 não vem do *chunking*: com qualquer unidade, 11 a 14 das 20 perguntas têm menos de 300 chunks com termo, e uma não tem nenhum. A regra proposta é a de todo motor lexical: o BM25 devolve só os chunks que casam com algum termo da pergunta (até 300); com nenhum, o sinal BM25 fica vazio e o RRF usa só a densa. Preencher a lista com chunks de score 0 é um artefato do `argsort` do notebook, que lá nunca aparecia. Alternativas: manter o preenchimento do notebook; ou expandir a pergunta (sinônimos, *stop words* mantidas), o que muda o BM25 medido no notebook. **Decidido em 17/12/2026** (responsável confirmou a nova proposta: “aprovo rodada inteira com recursivo acima de 4000, d15 e o gasto”); na medição, recupera 1 evidência no corte atual (achado 21); implementação na M11.2 reaberta |
+| D-E11-16 | `agent_checked` pode rodar sem `agent`? (questão da M11.3) | M11.4 | **Proposta**: não mudar: o `eval` exige `agent` junto de `agent_checked` desde a E7, porque as duas saem da mesma chamada ao *harness* (`agent` é a resposta antes da conferência); o comando da rodada fica `--conditions rag,agent,agent_checked,flat_dated`, sem chamada a mais ao leitor; o juiz recebe 4 respostas em vez de 3, e `agent` fica fora da comparação principal (só `rag` × `agent_checked` e `rag` × `flat_dated`). Alternativa: aceitar `agent_checked` sem `agent` (muda a validação e o bloco do *harness*, código da E7) **Decidido em 17/12/2026** (responsável confirmou a proposta: “aprovo d16 e d17”); implementado na M11.3 (`test_rag_without_the_openrouter_key_is_refused_at_the_start_without_any_call` usa o comando da rodada) |
+| D-E11-17 | Que instrução o leitor do `rag` recebe? (questão da M11.3) | M11.4 | **Proposta**: uma instrução própria, como a D-E9-15 fez para `compacted` e `raw_truncated`: o `SYSTEM` padrão fala em *memories* e o cabeçalho é `Memories:`, mas o contexto do `rag` são trechos de conversa. Texto: “Answer the user's question using only the conversation excerpts below, retrieved from the user's past sessions and shown in date order. Be brief: one short sentence with the answer. If the excerpts do not contain the answer, say you don't know. When the excerpts contradict each other, the more recent information prevails.”, cabeçalho `Conversation excerpts:`; a regra do mais recente é a mesma de `flat_dated` e `SYSTEM_HISTORY`. Alternativas: o `SYSTEM_HISTORY` como está (fala em “summary of the earlier sessions”, que o `rag` não tem); ou o `SYSTEM` padrão (entregue pelo subagente) **Decidido em 17/12/2026** (responsável confirmou a proposta: “aprovo d16 e d17”); implementado na M11.3 (`test_the_rag_reader_gets_its_own_instruction_and_the_conversation_excerpts_header`) |
 
 ## 10. Riscos
 
