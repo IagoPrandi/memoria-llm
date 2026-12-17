@@ -1,8 +1,9 @@
 """Recuperação da condição `rag` (PRD E11, §5.2 passos 2 a 6): *chunking*, BM25, RRF e contexto.
 
-Porta do notebook `rag_organizado` a lógica de `_pack`, `_split_long`, `bm25_all` e `rrf_chunks`,
-sem a infraestrutura (sem Postgres): a busca densa é um cosseno exato em memória (D-E11-6) e os
-*embeddings* vêm do `embeddings.Embedder`. Os parâmetros do notebook não mudam (§4).
+Porta do notebook `rag_organizado` a lógica de `bm25_all` e `rrf_chunks` (o *chunking* é por
+rodada, D-E11-4), sem a infraestrutura (sem Postgres): a busca densa é um cosseno exato em
+memória (D-E11-6) e os *embeddings* vêm do `embeddings.Embedder`. Os parâmetros do notebook não
+mudam (§4).
 """
 
 import re
@@ -21,7 +22,10 @@ except ImportError as exc:
 from llm_memory.evaluation.answer import tokens_for_chars
 from llm_memory.evaluation.dataset import SessionEvent
 
-CHUNK_CHARS = 1200  # D-E11-4
+ROUND_CHARS = 2000  # D-E11-4: rodada maior que isto passa pelo divisor recursivo
+USER_HEADER_CHARS = 400  # turno do usuário repetido em cada parte de uma rodada dividida
+SEPARATORS = ("\n\n", "\n", r"(?<=[.!?])\s+", r"\s+")
+USER_PREFIX = "User: "
 BM25_K1 = 1.5
 BM25_B = 0.75
 TOP_PER_SIGNAL = 300
@@ -57,34 +61,6 @@ class Context:
     tokens: int
 
 
-def _pack(pieces: Sequence[str], limit: int, joiner: str) -> list[str]:
-    """Junta peças consecutivas, de forma gulosa, em strings de até `limit` caracteres."""
-    packed: list[str] = []
-    current = ""
-    for piece in pieces:
-        if current and len(current) + len(joiner) + len(piece) > limit:
-            packed.append(current)
-            current = piece
-        else:
-            current = f"{current}{joiner}{piece}" if current else piece
-    if current:
-        packed.append(current)
-    return packed
-
-
-def _split_long(text: str, limit: int) -> list[str]:
-    """Quebra um bloco maior que `limit` por linha, depois por frase, depois por palavra (último
-    recurso: corte duro)."""
-    if len(text) <= limit:
-        return [text]
-    for separator, joiner in ((r"\n", "\n"), (r"(?<=[.!?])\s+", " "), (r"\s+", " ")):
-        parts = [part for part in re.split(separator, text) if part]
-        if len(parts) > 1:
-            flat = [piece for part in parts for piece in _split_long(part, limit)]
-            return _pack(flat, limit, joiner)
-    return [text[start : start + limit] for start in range(0, len(text), limit)]
-
-
 def split_turns(text: str, session: int) -> list[str]:
     """Turnos do `text` de uma sessão: cada um começa em `User: ` ou `Assistant: ` depois de uma
     linha em branco; um bloco sem rótulo é continuação do turno anterior (o conteúdo pode ter
@@ -104,28 +80,74 @@ def split_turns(text: str, session: int) -> list[str]:
     return turns
 
 
-def _fit_turn(turn: str, limit: int) -> list[str]:
-    """O turno inteiro, ou, se passa de `limit`, partes que repetem o papel (`User: `/`Assistant: `)
-    para cada parte dizer quem fala."""
-    if len(turn) <= limit:
-        return [turn]
-    label = next(prefix for prefix in ROLE_PREFIXES if turn.startswith(prefix))
-    return [label + part for part in _split_long(turn[len(label) :], limit - len(label))]
+def split_rounds(turns: Sequence[str]) -> list[list[str]]:
+    """Rodadas: um turno `User: ` e os `Assistant: ` que o seguem, até o próximo `User: `; turnos
+    antes do primeiro `User: ` formam uma rodada própria."""
+    rounds: list[list[str]] = []
+    for turn in turns:
+        if turn.startswith(USER_PREFIX) or not rounds:
+            rounds.append([])
+        rounds[-1].append(turn)
+    return rounds
 
 
-def chunk_session(event: SessionEvent, session: int, limit: int = CHUNK_CHARS) -> list[Chunk]:
-    """Chunks de uma sessão (D-E11-4): turnos inteiros empacotados na ordem em até `limit`
-    caracteres; o prefixo `[data da sessão]` de cada chunk não conta no limite."""
-    pieces = [
-        piece for turn in split_turns(event.text, session) for piece in _fit_turn(turn, limit)
+def split_recursive(text: str, limit: int, separators: Sequence[str] = SEPARATORS) -> list[str]:
+    """Divisor recursivo: tenta o separador mais estrutural, só desce ao próximo para a peça que
+    passa de `limit`, junta peças vizinhas pequenas até o limite; corte duro só sem separador."""
+    if len(text) <= limit:
+        return [text]
+    if not separators:
+        return [text[start : start + limit] for start in range(0, len(text), limit)]
+    separator, deeper = separators[0], separators[1:]
+    parts = [part for part in re.split(separator, text) if part.strip()]
+    if len(parts) == 1:
+        return split_recursive(text, limit, deeper)
+    joiner = separator if separator in ("\n\n", "\n") else " "
+    merged: list[str] = []
+    current = ""
+    for part in parts:
+        for piece in split_recursive(part, limit, deeper):
+            if current and len(current) + len(joiner) + len(piece) > limit:
+                merged.append(current)
+                current = piece
+            else:
+                current = f"{current}{joiner}{piece}" if current else piece
+    if current:
+        merged.append(current)
+    return merged
+
+
+def _round_bodies(turns: Sequence[str], limit: int) -> list[str]:
+    """Corpos dos chunks de uma rodada: ela inteira, ou, se passa de `limit`, partes que repetem
+    o turno do usuário (até `USER_HEADER_CHARS`; maior que isso, o início e `…`, e o turno inteiro
+    vai para o corpo a dividir)."""
+    body = "\n\n".join(turns)
+    if len(body) <= limit:
+        return [body]
+    user = turns[0] if turns[0].startswith(USER_PREFIX) else ""
+    header = user if len(user) <= USER_HEADER_CHARS else user[:USER_HEADER_CHARS] + "…"
+    rest = "\n\n".join(turns[1:]) if user else body
+    if len(user) > USER_HEADER_CHARS:
+        rest = f"{user}\n\n{rest}"
+    room = limit - len(header) - len("\n\n")
+    return [f"{header}\n\n{part}" if header else part for part in split_recursive(rest, room)]
+
+
+def chunk_session(event: SessionEvent, session: int, limit: int = ROUND_CHARS) -> list[Chunk]:
+    """Chunks de uma sessão (D-E11-4): uma rodada por chunk, ou, se ela passa de `limit`
+    caracteres, as partes do divisor recursivo; o prefixo `[data da sessão]` não conta no limite."""
+    bodies = [
+        body
+        for turns in split_rounds(split_turns(event.text, session))
+        for body in _round_bodies(turns, limit)
     ]
     return [
         Chunk(f"[{event.occurred_at}]\n{body}", event.occurred_at, session, position)
-        for position, body in enumerate(_pack(pieces, limit, "\n\n"))
+        for position, body in enumerate(bodies)
     ]
 
 
-def chunk_events(events: Sequence[SessionEvent], limit: int = CHUNK_CHARS) -> list[Chunk]:
+def chunk_events(events: Sequence[SessionEvent], limit: int = ROUND_CHARS) -> list[Chunk]:
     """Chunks de todas as sessões da pergunta, na ordem das sessões."""
     return [
         chunk for index, event in enumerate(events) for chunk in chunk_session(event, index, limit)
@@ -172,6 +194,11 @@ def top_indexes(scores: np.ndarray, count: int = TOP_PER_SIGNAL) -> list[int]:
     return [int(index) for index in np.argsort(-scores, kind="stable")[:count]]
 
 
+def matching_indexes(scores: np.ndarray, count: int = TOP_PER_SIGNAL) -> list[int]:
+    """Como `top_indexes`, só com os chunks de score > 0 (D-E11-15); sem nenhum, lista vazia."""
+    return [index for index in top_indexes(scores, count) if scores[index] > 0]
+
+
 def dense_scores(query_vector: np.ndarray, chunk_vectors: np.ndarray) -> np.ndarray:
     """Cosseno exato (os vetores já são unitários) entre a pergunta e cada chunk (D-E11-6)."""
     if chunk_vectors.ndim != 2 or query_vector.shape != (chunk_vectors.shape[1],):
@@ -208,11 +235,11 @@ def rank_chunks(
     chunk_vectors: np.ndarray,
     query_vector: np.ndarray,
 ) -> list[int]:
-    """Passos 3 a 5: BM25 e densa (300 melhores cada) fundidos por RRF 2:1; índices dos chunks,
-    do mais relevante ao menos."""
+    """Passos 3 a 5: BM25 (só score > 0, D-E11-15) e densa (300 melhores cada) fundidos por RRF 2:1;
+    índices dos chunks, do mais relevante ao menos."""
     if len(chunks) != len(chunk_vectors):
         raise RagError(f"{len(chunks)} chunks but {len(chunk_vectors)} vectors")
-    bm25 = top_indexes(Bm25Index([chunk.text for chunk in chunks]).scores(question))
+    bm25 = matching_indexes(Bm25Index([chunk.text for chunk in chunks]).scores(question))
     dense = top_indexes(dense_scores(query_vector, chunk_vectors))
     return rrf([bm25, dense], [BM25_WEIGHT, DENSE_WEIGHT])
 

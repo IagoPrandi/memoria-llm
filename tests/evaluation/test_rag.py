@@ -20,6 +20,7 @@ from llm_memory.evaluation.rag import (
     chunk_events,
     chunk_session,
     dense_scores,
+    matching_indexes,
     rank_chunks,
     rrf,
     rrf_scores,
@@ -63,7 +64,7 @@ def test_a_session_text_that_does_not_start_with_a_turn_is_an_error_without_its_
     assert "secret" not in str(info.value)
 
 
-def test_whole_turns_are_packed_in_order_with_the_date_prefix_and_the_roles():
+def test_a_round_up_to_2000_characters_is_one_whole_chunk_with_user_and_assistant():
     text = "User: " + "a" * 500 + "\n\nAssistant: " + "b" * 500 + "\n\nUser: " + "c" * 500
     chunks = chunk_session(event(text), 2)
     assert [chunk.position for chunk in chunks] == [0, 1]
@@ -73,40 +74,65 @@ def test_whole_turns_are_packed_in_order_with_the_date_prefix_and_the_roles():
     assert chunks[1].text == prefix + "User: " + "c" * 500
 
 
-def test_a_chunk_body_never_passes_1200_characters_and_the_prefix_does_not_count():
-    text = "\n\n".join(f"User: {'x' * 94}" for _ in range(30))  # turnos de 100 caracteres
-    chunks = chunk_session(event(text), 0)
-    prefix = f"[{DATE}]\n"
-    bodies = [chunk.text.removeprefix(prefix) for chunk in chunks]
-    assert max(len(body) for body in bodies) <= 1200
-    assert len(bodies[0]) == 1120  # 11 turnos de 100, separados por 2 (o 12º daria 1.222)
-    assert "\n\n".join(bodies) == text
+def test_a_round_with_several_assistant_turns_stays_together_and_every_user_turn_opens_one():
+    text = "User: q1\n\nAssistant: a1\n\nAssistant: a2\n\nUser: q2\n\nAssistant: a3"
+    bodies = [chunk.text.split("\n", 1)[1] for chunk in chunk_session(event(text), 0)]
+    assert bodies == ["User: q1\n\nAssistant: a1\n\nAssistant: a2", "User: q2\n\nAssistant: a3"]
 
 
-def test_a_long_turn_breaks_by_line_and_each_part_keeps_the_role():
-    lines = "\n".join(f"line {n} " + "w" * 590 for n in range(3))  # 3 linhas de 597 caracteres
-    chunks = chunk_session(event(f"Assistant: {lines}"), 0)
+def test_assistant_turns_before_the_first_user_turn_form_a_round_of_their_own():
+    text = "Assistant: hello\n\nAssistant: still me\n\nUser: q\n\nAssistant: a"
+    bodies = [chunk.text.split("\n", 1)[1] for chunk in chunk_session(event(text), 0)]
+    assert bodies == ["Assistant: hello\n\nAssistant: still me", "User: q\n\nAssistant: a"]
+
+
+def test_a_round_over_2000_characters_splits_and_every_part_starts_with_the_user_turn():
+    paragraphs = [f"paragraph {n} " + "w" * 1000 for n in range(5)]  # 5 parágrafos de 1.012
+    chunks = chunk_session(event("User: question?\n\nAssistant: " + "\n\n".join(paragraphs)), 0)
     bodies = [chunk.text.split("\n", 1)[1] for chunk in chunks]
-    assert len(bodies) == 3 and all(len(body) <= 1200 for body in bodies)
-    assert [body[:19] for body in bodies] == [f"Assistant: line {n} w" for n in range(3)]
+    assert len(bodies) == 5  # 1.012 + 2 + 1.012 passa de 2.000 - len(cabeçalho) - 2: um por parte
+    assert all(len(body) <= rag.ROUND_CHARS for body in bodies)
+    assert all(body.startswith("User: question?\n\n") for body in bodies)
+    assert bodies[0].split("\n\n", 1)[1] == "Assistant: " + paragraphs[0]
+    assert [body.split("\n\n", 1)[1] for body in bodies[1:]] == paragraphs[1:]
 
 
-def test_a_long_line_breaks_by_sentence_without_cutting_one_in_the_middle():
-    sentences = [f"Sentence {n:03d} ends here." for n in range(100)]  # 2.899 caracteres
-    chunks = chunk_session(event("User: " + " ".join(sentences)), 0)
-    parts = [chunk.text.split("\n", 1)[1] for chunk in chunks]
-    assert len(parts) == 3 and all(len(part) <= 1200 for part in parts)
-    assert all(
-        part.startswith("User: Sentence ") and part.endswith(" ends here.") for part in parts
-    )
-    assert " ".join(part.removeprefix("User: ") for part in parts) == " ".join(sentences)
+def test_the_recursive_split_goes_down_a_level_only_for_the_piece_over_the_limit():
+    short, long_line = "s" * 300, " ".join(f"Sentence {n:02d} ends here." for n in range(20))
+    text = f"{short}\n\n{long_line}\n\n{short}"  # o parágrafo do meio tem 463 e passa de 300
+    parts = rag.split_recursive(text, 300)
+    assert parts[0] == short and parts[-1] == short  # parágrafos curtos intactos
+    assert " ".join(parts[1:-1]) == long_line  # o do meio desceu a frases
+    assert all(len(part) <= 300 for part in parts)
+    sentences = rag.split_recursive("A" * 5 + ". " + "B" * 5 + ". " + "C" * 5 + ".", 14)
+    assert sentences == ["AAAAA. BBBBB.", "CCCCC."]
 
 
-def test_a_turn_without_spaces_is_cut_hard_at_the_limit():
-    chunks = chunk_session(event("User: " + "k" * 2500), 0)
+def test_small_neighbouring_pieces_are_merged_up_to_the_limit():
+    parts = rag.split_recursive("\n\n".join(["x" * 100] * 7), 350)
+    assert [len(part) for part in parts] == [304, 304, 100]  # 3 + 3 + 1 peças
+
+
+def test_a_text_without_any_separator_is_cut_hard_at_the_limit_only_as_the_last_resort():
+    assert rag.split_recursive("k" * 25, 10) == ["k" * 10, "k" * 10, "k" * 5]
+
+
+def test_a_user_turn_over_400_characters_is_shortened_in_the_header_and_whole_in_the_body():
+    user = "User: " + "u" * 600
+    assistant = "Assistant: " + "\n\n".join(["r" * 900] * 3)
+    chunks = chunk_session(event(f"{user}\n\n{assistant}"), 0)
     bodies = [chunk.text.split("\n", 1)[1] for chunk in chunks]
-    assert all(len(body) <= 1200 and body.startswith("User: k") for body in bodies)
-    assert sum(len(body) - len("User: ") for body in bodies) == 2500
+    header = user[:400] + "…"
+    assert all(body.startswith(header + "\n\n") for body in bodies)
+    assert all(len(body) <= rag.ROUND_CHARS for body in bodies)
+    assert bodies[0].removeprefix(header + "\n\n").startswith(user)  # inteiro, no corpo
+    assert sum(body.count("u" * 600) for body in bodies) == 1
+
+
+def test_a_long_round_without_a_user_turn_is_divided_without_a_header():
+    text = "Assistant: " + "\n\n".join(["z" * 1500] * 2)
+    bodies = [chunk.text.split("\n", 1)[1] for chunk in chunk_session(event(text), 0)]
+    assert bodies == ["Assistant: " + "z" * 1500, "z" * 1500]
 
 
 def test_chunk_events_numbers_the_sessions_in_order_and_restarts_positions_in_each():
@@ -181,7 +207,7 @@ def test_chunks_without_indexable_terms_are_an_error_not_a_silent_empty_search()
 
 
 def test_the_notebook_parameters_do_not_change():
-    assert (rag.CHUNK_CHARS, rag.BM25_K1, rag.BM25_B) == (1200, 1.5, 0.75)
+    assert (rag.ROUND_CHARS, rag.BM25_K1, rag.BM25_B) == (2000, 1.5, 0.75)
     assert (rag.TOP_PER_SIGNAL, rag.RRF_K, rag.CONTEXT_TOKENS) == (300, 60, 20_000)
     assert (rag.BM25_WEIGHT, rag.DENSE_WEIGHT) == (2.0, 1.0)
 
@@ -190,6 +216,21 @@ def test_top_indexes_orders_by_score_with_ties_in_chunk_order_and_cuts_at_the_co
     scores = np.array([0.5, 0.9, 0.5, 0.1, 0.9])
     assert top_indexes(scores, 3) == [1, 4, 0]
     assert top_indexes(scores) == [1, 4, 0, 2, 3]
+
+
+def test_the_bm25_list_keeps_only_chunks_with_a_positive_score_in_score_order():
+    scores = np.array([0.0, 0.5, 0.9, 0.0, 0.5])
+    assert matching_indexes(scores) == [2, 1, 4]  # empate (1 e 4) na ordem dos chunks
+    assert matching_indexes(scores, 2) == [2, 1]
+    assert matching_indexes(np.zeros(3)) == []
+
+
+def test_a_question_with_no_term_in_any_chunk_ranks_by_the_dense_signal_alone():
+    chunks = [
+        Chunk(f"[{DATE}]\n{text}", DATE, 0, n) for n, text in enumerate(["aa bb", "cc dd", "ee"])
+    ]
+    vectors = np.array([[0.0, 1.0], [0.6, 0.8], [1.0, 0.0]])
+    assert rank_chunks("zebra", chunks, vectors, np.array([1.0, 0.0])) == [2, 1, 0]
 
 
 def test_rrf_scores_are_the_hand_calculated_sums_of_weight_over_60_plus_position():
