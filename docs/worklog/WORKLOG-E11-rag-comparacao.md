@@ -4,6 +4,23 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-18 decidida (rodada 1 em três fases)
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-18 decidida`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `evaluation/run.py` (`run_eval`, `_run_question`, ordem das condições), `llm.py` (erros de limite de taxa); documentação de limites da Anthropic e do OpenRouter.
+
+O responsável: “há como reduzir esse tempo de teste? com paralelismo talvez?”; “verifique na internet os limites de requisição”; “não daria para primeiro resolver o embedding trabalhando com 4 processos em paralelo, e com o restante aumentar o paralelismo para 6 ou 7?”; “aprovo, limite já aumentado”.
+
+| Item | Registro |
+|---|---|
+| Limites da Anthropic | Cabeçalhos da conta (chamada de 1 *token* ao Haiku, < US$ 0,00001): 10.000 RPM, 5 milhões de ITPM, 1 milhão de OTPM; limite de rampa na documentação |
+| OpenRouter | Limite da chave estava em US$ 1,50 com US$ 0,0076 restantes; o responsável o aumentou |
+| Achado de código | O `rag` é a última condição da pergunta: falha nos *embeddings* perderia a pergunta inteira (≈ US$ 0,54) |
+| D-E11-18 | *Embeddings* antes (fase 1), `eval` em 7 processos (fase 2), resumo sem custo (fase 3); latência do `rag` medida na fase 1 |
+
+---
+
 ## 17/12/2026 — E11: M11.4 (piloto, 3 perguntas, Haiku na consolidation) — entregue e aprovada por critérios
 
 **Aprovação por critérios** (orquestrador; sem rodada de correção).
