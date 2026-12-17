@@ -7,6 +7,7 @@ import json
 import socket
 import sys
 import threading
+import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -67,6 +68,9 @@ class FakeApi:
     def __init__(self):
         self.script = deque()
         self.requests = []
+        self.delay = 0.0  # segundos que cada pedido demora, para os pedidos se sobreporem
+        self.active = self.peak = 0  # pedidos em andamento agora e o máximo visto
+        self._lock = threading.Lock()
         handler = self._handler()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.url = f"http://127.0.0.1:{self._server.server_port}/api/v1/embeddings"
@@ -85,6 +89,12 @@ class FakeApi:
                 length = int(self.headers["Content-Length"])
                 body = json.loads(self.rfile.read(length))
                 api.requests.append({"headers": dict(self.headers), "body": body})
+                with api._lock:
+                    api.active += 1
+                    api.peak = max(api.peak, api.active)
+                time.sleep(api.delay)
+                with api._lock:
+                    api.active -= 1
                 step = api.script.popleft() if api.script else ok_body(body["input"])
                 if step is None:
                     self.connection.close()
@@ -241,7 +251,7 @@ def test_an_empty_key_is_refused(tmp_path):
         Embedder("", tmp_path)
 
 
-@pytest.mark.parametrize("options", [{"max_attempts": 0}, {"batch_size": 0}])
+@pytest.mark.parametrize("options", [{"max_attempts": 0}, {"batch_size": 0}, {"concurrency": 0}])
 def test_a_client_that_could_never_make_a_request_is_refused(tmp_path, options):
     with pytest.raises(EmbeddingError, match="must be at least 1"):
         Embedder(KEY, tmp_path, **options)
@@ -365,3 +375,30 @@ def test_a_response_outside_the_format_is_an_error(api, embedder, step, texts, m
     with pytest.raises(EmbeddingError, match=message) as info:
         embedder.embed(texts)
     assert len(api.requests) == 1 and KEY not in str(info.value)
+
+
+def test_no_more_than_two_requests_are_in_flight_by_default_and_the_order_is_kept(
+    api, tmp_path, sleeps
+):
+    api.delay = 0.15
+    texts = [f"text {n}" for n in range(12)]
+    embedder = Embedder(KEY, tmp_path / "rag_cache", url=api.url, batch_size=2, sleep=sleeps.append)
+
+    result = embedder.embed(texts)
+
+    assert embedder.concurrency == 2  # padrão (achado 21: com 5 a API devolveu 429)
+    assert result.api_requests == 6 and len(api.requests) == 6
+    assert api.peak == 2  # sobrepõe, mas nunca passa de 2
+    assert result.api_seconds < 6 * api.delay  # tempo de parede: os pedidos correram em paralelo
+    for text, vector in zip(texts, result.vectors, strict=True):
+        assert np.allclose(vector, expected(text), atol=1e-6)
+    assert len(list((tmp_path / "rag_cache").iterdir())) == 12  # todo lote gravou o cache
+
+
+def test_the_concurrency_is_a_parameter_and_one_means_one_request_at_a_time(api, tmp_path):
+    api.delay = 0.05
+    embedder = Embedder(KEY, tmp_path / "rag_cache", url=api.url, batch_size=1, concurrency=1)
+
+    embedder.embed(["a", "b", "c"])
+
+    assert api.peak == 1 and len(api.requests) == 3

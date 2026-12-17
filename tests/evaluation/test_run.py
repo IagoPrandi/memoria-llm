@@ -19,6 +19,7 @@ from llm_memory.evaluation.answer import (
     CONDITIONS,
     FLAT_DATED,
     FLAT_LIMIT,
+    RAG,
     RAW_TRUNCATED,
     SCALE_CONDITIONS,
     SYSTEM_FLAT_DATED,
@@ -53,6 +54,8 @@ from llm_memory.llm import FakeClient, LLMError, scripted_turn
 from llm_memory.storage import Layout, Store
 from llm_memory.storage.check import check as check_storage
 
+# as seis condições da E9: a `rag` (E11) tem testes próprios
+SIX_CONDITIONS = tuple(c for c in ALL_CONDITIONS if c != RAG)
 MODELS = {
     "extraction": "claude-haiku-5-5",
     "consolidation": "claude-sonnet-5-5",
@@ -1665,7 +1668,7 @@ def scale_scripts(*question_ids):
             {"answer": "ANSWER-RAW"},
         ]
         given = {COMPACTED: "wrong", RAW_TRUNCATED: "abstained"}
-        order = assignment(question_id, ALL_CONDITIONS)
+        order = assignment(question_id, SIX_CONDITIONS)
         script["judge"].append(
             {
                 **{
@@ -1683,7 +1686,7 @@ def run_scale(out, clients, **kwargs):
         make_dataset(make_question()),
         out,
         clients,
-        conditions=ALL_CONDITIONS,
+        conditions=SIX_CONDITIONS,
         compact_at=WINDOW,
         **kwargs,
     )
@@ -1725,7 +1728,7 @@ def test_the_summary_is_costed_with_the_consolidation_model_and_apart_from_the_a
         clients=clients,
         models=models,
         max_cost_usd=100.0,
-        conditions=ALL_CONDITIONS,
+        conditions=SIX_CONDITIONS,
         compact_at=WINDOW,
         now=NOW,
     )
@@ -1789,7 +1792,7 @@ def test_a_window_that_holds_every_session_leaves_both_conditions_with_all_and_n
     script["consolidation"].pop()  # sem resumo
     clients = clients_for(script)
 
-    run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=1000)
+    run(make_dataset(make_question()), out, clients, conditions=SIX_CONDITIONS, compact_at=1000)
 
     result = read_result(out)
     assert result["compaction"]["summaries"] == 0
@@ -1833,12 +1836,12 @@ def test_the_judge_gets_the_six_answers_and_the_summary_has_the_scale_conditions
     assert list(summary["labels"]) == [*CONDITIONS, *SCALE]
     assert summary["labels"][COMPACTED]["current"]["wrong"] == 1
     assert summary["labels"][RAW_TRUNCATED]["current"]["abstained"] == 1
-    assert summary["not_run"] == dict.fromkeys(ALL_CONDITIONS, 0)
+    assert summary["not_run"] == dict.fromkeys(SIX_CONDITIONS, 0)
     assert summary["compact_at"] == WINDOW
     assert summary["input_tokens_per_answer"][COMPACTED] == 100
 
 
-FIVE = tuple(c for c in ALL_CONDITIONS if c != AGENT_PLAIN)  # o ensaio da M9.7 (D-E9-16)
+FIVE = tuple(c for c in SIX_CONDITIONS if c != AGENT_PLAIN)  # o ensaio da M9.7 (D-E9-16)
 
 
 def test_without_agent_plain_the_condition_does_not_run_and_the_summary_has_no_o1(out):
@@ -1935,7 +1938,7 @@ def test_the_ceiling_counts_what_the_earlier_questions_spent_before_a_summary(ou
             dataset,
             out,
             clients,
-            conditions=ALL_CONDITIONS,
+            conditions=SIX_CONDITIONS,
             compact_at=WINDOW,
             max_cost_usd=ceiling,
         )
@@ -1949,7 +1952,7 @@ def test_a_session_above_the_window_is_an_eval_error_with_the_question_id(out):
     clients = clients_for(scale_scripts("q1"))
 
     with pytest.raises(EvalError, match="question q1: a session of .* does not fit"):
-        run(make_dataset(make_question()), out, clients, conditions=ALL_CONDITIONS, compact_at=10)
+        run(make_dataset(make_question()), out, clients, conditions=SIX_CONDITIONS, compact_at=10)
 
 
 @pytest.mark.parametrize(
@@ -1958,7 +1961,7 @@ def test_a_session_above_the_window_is_an_eval_error_with_the_question_id(out):
         ({"conditions": (*CONDITIONS, "succession")}, "--conditions must be distinct"),
         ({"conditions": (*CONDITIONS, COMPACTED, COMPACTED)}, "--conditions must be distinct"),
         ({"conditions": (AGENT_PLAIN, FLAT_DATED)}, "must include agent and agent_checked"),
-        ({"conditions": ALL_CONDITIONS, "compact_at": 0}, "window must be at least 1"),
+        ({"conditions": SIX_CONDITIONS, "compact_at": 0}, "window must be at least 1"),
     ],
 )
 def test_bad_scale_arguments_are_refused_before_anything_is_created(out, kwargs, message):

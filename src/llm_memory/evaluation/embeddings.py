@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,6 +36,7 @@ URL = "https://openrouter.ai/api/v1/embeddings"
 BATCH_SIZE = 64  # textos por pedido (achado 16)
 FULL_DIM = 4096  # o que o modelo devolve
 DIM = 2000  # primeiras dimensões que ficam (Matryoshka)
+CONCURRENCY = 2  # pedidos simultâneos (achado 21: com 5 a API devolveu 429; com 2 completou)
 MAX_ATTEMPTS = 5  # pedidos por lote, contando o primeiro
 MAX_WAIT_SECONDS = 60
 TIMEOUT_SECONDS = 300
@@ -51,8 +53,9 @@ class Embeddings:
     """Vetores (um por texto, na ordem) e as medições da chamada (PRD E11, §5.5).
 
     `cached_vectors` e `api_vectors` contam textos distintos: o que veio do cache e o que veio da
-    API. `api_seconds` é só o tempo dos pedidos à API, para o cache não contaminar a latência;
-    `cost_usd` é `None` quando a API não informa o custo."""
+    API. `api_seconds` é só o tempo de parede dos pedidos à API (com pedidos simultâneos, do
+    primeiro envio ao último retorno), para o cache não contaminar a latência; `cost_usd` é `None`
+    quando a API não informa o custo."""
 
     vectors: np.ndarray
     cached_vectors: int
@@ -65,7 +68,8 @@ class Embeddings:
 
 @dataclass
 class Embedder:
-    """Cliente com lotes, novas tentativas e cache em disco. `url` e `sleep` são injetáveis."""
+    """Cliente com lotes, novas tentativas e cache em disco. `url` e `sleep` são injetáveis.
+    `concurrency` é o máximo de pedidos simultâneos (padrão 2, achado 21)."""
 
     api_key: str = field(repr=False)
     cache_dir: Path
@@ -73,13 +77,14 @@ class Embedder:
     url: str = URL
     batch_size: int = BATCH_SIZE
     max_attempts: int = MAX_ATTEMPTS
+    concurrency: int = CONCURRENCY
     sleep: Callable[[float], None] = time.sleep
 
     def __post_init__(self) -> None:
         if not self.api_key:
             raise EmbeddingError("OPENROUTER_API_KEY is empty")
-        if self.max_attempts < 1 or self.batch_size < 1:
-            raise EmbeddingError("max_attempts and batch_size must be at least 1")
+        if self.max_attempts < 1 or self.batch_size < 1 or self.concurrency < 1:
+            raise EmbeddingError("max_attempts, batch_size and concurrency must be at least 1")
         self.cache_dir = Path(self.cache_dir)
 
     def embed(self, texts: Sequence[str]) -> Embeddings:
@@ -96,33 +101,50 @@ class Embedder:
             else:
                 found[key] = cached
         cached_vectors = len(found)
-        requests = 0
+        pending = list(missing.items())
+        batches = [
+            (start, pending[start : start + self.batch_size])
+            for start in range(0, len(pending), self.batch_size)
+        ]
         api_seconds = 0.0
         prompt_tokens = 0
         cost: float | None = None
-        pending = list(missing.items())
-        for start in range(0, len(pending), self.batch_size):
-            batch = pending[start : start + self.batch_size]
+        if batches:
             began = time.monotonic()
-            vectors, tokens, batch_cost = self._request([text for _, text in batch], start)
-            api_seconds += time.monotonic() - began
-            requests += 1
-            prompt_tokens += tokens
-            if batch_cost is not None:
-                cost = (cost or 0.0) + batch_cost
-            for (key, _), vector in zip(batch, vectors, strict=True):
-                self._write_cache(key, vector)
-                found[key] = vector
+            # Cada lote grava o próprio cache ao terminar: se um falha, os outros não se perdem.
+            with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
+                futures = [pool.submit(self._embed_batch, start, batch) for start, batch in batches]
+                try:
+                    done = [future.result() for future in futures]
+                except BaseException:
+                    for future in futures:
+                        future.cancel()
+                    raise
+            api_seconds = time.monotonic() - began
+            for (_, batch), (vectors, tokens, batch_cost) in zip(batches, done, strict=True):
+                prompt_tokens += tokens
+                if batch_cost is not None:
+                    cost = (cost or 0.0) + batch_cost
+                for (key, _), vector in zip(batch, vectors, strict=True):
+                    found[key] = vector
         matrix = np.stack([found[key] for key in keys]) if keys else np.empty((0, DIM), np.float32)
         return Embeddings(
             vectors=matrix,
             cached_vectors=cached_vectors,
             api_vectors=len(missing),
-            api_requests=requests,
+            api_requests=len(batches),
             api_seconds=api_seconds,
             prompt_tokens=prompt_tokens,
             cost_usd=cost,
         )
+
+    def _embed_batch(
+        self, offset: int, batch: list[tuple[str, str]]
+    ) -> tuple[list[np.ndarray], int, float | None]:
+        vectors, tokens, cost = self._request([text for _, text in batch], offset)
+        for (key, _), vector in zip(batch, vectors, strict=True):
+            self._write_cache(key, vector)
+        return vectors, tokens, cost
 
     def _key(self, text: str) -> str:
         return hashlib.sha256(f"{self.model}\0{text}".encode()).hexdigest()

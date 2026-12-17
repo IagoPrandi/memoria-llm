@@ -153,6 +153,12 @@ def test_a_question_carries_its_fields_and_stringifies_numeric_answers():
     )
 
 
+def test_a_question_carries_the_question_type_of_the_record():
+    questions = load_dataset(SMALL, answerable=2, abstention=1).questions
+
+    assert {question.question_type for question in questions} == {"knowledge-update"}
+
+
 def test_questions_are_immutable():
     dataset = load_dataset(SMALL, answerable=2, abstention=1)
 
@@ -235,6 +241,8 @@ def test_a_record_of_another_type_outside_the_format_is_a_dataset_error(tmp_path
     "mutate",
     [
         lambda item: item.update(question_id=7),
+        lambda item: item.update(question_type=["knowledge-update"]),
+        lambda item: item.update(question_type=""),
         lambda item: item.update(haystack_dates="2023/05/02 (Tue) 07:15"),
         lambda item: item.update(haystack_dates=[]),
         lambda item: item.update(haystack_session_ids=["a", "b"]),

@@ -25,7 +25,10 @@ CONDITIONS = (AGENT_PLAIN, AGENT, AGENT_CHECKED, FLAT_DATED)
 COMPACTED = "compacted"
 RAW_TRUNCATED = "raw_truncated"
 SCALE_CONDITIONS = (COMPACTED, RAW_TRUNCATED)
-ALL_CONDITIONS = (*CONDITIONS, *SCALE_CONDITIONS)
+# M11.3 (PRD E11): `rag`, a alternativa clássica (BM25 + *embeddings* + RRF) com o mesmo leitor; só
+# roda quando o `eval` a recebe, e exige o extra `rag` e a `OPENROUTER_API_KEY`.
+RAG = "rag"
+ALL_CONDITIONS = (*CONDITIONS, *SCALE_CONDITIONS, RAG)
 # D-E9-5 e D-E9-12: `flat_dated` não roda se a mensagem passa de 200 mil *tokens* estimados.
 FLAT_LIMIT = 200_000
 CHARS_PER_TOKEN = 3  # estimativa conservadora (§5.5): caracteres ÷ 3
@@ -43,6 +46,15 @@ SYSTEM_HISTORY = (
     "sentence with the answer. If the history does not contain the answer, say you don't know. "
     "When the history contradicts itself, the more recent information prevails."
 )
+# D-E11-17 (PRD E11): instrução própria do leitor da `rag`, cujo contexto são trechos de conversa
+# recuperados e mostrados em ordem de data.
+SYSTEM_RAG = (
+    "Answer the user's question using only the conversation excerpts below, retrieved from the "
+    "user's past sessions and shown in date order. Be brief: one short sentence with the answer. "
+    "If the excerpts do not contain the answer, say you don't know. When the excerpts contradict "
+    "each other, the more recent information prevails."
+)
+RAG_HEADER = "Conversation excerpts"
 SCHEMA = {
     "type": "object",
     "properties": {"answer": {"type": "string"}},
@@ -103,19 +115,23 @@ def estimate_tokens(text: str) -> int:
     return tokens_for_chars(len(text))
 
 
-def build_message(question: Question, context: str) -> str:
+def build_message(question: Question, context: str, header: str = "Memories") -> str:
     """Mensagem do leitor: da pergunta só saem `question_date` e `question`."""
     return (
-        f"Today is {question.question_date}.\n\nMemories:\n{context}\n\n"
+        f"Today is {question.question_date}.\n\n{header}:\n{context}\n\n"
         f"Question: {question.question}"
     )
 
 
 def answer_question(
-    client: LLMClient, question: Question, context: str, system: str = SYSTEM
+    client: LLMClient,
+    question: Question,
+    context: str,
+    system: str = SYSTEM,
+    header: str = "Memories",
 ) -> Answer:
-    """Uma chamada ao leitor com o `system` da condição."""
-    message = build_message(question, context)
+    """Uma chamada ao leitor com o `system` e o cabeçalho do contexto da condição."""
+    message = build_message(question, context, header)
     reply = client.complete_json(
         system=system, messages=[{"role": "user", "content": message}], schema=SCHEMA
     )

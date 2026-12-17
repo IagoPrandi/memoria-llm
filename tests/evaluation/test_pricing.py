@@ -9,6 +9,7 @@ def test_the_prices_are_those_of_finding_9():
     assert PRICES_PER_MILLION == {
         "claude-sonnet-5-5": (2.00, 10.00),
         "claude-haiku-5-5": (0.10, 0.50),
+        "qwen/qwen3-embedding-8b": (0.0100, 0.0),  # achado 16 da E11: só entrada
     }
 
 

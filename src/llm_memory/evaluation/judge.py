@@ -3,7 +3,7 @@ diagnóstico da `surface`.
 
 O juiz recebe a pergunta, a resposta esperada, a evidência e as respostas das condições que
 rodaram (quatro, ou menos se uma ficou `not_run`, M9.4.3; até seis com `compacted` e
-`raw_truncated`, M9.5) sob os rótulos `A`, `B`, … (ordem
+`raw_truncated`, M9.5; sete com `rag`, M11.3) sob os rótulos `A`, `B`, … (ordem
 sorteada com semente fixa por pergunta, sem dizer a condição de cada uma). Devolve o rótulo de cada
 condição e `asks_for`: se a pergunta pede o valor atual ou um anterior.
 """
@@ -36,13 +36,14 @@ _ANSWERS = {  # o texto do juiz só muda no número de respostas
     4: "four candidate answers A, B, C and D",
     5: "five candidate answers A, B, C, D and E",
     6: "six candidate answers A, B, C, D, E and F",
+    7: "seven candidate answers A, B, C, D, E, F and G",
 }
-_LETTERS = "abcdef"
+_LETTERS = "abcdefg"
 _LABEL = {"type": "string", "enum": list(LABELS)}
 
 
 def system_for(count: int) -> str:
-    """Texto do juiz para `count` respostas (1 a 6); com quatro é o da E8."""
+    """Texto do juiz para `count` respostas (1 a 7); com quatro é o da E8."""
     return _SYSTEM.format(answers=_ANSWERS[count])
 
 
@@ -85,7 +86,7 @@ def judge_question(client: LLMClient, question: Question, answers: Mapping[str, 
     `ValueError` se `answers` tem condição desconhecida ou nenhuma resposta."""
     conditions = [condition for condition in ALL_CONDITIONS if condition in answers]
     if not conditions or len(conditions) != len(answers):
-        raise ValueError("answers must hold one to six known conditions")
+        raise ValueError("answers must hold one to seven known conditions")
     order = assignment(question.question_id, conditions)
     evidence = "\n".join(f"({turn.session} session) {turn.text}" for turn in question.evidence)
     listed = "\n".join(

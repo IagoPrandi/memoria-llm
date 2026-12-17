@@ -186,6 +186,7 @@ Saída esperada:
 | `LLM_MEMORY_EXTRACTION_MODEL` | não | `claude-haiku-5-5` | Modelo da extração. |
 | `LLM_MEMORY_CONSOLIDATION_MODEL` | não | `claude-sonnet-5-5` | Modelo da `consolidation`. |
 | `LLM_MEMORY_ANSWER_MODEL` | não | `claude-sonnet-5-5` | Modelo que responde no `ask`. |
+| `OPENROUTER_API_KEY` | só para `eval --conditions rag` | — | *Embeddings* da condição `rag`. Mesma regra da `ANTHROPIC_API_KEY` (ambiente, ou o `.env` na raiz do repositório; o ambiente vence). Sem ela, a execução com `rag` é recusada na partida, antes de qualquer chamada paga. O valor nunca aparece em mensagem, resultado, relatório nem cache. |
 
 O `.env` está no `.gitignore`; nunca o versione.
 
@@ -304,6 +305,15 @@ Avaliação, com os arquivos do LongMemEval baixados fora do repositório (opç�
 ```bash
 uv run llm-memory eval longmemeval_oracle.json --out <pasta-fora-do-repositório> \
     --max-cost-usd 1 --limit 5 --haystack longmemeval_s_cleaned.json --distractors 4
+```
+
+A condição `rag` é a recuperação clássica (BM25 e *embeddings* fundidos por RRF, até 20 mil *tokens* de contexto), para comparar com a memória. Ela nunca está nas condições padrão: recebe as mesmas sessões, o mesmo leitor e o mesmo juiz das outras, e só o contexto muda. Exige o extra opcional (`uv sync --extra rag`) e a `OPENROUTER_API_KEY`. Os vetores ficam em cache em `<--out>/rag_cache` e, com `rag`, o resumo traz a comparação pareada: acertos com o intervalo de Wilson de 95%, pares discordantes e o teste exato de McNemar, custo e latência por etapa. Rodada da E11 (o `agent` sempre vai com o `agent_checked`; as perguntas *knowledge-update* saem à parte):
+
+```bash
+uv sync --extra rag
+uv run llm-memory eval longmemeval_m_cleaned.json --out <pasta-fora-do-repositório> \
+    --full-sessions --sample-sessions 170 --question-id <id> --question-id <id> \
+    --conditions rag,agent,agent_checked,flat_dated --max-cost-usd <limite>
 ```
 
 Códigos de saída:

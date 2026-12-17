@@ -203,21 +203,22 @@ def test_the_judge_text_changes_only_in_the_number_of_answers():
 def test_answers_with_no_or_unknown_condition_are_refused_before_any_call(answers):
     client = FakeClient([])
 
-    with pytest.raises(ValueError, match="one to six known conditions"):
+    with pytest.raises(ValueError, match="one to seven known conditions"):
         judge_question(client, make_question(), answers)
 
     assert client.calls == []
 
 
-def test_the_judge_labels_up_to_six_answers_with_the_scale_conditions():
+def test_the_judge_labels_up_to_seven_answers_with_the_scale_conditions_and_rag():
     ran = {name: ANSWERS.get(name, name.upper()) for name in ALL_CONDITIONS}
     order = assignment("q1", ALL_CONDITIONS)
-    labels = ["correct", "wrong", "abstained", "other_version", "correct", "wrong"]
+    labels = ["correct", "wrong", "abstained", "other_version", "correct", "wrong", "correct"]
     client = FakeClient(
         [
             {
                 **{
-                    f"label_{letter}": label for letter, label in zip("abcdef", labels, strict=True)
+                    f"label_{letter}": label
+                    for letter, label in zip("abcdefg", labels, strict=True)
                 },
                 "asks_for": "current",
             }
@@ -227,7 +228,7 @@ def test_the_judge_labels_up_to_six_answers_with_the_scale_conditions():
     verdict = judge_question(client, make_question(), ran)
 
     (call,) = client.calls
-    assert "six candidate answers A, B, C, D, E and F" in call["system"]
-    assert list(call["schema"]["properties"]) == [f"label_{c}" for c in "abcdef"] + ["asks_for"]
+    assert "seven candidate answers A, B, C, D, E, F and G" in call["system"]
+    assert list(call["schema"]["properties"]) == [f"label_{c}" for c in "abcdefg"] + ["asks_for"]
     assert verdict.labels == dict(zip(order, labels, strict=True))
     assert sorted(order) == sorted(ALL_CONDITIONS)

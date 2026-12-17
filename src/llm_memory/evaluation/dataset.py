@@ -75,6 +75,7 @@ class Question:
     abstention: bool
     events: tuple[SessionEvent, ...]  # em ordem de data
     evidence: tuple[EvidenceTurn, ...]  # só para o juiz; nunca entra no contexto do leitor
+    question_type: str = ""  # `question_type` do registro (M11.3: o resumo agrupa por ele)
 
 
 @dataclass(frozen=True)
@@ -286,6 +287,9 @@ def _question(
     session_ids = record["haystack_session_ids"]
     if not isinstance(question_id, str):
         raise DatasetError(f"record {position}: question_id must be a string")
+    question_type = record.get("question_type")
+    if not isinstance(question_type, str) or not question_type:
+        raise DatasetError(f"record {position}: question_type must be a non-empty string")
     if not all(isinstance(value, list) for value in (dates, sessions, session_ids)):
         raise DatasetError(f"record {position}: the haystack fields must be lists")
     if not (len(dates) == len(sessions) == len(session_ids)) or not dates:
@@ -337,6 +341,7 @@ def _question(
         abstention=question_id.endswith(ABSTENTION_SUFFIX),
         events=events,
         evidence=evidence,
+        question_type=question_type,
     )
 
 
