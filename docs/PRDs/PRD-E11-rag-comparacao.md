@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.5 e M11.7 aprovadas pelo responsável** (18/12/2026): 50 perguntas (49 respondidas); nas 43 inéditas, `agent_checked` 36 × `rag` 30 (p = 0,031) e `flat_dated` 29; excesso estimado de ≈ US$ 0,7 na rodada 1 aceito. Próximo: M11.6 (encerramento, sem a rodada em Sonnet). Antes: **M11.7 entregue, aguardando aprovação** (18/12/2026). |
+| Status | **M11.6 (encerramento) entregue, aguardando a assinatura da Definition of Done** (18/12/2026): suíte completa verde, nenhuma credencial no histórico; rodada em Sonnet não feita (D-E11-12). Antes: **M11.5 e M11.7 aprovadas pelo responsável** (18/12/2026). |
 
 ---
 
@@ -307,15 +307,15 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 
 **Submilestones**
 
-- [ ] **M11.6.1** — `eval` real nas mesmas 20 perguntas com a `consolidation` em Sonnet (`agent_checked` e `flat_dated`; o `rag` não depende da `consolidation` e reaproveita a rodada 1), em pasta própria, com o teto de D-E11-8
+- [ ] **M11.6.1** — `eval` real nas mesmas 20 perguntas com a `consolidation` em Sonnet (`agent_checked` e `flat_dated`; o `rag` não depende da `consolidation` e reaproveita a rodada 1), em pasta própria, com o teto de D-E11-8 ***Não feito** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
 - [ ] **M11.6.2** — Comparação Haiku × Sonnet na memória (pares discordantes, custo, latência) e do `rag` com ambas, em §2.4
 - [ ] **M11.6.3** — Encerramento: Definition of Done, PRD mãe, merge `--no-ff` e tag
 
 **Critérios de aprovação**
 
-- [ ] 20 perguntas com `agent_checked` e `flat_dated` em Sonnet respondidas e julgadas, ou o motivo de cada falta registrado.
-- [ ] Gasto total das duas rodadas dentro do teto de D-E11-8.
-- [ ] Suíte completa verde no Windows; CI verde.
+- [ ] 20 perguntas com `agent_checked` e `flat_dated` em Sonnet respondidas e julgadas, ou o motivo de cada falta registrado. ***Não feito** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
+- [ ] Gasto total das duas rodadas dentro do teto de D-E11-8. *rodada 1 ≈ US$ 14,2 contra 13,50, risco aceito pelo responsável (18/12/2026, achado 24); ampliação ≈ US$ 18,6 contra 20 (D-E11-11)*
+- [ ] Suíte completa verde no Windows; CI verde. *`uv run pytest -q` (com os lentos), `ruff check`, `ruff format --check`; sem CI no projeto (D23)*
 - [ ] Definition of Done (§8) assinada pelo responsável.
 
 ### Resumo e sequência
@@ -333,12 +333,12 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 
 ## 8. Definition of Done da E11
 
-- [ ] Todos os critérios de M11.1–M11.6 marcados, com evidência (a M11.6.1 e a M11.6.2 só se a rodada em Sonnet for autorizada).
-- [ ] A condição `rag` usa só o 1º estágio do notebook, com os parâmetros medidos; nenhum *rerank*.
-- [ ] As condições existentes do `eval` dão os mesmos resultados de antes.
-- [ ] Resultado de 20 perguntas registrado com pares discordantes, intervalos, custo e latência por condição, e a limitação do tamanho da amostra dita junto; lista de 50 e comando da ampliação documentados.
-- [ ] Nenhuma credencial no código, na configuração, em log, relatório, cache ou histórico git.
-- [ ] Documentação suficiente para repetir o ensaio sem contexto adicional.
+- [ ] Todos os critérios de M11.1–M11.6 marcados, com evidência (a M11.6.1 e a M11.6.2 só se a rodada em Sonnet for autorizada). *M11.1 a M11.5 e M11.7 aprovadas; M11.6.1 e M11.6.2 não feitas (rodada em Sonnet não autorizada)*
+- [ ] A condição `rag` usa só o 1º estágio do notebook, com os parâmetros medidos; nenhum *rerank*. *`test_the_notebook_parameters_do_not_change`; *chunking* por rodada (D-E11-4 revista) e BM25 só com score > 0 (D-E11-15) são as diferenças decididas*
+- [ ] As condições existentes do `eval` dão os mesmos resultados de antes. *`test_conditions_without_rag_have_the_same_results_with_or_without_it_beside_them`*
+- [ ] Resultado de 20 perguntas registrado com pares discordantes, intervalos, custo e latência por condição, e a limitação do tamanho da amostra dita junto; lista de 50 e comando da ampliação documentados. *§2.4 (20 e 50 perguntas), §2.3 (lista), README (comando)*
+- [ ] Nenhuma credencial no código, na configuração, em log, relatório, cache ou histórico git. *busca literal das duas chaves: `git log --all -p` 0, arquivos do repositório fora do `.env` (ignorado) 0, pastas da rodada 0*
+- [ ] Documentação suficiente para repetir o ensaio sem contexto adicional. *README (condição `rag`, extra, chave, comando); o paralelismo em processos e os *embeddings* antes (D-E11-18) estão descritos no PRD e no WORKLOG, com scripts descartáveis fora do repositório*
 - [ ] Merge e tag realizados; PRD mãe atualizado.
 
 ## 9. Decisões

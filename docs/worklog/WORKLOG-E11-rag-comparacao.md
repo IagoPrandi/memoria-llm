@@ -4,6 +4,23 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11: M11.6 (encerramento) — entregue, aguarda a Definition of Done
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.6 entregue; DoD aguarda assinatura`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§7 M11.6, §8), `modelo-worklog.md` (§5).
+
+| Item | Registro |
+|---|---|
+| Suíte completa | `uv run pytest -q` com os lentos: 1.533 passaram, 87 s, cobertura 99,62%; `ruff check` e `ruff format --check` limpos |
+| Credenciais | Busca literal das duas chaves (73 e 106 caracteres, sem exibir): `git log --all -p` 0 ocorrências; arquivos do repositório fora do `.env` 0; `.env` ignorado pelo git |
+| M11.6.1 e M11.6.2 | Não feitas: rodada em Sonnet não autorizada (D-E11-12); no lugar, ampliação a 50 em Haiku (M11.7) |
+| CI | Não há (D23) |
+
+Pendente: assinatura da Definition of Done pelo responsável; depois, merge `--no-ff` em `feat/memoria-llm` e tag `e11-rag-comparacao`.
+
+---
+
 ## 18/12/2026 — E11: M11.5 e M11.7 aprovadas
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.5 e M11.7 aprovadas`, sem push (não pedido).
