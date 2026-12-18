@@ -1,5 +1,6 @@
 """Servidor MCP (PRD E4, §5.5, M4.3): `Client` do SDK em memória, `FakeClient`, rede bloqueada."""
 
+import dataclasses
 import hashlib
 import socket
 import time
@@ -495,6 +496,8 @@ class SlowLinks:
 
 
 def test_two_simultaneous_ingest_events_never_duplicate_a_decision_nor_fail(config):
+    # os clientes falsos se escolhem pelo modelo: os dois estágios precisam de nomes distintos
+    config = dataclasses.replace(config, consolidation_model="modelo-consolidacao")
     seed(config, OLD)
     server = build_server(
         config,

@@ -97,7 +97,7 @@ def test_ingest_passes_source_and_occurred_at_and_the_configured_model(
 
     assert code == 0
     # extração com o modelo dela; o 2.º cliente, o da `consolidation` (padrão da configuração)
-    assert models == ["modelo-x", "claude-sonnet-5-5"]
+    assert models == ["modelo-x", "claude-haiku-5-5"]
     with Store.open(Layout(valid_home)) as store:
         row = store.db.conn.execute("SELECT occurred_at, source FROM events").fetchone()
     assert tuple(row) == ("2026-01-02", "chat")

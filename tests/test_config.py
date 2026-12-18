@@ -382,7 +382,7 @@ CONSOLIDATION_VAR = "LLM_MEMORY_CONSOLIDATION_MODEL"
 def test_consolidation_model_defaults_to_sonnet(tmp_path, repo):
     result = load({HOME_VAR: str(tmp_path / "dados")}, repo_root=repo)
 
-    assert result.consolidation_model == "claude-sonnet-5-5"
+    assert result.consolidation_model == "claude-haiku-5-5"  # D18 alterada em 18/12/2026
 
 
 def test_consolidation_model_comes_from_its_own_variable(tmp_path, repo):
@@ -401,7 +401,7 @@ def test_the_two_model_variables_are_independent(tmp_path, repo):
 
     assert (result.extraction_model, result.consolidation_model) == (
         "claude-x-1",
-        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
     )
 
 
@@ -531,7 +531,7 @@ def test_the_key_value_is_never_printed(tmp_path, capsys):
 
 
 def test_load_models_does_not_need_the_home_variable():
-    assert load_models({}) == ("claude-haiku-5-5", "claude-sonnet-5-5")
+    assert load_models({}) == ("claude-haiku-5-5", "claude-haiku-5-5")
 
 
 def test_load_models_reads_the_two_model_variables():
@@ -547,7 +547,7 @@ def test_load_models_reads_the_process_environment_by_default(monkeypatch):
     monkeypatch.setenv("LLM_MEMORY_EXTRACTION_MODEL", "modelo-env")
     monkeypatch.delenv("LLM_MEMORY_CONSOLIDATION_MODEL", raising=False)
 
-    assert load_models() == ("modelo-env", "claude-sonnet-5-5")
+    assert load_models() == ("modelo-env", "claude-haiku-5-5")
 
 
 @pytest.mark.parametrize(

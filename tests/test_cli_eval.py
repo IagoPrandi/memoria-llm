@@ -155,9 +155,9 @@ def test_eval_uses_the_configured_models_and_the_flags_for_reader_and_judge(
         return shared
 
     cli.main(eval_argv(dataset_file, out, "--limit", "1"), client_factory=factory, repo_root=repo)
-    assert seen == [  # o juiz padrão é o Sonnet 5.5 (D-E6-7)
+    assert seen == [  # `consolidation` em Haiku (D18 alterada); o juiz padrão é o Sonnet (D-E6-7)
         "claude-haiku-5-5",
-        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
         "claude-sonnet-5-5",
         "claude-sonnet-5-5",
     ]
