@@ -309,13 +309,13 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 
 **Submilestones**
 
-- [ ] **M11.6.1** — `eval` real nas mesmas 20 perguntas com a `consolidation` em Sonnet (`agent_checked` e `flat_dated`; o `rag` não depende da `consolidation` e reaproveita a rodada 1), em pasta própria, com o teto de D-E11-8 ***Não feito** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
-- [ ] **M11.6.2** — Comparação Haiku × Sonnet na memória (pares discordantes, custo, latência) e do `rag` com ambas, em §2.4 ***Não feito** (responsável, 17/12/2026): sem a rodada em Sonnet (M11.6.1)*
+- [ ] **M11.6.1** — `eval` real nas mesmas 20 perguntas com a `consolidation` em Sonnet (`agent_checked` e `flat_dated`; o `rag` não depende da `consolidation` e reaproveita a rodada 1), em pasta própria, com o teto de D-E11-8 ***Pendente, sem autorização** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
+- [ ] **M11.6.2** — Comparação Haiku × Sonnet na memória (pares discordantes, custo, latência) e do `rag` com ambas, em §2.4 ***Pendente, sem autorização** (responsável, 17/12/2026): sem a rodada em Sonnet (M11.6.1)*
 - [x] **M11.6.3** — Encerramento: Definition of Done, PRD mãe, merge `--no-ff` e tag
 
 **Critérios de aprovação**
 
-- [ ] 20 perguntas com `agent_checked` e `flat_dated` em Sonnet respondidas e julgadas, ou o motivo de cada falta registrado. ***Não feito** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
+- [ ] 20 perguntas com `agent_checked` e `flat_dated` em Sonnet respondidas e julgadas, ou o motivo de cada falta registrado. ***Pendente, sem autorização** (responsável, 17/12/2026): rodada em Sonnet não autorizada; no lugar dela, a ampliação a 50 em Haiku (M11.7, D-E11-11); a E11 encerra com a memória medida só com Haiku na `consolidation` (D-E11-12)*
 - [x] Gasto total das duas rodadas dentro do teto de D-E11-8. *rodada 1 ≈ US$ 14,2 contra 13,50, risco aceito pelo responsável (18/12/2026, achado 24); ampliação ≈ US$ 18,6 contra 20 (D-E11-11)*
 - [x] Suíte completa verde no Windows; CI verde. *`uv run pytest -q` (com os lentos), `ruff check`, `ruff format --check`; sem CI no projeto (D23)*
 - [x] Definition of Done (§8) assinada pelo responsável. *18/12/2026: “sim”*
