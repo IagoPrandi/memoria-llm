@@ -74,6 +74,7 @@ def ingest(
         raise NoValidMemoryError(
             extraction.discarded,
             extraction.discard_reasons,
+            extraction.calls,
             extraction.input_tokens,
             extraction.output_tokens,
         )

@@ -14,6 +14,7 @@ from llm_memory.llm import (
     AnthropicClient,
     FakeClient,
     LLMError,
+    LLMRateLimitError,
     LLMReply,
     ToolCall,
     ToolTurn,
@@ -273,6 +274,40 @@ def test_the_sdk_retries_a_rate_limit_twice_before_failing():
         client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
 
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"retry-after": "7"}, 7.0),
+        ({"retry-after": "2.5"}, 2.5),
+        ({}, None),
+        ({"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}, None),
+        ({"retry-after": "-3"}, None),
+    ],
+)
+def test_a_rate_limit_carries_the_retry_after_seconds(headers, expected):
+    body = {"type": "error", "error": {"type": "r", "message": "x"}}
+    client = make_client(lambda request: httpx2.Response(429, json=body, headers=headers))
+
+    with pytest.raises(LLMRateLimitError) as error:
+        client.complete_json(system="s", messages=MESSAGES, schema=SCHEMA)
+
+    assert error.value.retry_after == expected
+    assert str(error.value) == "Anthropic API rate limit reached; try again later"
+    assert isinstance(error.value, LLMError)
+
+
+def test_with_tools_a_rate_limit_carries_the_retry_after_seconds():
+    body = {"type": "error", "error": {"type": "r", "message": "x"}}
+    client = make_client(
+        lambda request: httpx2.Response(429, json=body, headers={"retry-after": "7"})
+    )
+
+    with pytest.raises(LLMRateLimitError) as error:
+        client.complete_with_tools(system="s", messages=MESSAGES, tools=TOOLS)
+
+    assert error.value.retry_after == 7.0
 
 
 def test_fake_client_replies_in_order_and_records_the_calls():

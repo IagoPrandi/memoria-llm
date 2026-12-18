@@ -67,9 +67,10 @@ from llm_memory.evaluation.dataset import (
 )
 from llm_memory.evaluation.judge import LABELS, judge_question
 from llm_memory.evaluation.pricing import cost_usd
+from llm_memory.evaluation.rate_limit import WaitingClient
 from llm_memory.harness import HarnessAnswer, Phase
 from llm_memory.harness import answer as answer_with_harness
-from llm_memory.ingestion.errors import IngestionError
+from llm_memory.ingestion.errors import IngestionError, NoValidMemoryError
 from llm_memory.ingestion.ingest import ingest
 from llm_memory.llm import LLMClient, LLMError
 from llm_memory.storage import Layout, StorageError, Store
@@ -110,6 +111,8 @@ PARAPHRASE_KEYS = ("paraphrase_triggers", "discarded_memories")
 # M9.7 (fix, D-E9-7): `per_event` é, por `event`, o número de `head`s antes de consolidar e o uso e
 # o custo da extração e da consolidação; sem ele não há como medir a meta (a) nem o custo por
 # faixa de `head`s, e um `result.json` sem ele não se mistura nem se migra.
+# `no_memory_events` (achado 23 da E11; igual ao hook da E10, D-E10-14) não entra aqui de propósito:
+# ver `_read_complete`.
 SCALE_KEYS = (
     "session_ids",
     "raw_context",
@@ -177,6 +180,7 @@ def run_eval(
     compact_at: int = COMPACT_AT,
     embedder: EmbedderLike | None = None,
     clock: Callable[[], float] = time.perf_counter,
+    sleep: Callable[[float], None] = time.sleep,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
 ) -> dict:
@@ -197,6 +201,11 @@ def run_eval(
     cliente e o modelo da `consolidation`, e cada resumo confere o teto de custo antes da chamada.
     A `rag` (M11.3) exige `embedder` e usa o mesmo leitor e o mesmo juiz: só o contexto muda; o
     custo dos *embeddings* entra no da pergunta e no teto. `clock` mede as latências (segundos).
+    Achado 23 da E11 (igual ao hook da E10, D-E10-14): uma sessão cuja extração não deixa nenhuma
+    `memory` (`NoValidMemoryError`) não derruba a pergunta; o uso da extração é contado, a sessão
+    vai para `no_memory_events` e não é consolidada. Achado 24 da E11: cada cliente espera o
+    `retry-after` do HTTP 429 (`sleep`, injetável; até `RATE_LIMIT_RETRIES` esperas de no máximo
+    `RATE_LIMIT_MAX_WAIT` s por chamada) e repete a chamada; sem espera possível, o erro sobe.
     """
     if distractors < 0:
         raise EvalError("--distractors must be zero or a positive number")
@@ -237,6 +246,10 @@ def run_eval(
             for q in questions
         ]
     out.mkdir(parents=True, exist_ok=True)
+    clients = {
+        stage: WaitingClient(client, sleep=sleep, progress=progress)
+        for stage, client in clients.items()
+    }
 
     results: dict[str, dict] = {}
     for question in questions:
@@ -335,7 +348,9 @@ def _in_date_order(
 def _read_complete(path: Path, question_id: str) -> dict | None:
     """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido. `EvalError`
     é do formato da E7 (com `succession`), anterior à M8.9 (sem as marcas de
-    paráfrase) ou anterior à E9 (sem `SCALE_KEYS`): o formato não se mistura nem se migra."""
+    paráfrase) ou anterior à E9 (sem `SCALE_KEYS`): o formato não se mistura nem se migra.
+    A falta de `no_memory_events` não é erro: antes do achado 23 da E11 toda sessão sem `memory`
+    derrubava a pergunta, então um `result.json` completo antigo tem zero sessões assim."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):  # ausente, ilegível, truncado ou fora de UTF-8: a refazer
@@ -413,6 +428,7 @@ def _run_question(
         for stage in STAGES
     }
     event_ids: list[int] = []
+    no_memory_events: list[dict] = []
     per_event: list[dict] = []
     memory_ids: list[list[int]] = []
     outcomes = dict.fromkeys(OUTCOMES, 0)
@@ -425,13 +441,35 @@ def _run_question(
                 # os `head`s da memória antes deste `event` (a `memory` nova que a extração cria
                 # ainda não conta): os elegíveis da `consolidation`, que a busca limita
                 heads_before = len(store.heads_list())
-                ingested = ingest(
-                    store,
-                    clients["extraction"],
-                    event.text,
-                    source=event.source,
-                    occurred_at=event.occurred_at,
-                )
+                try:
+                    ingested = ingest(
+                        store,
+                        clients["extraction"],
+                        event.text,
+                        source=event.source,
+                        occurred_at=event.occurred_at,
+                    )
+                except NoValidMemoryError as error:
+                    # achado 23 da E11; igual ao hook da E10 (D-E10-14): nada foi gravado, o uso
+                    # da extração conta, e o `event` segue sem consolidar nem entrar em
+                    # `event_ids`, `memory_ids` e `per_event`
+                    _count(
+                        stages["extraction"], error.calls, error.input_tokens, error.output_tokens
+                    )
+                    no_memory_events.append(
+                        {
+                            "session_id": event.source.removeprefix(SOURCE_PREFIX),
+                            "discarded": error.discarded,
+                            "discard_reasons": list(error.reasons),
+                            **_usage(
+                                error.calls,
+                                error.input_tokens,
+                                error.output_tokens,
+                                models["extraction"],
+                            ),
+                        }
+                    )
+                    continue
                 _count(
                     stages["extraction"],
                     ingested.calls,
@@ -625,6 +663,7 @@ def _run_question(
         "session_ids": [event.source.removeprefix(SOURCE_PREFIX) for event in question.events],
         "raw_context": _raw_context(question),
         "event_ids": event_ids,
+        "no_memory_events": no_memory_events,  # achado 23 da E11; igual ao hook da E10, D-E10-14
         "per_event": per_event,
         "heads": len(heads),
         "memory_ids": memory_ids,
@@ -790,7 +829,11 @@ def _summarize(
     by_stage = {
         stage: sum(result["stages"][stage]["cost_usd"] for result in results) for stage in STAGES
     }
-    events = sum(len(result["event_ids"]) for result in results)
+    # `no_memory_events` (achado 23 da E11): `result.json` anterior à correção não traz a chave, e
+    # antes dela toda sessão sem `memory` derrubava a pergunta, então esses têm zero sessões assim
+    no_memory = sum(len(result.get("no_memory_events", [])) for result in results)
+    # o custo das extrações sem `memory` já está em `stages["extraction"]`: entram na divisão
+    events = sum(len(result["event_ids"]) for result in results) + no_memory
     consolidations = sum(result["stages"]["consolidation"]["calls"] for result in results)
     calls_by_stage = {
         stage: sum(result["stages"][stage]["calls"] for result in results) for stage in STAGES
@@ -873,6 +916,7 @@ def _summarize(
         "refusals": sum(len(result["refusals"]) for result in results),
         "paraphrase_triggers": sum(result["paraphrase_triggers"] for result in results),
         "discarded_memories": sum(result["discarded_memories"] for result in results),
+        "no_memory_events": no_memory,
         "calls": {"total": sum(calls_by_stage.values()), "by_stage": calls_by_stage},
         "compaction": compaction,
         "consolidation_cost_growth": {
@@ -1036,7 +1080,8 @@ def format_summary(summary: dict) -> str:
         + ", ".join(f"{outcome} {count}" for outcome, count in summary["outcomes"].items())
         + f" (refusals: {summary['refusals']})",
         f"Extraction: {summary['paraphrase_triggers']} triggers marked as paraphrase, "
-        f"{summary['discarded_memories']} memories discarded",
+        f"{summary['discarded_memories']} memories discarded, "
+        f"{summary['no_memory_events']} sessions with no memory extracted",
         f"Calls: total {summary['calls']['total']}, "
         + ", ".join(f"{stage} {count}" for stage, count in summary["calls"]["by_stage"].items()),
         "Cost (US$): "

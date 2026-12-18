@@ -5,6 +5,7 @@ cabeçalho, corpo de requisição, chave, nem o texto enviado ou recebido (princ
 """
 
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -21,6 +22,25 @@ SDK_MAX_RETRIES = 2
 
 class LLMError(Exception):
     """Falha da chamada ao LLM; a mensagem é curta e sem conteúdo da conversa."""
+
+
+class LLMRateLimitError(LLMError):
+    """HTTP 429 da Anthropic, depois das tentativas do SDK; `retry_after` são os segundos do
+    cabeçalho `retry-after` (`None` se ausente ou não numérico). Só o `eval` espera por ele
+    (achado 24 da E11); os demais comandos tratam como qualquer `LLMError`."""
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _retry_after(error: anthropic.RateLimitError) -> float | None:
+    """O `retry-after` da resposta em segundos; `None` se falta, não é número ou é negativo."""
+    try:
+        seconds = float(error.response.headers["retry-after"])
+    except (KeyError, ValueError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 @dataclass(frozen=True)
@@ -111,7 +131,9 @@ class AnthropicClient:
                 raise
             raise LLMError(NO_CREDENTIALS) from error
         except anthropic.RateLimitError as error:
-            raise LLMError("Anthropic API rate limit reached; try again later") from error
+            raise LLMRateLimitError(
+                "Anthropic API rate limit reached; try again later", _retry_after(error)
+            ) from error
         except anthropic.APIStatusError as error:
             raise LLMError(f"Anthropic API returned HTTP status {error.status_code}") from error
         except anthropic.APIConnectionError as error:

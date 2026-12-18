@@ -36,6 +36,7 @@ from llm_memory.evaluation.dataset import (
 )
 from llm_memory.evaluation.judge import SYSTEM, assignment
 from llm_memory.evaluation.pricing import PricingError, cost_usd
+from llm_memory.evaluation.rate_limit import RATE_LIMIT_MAX_WAIT, RATE_LIMIT_RETRIES
 from llm_memory.evaluation.run import (
     GROWTH_LIMIT,
     GROWTH_WINDOW,
@@ -50,7 +51,7 @@ from llm_memory.evaluation.run import (
     run_eval,
 )
 from llm_memory.harness import MAX_CHECK_TURNS, MAX_TURNS
-from llm_memory.llm import FakeClient, LLMError, scripted_turn
+from llm_memory.llm import FakeClient, LLMError, LLMRateLimitError, scripted_turn
 from llm_memory.storage import Layout, Store
 from llm_memory.storage.check import check as check_storage
 
@@ -1246,17 +1247,6 @@ def test_the_consolidation_uses_its_model_and_links_decisions_to_ingestion(out):
     assert [(d.linked_by, d.model) for d in found] == [("ingestion", MODELS["consolidation"])] * 2
 
 
-def test_an_event_without_a_valid_memory_is_an_eval_error_with_the_question_id(out):
-    bad = extraction_reply(("The user swims 20 laps.", ["not in the text"]))
-    script = scripts("q1")
-    script["extraction"] = [bad] * 3
-
-    with pytest.raises(EvalError, match="question q1: no valid memory was extracted"):
-        run(make_dataset(make_question()), out, clients_for(script))
-
-    assert not (out / "q1" / RESULT_NAME).exists()
-
-
 def test_a_refused_proposal_stays_pending_and_is_listed_in_refusals(out):
     script = scripts("q1")
     script["consolidation"] = [
@@ -1997,3 +1987,145 @@ def test_resuming_with_other_scale_conditions_is_an_error_that_keeps_the_folder(
     assert total_calls(clients) == 0
     assert read_result(out) == before
     assert set(SCALE_CONDITIONS) == set(SCALE)
+
+
+# --- sessão sem `memory` (achado 23 da E11; igual ao hook da E10, D-E10-14) ------------------
+
+
+def three_session_question() -> Question:
+    middle = SessionEvent("Nothing worth keeping here.", "2023-06-01T10:00:00", "longmemeval:mid")
+    old, new = make_question().events
+    return replace(make_question(), events=(old, middle, new))
+
+
+def test_a_session_with_no_memory_does_not_drop_the_question(out):
+    script = scripts("q1")
+    script["extraction"] = [extraction_reply(OLD), extraction_reply(), extraction_reply(NEW)]
+    clients = clients_for(script)
+
+    summary = run(make_dataset(three_session_question()), out, clients)
+
+    result = read_result(out)
+    assert result["no_memory_events"] == [
+        {
+            "session_id": "mid",
+            "discarded": 0,
+            "discard_reasons": [],
+            "calls": 1,
+            "input_tokens": 100,
+            "output_tokens": 10,
+            "cost_usd": pytest.approx(stage_cost("extraction", 1)),
+        }
+    ]
+    assert result["session_ids"] == ["old", "mid", "new"]
+    assert result["event_ids"] == [1, 2]  # a sessão sem `memory` não grava `event`
+    assert [item["event_id"] for item in result["per_event"]] == [1, 2]
+    assert len(result["memory_ids"]) == 2
+    assert result["stages"]["extraction"]["calls"] == 3  # o uso da extração é contado
+    assert result["stages"]["extraction"]["cost_usd"] == pytest.approx(stage_cost("extraction", 3))
+    assert [len(clients[stage].calls) for stage in STAGES] == [3, 2, 7, 1]  # sem consolidar
+    assert summary["no_memory_events"] == 1
+    # o custo das 3 extrações se divide por 3 sessões (2 com `memory` e 1 sem)
+    assert summary["cost"]["extraction_per_event"] == pytest.approx(stage_cost("extraction", 1))
+    assert "1 sessions with no memory extracted" in format_summary(summary)
+
+
+def test_a_session_whose_memories_were_all_discarded_is_recorded_with_the_reasons(out):
+    bad = {"title": "T", "description": "T", "excerpts": ["not in the text"]}
+    script = scripts("q1")
+    script["extraction"] = [extraction_reply(OLD), {"memories": [bad]}] + [{"memories": [bad]}] * 2
+    script["extraction"] += [extraction_reply(NEW)]
+    clients = clients_for(script)
+
+    run(make_dataset(three_session_question()), out, clients)
+
+    (entry,) = read_result(out)["no_memory_events"]
+    assert entry["session_id"] == "mid"
+    assert entry["discarded"] == 1
+    assert entry["discard_reasons"] == ["excerpts not literal"]
+    assert entry["calls"] == 3
+
+
+def test_a_result_json_without_no_memory_events_is_still_resumed(out):
+    dataset = make_dataset(make_question())
+    run(dataset, out, clients_for(scripts("q1")))
+    path = out / "q1" / RESULT_NAME
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["no_memory_events"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    silent = clients_for({stage: [] for stage in STAGES})
+
+    again = run(dataset, out, silent)
+
+    assert total_calls(silent) == 0
+    assert again["no_memory_events"] == 0
+    assert again["cost"]["extraction_per_event"] == pytest.approx(stage_cost("extraction", 1))
+
+
+# --- espera do `retry-after` (achado 24 da E11) ------------------------------------------------
+
+
+def rate_limited(retry_after):
+    return LLMRateLimitError("Anthropic API rate limit reached; try again later", retry_after)
+
+
+def test_the_eval_waits_for_the_retry_after_and_repeats_the_call(out):
+    script = scripts("q1")
+    script["extraction"].insert(0, rate_limited(3))
+    clients = clients_for(script)
+    waits, messages = [], []
+
+    summary = run(
+        make_dataset(make_question()), out, clients, sleep=waits.append, progress=messages.append
+    )
+
+    assert waits == [3]
+    assert any("rate limit: waiting 3 s" in message for message in messages)
+    assert summary["questions"]["total"] == 1
+    assert len(clients["extraction"].calls) == 3  # a chamada repetida é a mesma
+    assert clients["extraction"].calls[0] == clients["extraction"].calls[1]
+
+
+def test_the_wait_also_covers_the_calls_with_tools(out):
+    script = scripts("q1")
+    script["answer"].insert(0, rate_limited(2))
+    waits = []
+
+    run(make_dataset(make_question()), out, clients_for(script), sleep=waits.append)
+
+    assert waits == [2]
+
+
+@pytest.mark.parametrize("retry_after", [None, RATE_LIMIT_MAX_WAIT + 1])
+def test_a_rate_limit_without_a_usable_retry_after_is_an_eval_error(out, retry_after):
+    script = scripts("q1")
+    script["extraction"].insert(0, rate_limited(retry_after))
+    waits = []
+
+    with pytest.raises(EvalError, match="question q1: Anthropic API rate limit reached"):
+        run(make_dataset(make_question()), out, clients_for(script), sleep=waits.append)
+
+    assert waits == []
+
+
+def test_after_five_waits_the_sixth_rate_limit_is_an_eval_error(out):
+    script = scripts("q1")
+    script["extraction"][:0] = [rate_limited(1)] * (RATE_LIMIT_RETRIES + 1)
+    clients = clients_for(script)
+    waits = []
+
+    with pytest.raises(EvalError, match="rate limit reached"):
+        run(make_dataset(make_question()), out, clients, sleep=waits.append)
+
+    assert waits == [1] * RATE_LIMIT_RETRIES
+    assert len(clients["extraction"].calls) == RATE_LIMIT_RETRIES + 1
+
+
+def test_the_wait_happens_below_the_consolidation_so_its_llm_error_is_never_reached(out):
+    script = scripts("q1")
+    script["consolidation"].insert(0, rate_limited(4))
+    waits = []
+
+    run(make_dataset(make_question()), out, clients_for(script), sleep=waits.append)
+
+    assert waits == [4]

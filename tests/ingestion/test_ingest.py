@@ -158,7 +158,7 @@ def test_all_memories_discarded_save_nothing(store):
     assert counts(store) == (0, 0, 0, 0)
     assert error.value.discarded == 1
     assert error.value.reasons == ("excerpts not literal",)
-    assert (error.value.input_tokens, error.value.output_tokens) == (300, 30)
+    assert (error.value.calls, error.value.input_tokens, error.value.output_tokens) == (3, 300, 30)
     assert str(error.value) == (
         "no valid memory was extracted; nothing was saved; 1 discarded: excerpts not literal"
     )
