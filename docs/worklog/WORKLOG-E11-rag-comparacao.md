@@ -4,6 +4,29 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11: correção da contagem de abstenção (fix) — entregue
+
+**Branch:** `e11/rag-comparacao`, sem commit (o orquestrador faz o `fix(e11)`).
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§2.4), `comparison.py`, `judge.py`, `test_comparison.py`.
+
+**Implementação:** subagente Sonnet, esforço medium.
+
+**Defeito:** o `comparison.py` contava acerto só com `label == "correct"`. Nas perguntas de abstenção (`_abs`) a resposta certa é abster-se (o juiz rotula "abstained"); as 3 das 43 inéditas (`0862e8bf_abs`, `bc8a6e93_abs`, `19b5f2b3_abs`) tiveram "abstained" nas quatro condições e contaram como erro em todas.
+
+**Regra:** acerto = `correct`, ou pergunta de abstenção com `abstained`; função única `_is_correct(result, condition)`, usada nos acertos, Wilson, acertos por tipo, pares/McNemar, custo por acerto e estrato visto. Resumo legado do `run.py` e juiz não mudaram.
+
+| Item | Registro |
+|---|---|
+| Testes | Novo `test_an_abstention_question_answered_with_abstained_counts_as_correct` (acertos, Wilson, por tipo, pares e custo por acerto; "abstained" em respondível e "wrong" em `_abs` não contam); `make_result` ganhou `is_abstention` |
+| Mutação | 1: regra antiga (só "correct"): morta; restaurado |
+| Suíte | `ruff` limpo; 1.520 passaram, 14 lentos fora, cobertura 99,62% |
+| Resumo regerado | `llm-memory eval` nas 49 sobre `rodada1_haiku`: as 49 "already complete, skipped", nenhuma chamada paga |
+
+**Números novos (43 inéditas):** `agent` 40, `agent_checked` 39, `flat_dated` 32, `rag` 33 (antes 37, 36, 29, 30). `rag` × `agent_checked`: ambos 33, só `rag` 0, só `agent_checked` 6, nenhum 4, p = 0,031. `rag` × `flat_dated`: ambos 27, 6 e 5, nenhum 5, p = 1,0. Nas 17 inéditas da rodada 1: `rag` 12, `agent` 15, `agent_checked` 15, `flat_dated` 12; pares 0×3 (p = 0,25) e 2×2 (p = 1,0). Pares discordantes e p inalterados; só "ambos" e "nenhum" mudaram.
+
+---
+
 ## 18/12/2026 — E11: M11.6 (encerramento) — entregue, aguarda a Definition of Done
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.6 entregue; DoD aguarda assinatura`, sem push (não pedido).

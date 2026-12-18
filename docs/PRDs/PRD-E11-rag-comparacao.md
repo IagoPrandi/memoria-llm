@@ -93,25 +93,27 @@ Fonte: as 20 primeiras da lista, 170 sessões, só BM25 (sem custo), com as fun�
 
 Rodada 1 com `consolidation` e extração em Haiku, leitor e juiz em Sonnet, 20 perguntas, todas respondidas e julgadas nas quatro condições. Descritivo (D-E11-9). As 17 inéditas incluem `gpt4_2ba83207` e excluem as 3 *knowledge-update* já vistas (D-E11-13).
 
+*fix(e11), 18/12/2026:* abstenção correta ("abstained" em pergunta `_abs`) passou a contar como acerto; antes as 3 contavam como erro em todas as condições; pares discordantes inalterados. Vale para os dois blocos desta seção.
+
 | Condição (17 inéditas) | Acertos | Wilson 95% | Custo por resposta | Custo por acerto | Total sem / com construção (US$) | Latência da resposta: mediana / p90 (s) |
 |---|---|---|---|---|---|---|
-| `rag` | 11 | 41,3 a 82,7% | 0,042 | 0,065 | 0,72 / 0,72 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
-| `agent_checked` | 14 | 59,0 a 93,8% | 0,068 | 0,082 (com construção 0,458) | 1,15 / 6,41 | leitor 6,04 / 14,97 |
-| `flat_dated` | 11 | 41,3 a 82,7% | 0,137 | 0,211 (com construção 0,690) | 2,32 / 7,59 | leitor 1,76 / 3,43 |
-| `agent` (fora da comparação, D-E11-16) | 14 | 59,0 a 93,8% | 0,035 | 0,042 (com construção 0,418) | 0,59 / 5,85 | dentro do `agent_checked` |
+| `rag` | 12 | 46,9 a 86,7% | 0,042 | 0,060 | 0,72 / 0,72 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
+| `agent_checked` | 15 | 65,7 a 96,7% | 0,068 | 0,077 (com construção 0,427) | 1,15 / 6,41 | leitor 6,04 / 14,97 |
+| `flat_dated` | 12 | 46,9 a 86,7% | 0,137 | 0,194 (com construção 0,632) | 2,32 / 7,59 | leitor 1,76 / 3,43 |
+| `agent` (fora da comparação, D-E11-16) | 15 | 65,7 a 96,7% | 0,035 | 0,040 (com construção 0,390) | 0,59 / 5,85 | dentro do `agent_checked` |
 
-Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 11, só `rag` 0, só `agent_checked` 3, nenhum 3, p = 0,25. `rag` × `flat_dated`: ambos 9, só `rag` 2, só `flat_dated` 2, nenhum 4, p = 1,0. *Knowledge-update* (3, vistas): 3 de 3 nas quatro condições. A recuperação do `rag` é a da fase 1 (16 inéditas) e do piloto (`gpt4_2ba83207`), D-E11-18; nas 20, mediana 71,6 s e p90 85,0 s, com 2 pedidos simultâneos. Leitura permitida por 20 perguntas (achado 9): só diferenças de cerca de 30 pontos são detectáveis; aqui a de 3 acertos entre `agent_checked` e `rag` (p = 0,25) não se distingue de acaso. *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json`*
+Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 12, só `rag` 0, só `agent_checked` 3, nenhum 2, p = 0,25. `rag` × `flat_dated`: ambos 10, só `rag` 2, só `flat_dated` 2, nenhum 3, p = 1,0. *Knowledge-update* (3, vistas): 3 de 3 nas quatro condições. A recuperação do `rag` é a da fase 1 (16 inéditas) e do piloto (`gpt4_2ba83207`), D-E11-18; nas 20, mediana 71,6 s e p90 85,0 s, com 2 pedidos simultâneos. Leitura permitida por 20 perguntas (achado 9): só diferenças de cerca de 30 pontos são detectáveis; aqui a de 3 acertos entre `agent_checked` e `rag` (p = 0,25) não se distingue de acaso. *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json`*
 
 **Resultado das 50 (17/12/2026)** (execução de 17 a 18/12/2026; 49 de 50 respondidas e julgadas: falta `603deb26`, *knowledge-update*, extração falhou 5 vezes com “no valid memory was extracted”). As 43 inéditas são as 17 da rodada 1 e 26 novas; *knowledge-update* à parte (6 de 7).
 
 | Condição (43 inéditas) | Acertos | Wilson 95% | Custo por resposta | Custo por acerto | Total sem / com construção (US$) | Latência: mediana / p90 (s) |
 |---|---|---|---|---|---|---|
-| `rag` | 30 | 54,9 a 81,4% | 0,042 | 0,060 | 1,81 / 1,81 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
-| `agent_checked` | 36 | 70,0 a 91,9% | 0,059 | 0,071 (com construção 0,438) | 2,55 / 15,76 | leitor 6,03 / 10,19 |
-| `flat_dated` | 29 | 52,5 a 79,5% | 0,137 | 0,204 (com construção 0,659) | 5,90 / 19,11 | leitor 1,66 / 3,27 |
-| `agent` (fora da comparação, D-E11-16) | 37 | 72,7 a 93,4% | 0,029 | 0,034 (com construção 0,391) | 1,26 / 14,47 | dentro do `agent_checked` |
+| `rag` | 33 | 62,3 a 86,8% | 0,042 | 0,055 | 1,81 / 1,81 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
+| `agent_checked` | 39 | 78,4 a 96,3% | 0,059 | 0,066 (com construção 0,404) | 2,55 / 15,76 | leitor 6,03 / 10,19 |
+| `flat_dated` | 32 | 59,8 a 85,1% | 0,137 | 0,185 (com construção 0,597) | 5,90 / 19,11 | leitor 1,66 / 3,27 |
+| `agent` (fora da comparação, D-E11-16) | 40 | 81,4 a 97,6% | 0,029 | 0,031 (com construção 0,362) | 1,26 / 14,47 | dentro do `agent_checked` |
 
-Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 30, só `rag` 0, só `agent_checked` 6, nenhum 7, p = 0,031. `rag` × `flat_dated`: ambos 24, só `rag` 6, só `flat_dated` 5, nenhum 8, p = 1,0. *Knowledge-update* (6 de 7, vistas): 5 de 6 nas quatro condições. Latência do `rag` (recuperação = fase 1 + cálculo local, 2 perguntas em paralelo): fase 1 da rodada 2 (30 perguntas, 18 min, 43.331 vetores da API, 0 do cache, 690 pedidos, 13,2 milhões de *tokens*, US$ 0,132) mediana 69,5 s e p90 89,3 s; nas 43 inéditas (fase 1 das duas rodadas e piloto) mediana 68,4 s e p90 85,9 s. Leitura permitida por 50 perguntas (achado 9): detectam-se diferenças de cerca de 15 pontos; a de 6 acertos entre `agent_checked` e `rag` (14 pontos, p = 0,031, sem correção para comparações múltiplas) fica na borda do detectável, e o resultado continua descritivo (D-E11-9). *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json` e `m11_7_fase1_latencia.json` do rascunho*
+Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 33, só `rag` 0, só `agent_checked` 6, nenhum 4, p = 0,031. `rag` × `flat_dated`: ambos 27, só `rag` 6, só `flat_dated` 5, nenhum 5, p = 1,0. *Knowledge-update* (6 de 7, vistas): 5 de 6 nas quatro condições. Latência do `rag` (recuperação = fase 1 + cálculo local, 2 perguntas em paralelo): fase 1 da rodada 2 (30 perguntas, 18 min, 43.331 vetores da API, 0 do cache, 690 pedidos, 13,2 milhões de *tokens*, US$ 0,132) mediana 69,5 s e p90 89,3 s; nas 43 inéditas (fase 1 das duas rodadas e piloto) mediana 68,4 s e p90 85,9 s. Leitura permitida por 50 perguntas (achado 9): detectam-se diferenças de cerca de 15 pontos; a de 6 acertos entre `agent_checked` e `rag` (14 pontos, p = 0,031, sem correção para comparações múltiplas) fica na borda do detectável, e o resultado continua descritivo (D-E11-9). *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json` e `m11_7_fase1_latencia.json` do rascunho*
 
 ## 3. Escopo
 
