@@ -19,9 +19,8 @@ Events, triggers and memories in the depths never change, which guarantees conti
     - [Storage and integrity](#storage-and-integrity)
     - [Code layout](#code-layout)
   - [Benchmark results](#benchmark-results)
-    - [Small datasets (≈ 13 sessions per question)](#small-datasets--13-sessions-per-question)
     - [Large history (170 sessions, ≈ 600k *tokens* per question)](#large-history-170-sessions--600k-tokens-per-question)
-    - [Cost](#cost)
+    - [Memory versus `rag` (170 sessions, 43 unseen questions)](#memory-versus-rag-170-sessions-43-unseen-questions)
   - [Requirements](#requirements)
   - [Installation](#installation)
   - [Configuration](#configuration)
@@ -70,7 +69,7 @@ flowchart LR
 ```
 
 1. **`ingestion`** (Claude Haiku 5.5): extracts 0 to N `memory` items from each `event`. Code verifies that each `excerpt` appears literally in the text. Each new `memory` becomes a `pending` `head`.
-2. **`consolidation`** (Claude Sonnet 5.5): compares the new `title` with the `head`s and decides on an outcome, recorded in one transaction together with the decision log. It runs after every `ingest` and on demand; an LLM error leaves the `memory` `pending`.
+2. **`consolidation`** (Claude Haiku 5.5): compares the new `title` with the `head`s and decides on an outcome, recorded in one transaction together with the decision log. It runs after every `ingest` and on demand; an LLM error leaves the `memory` `pending`.
 
    | Outcome | Effect |
    |---|---|
@@ -126,17 +125,7 @@ claude-code/        Claude Code package (local marketplace and `llm-memory` plug
 
 ## Benchmark results
 
-Measured on [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (*cleaned* version), with Claude Sonnet 5.5 as the judge.
-
-**Conditions compared:** `agent_checked` is the memory (reading through the MCP tools and verification, as in `llm-memory ask`); `flat_dated` brings all extracted memories, dated and without a tree; `compacted` brings the raw history summarized before it exceeds 150k *tokens*; `raw_truncated` brings only the most recent sessions that fit in 150k *tokens*.
-
-### Small datasets (≈ 13 sessions per question)
-
-| Questions | `flat_dated` | memory (`agent_checked`) |
-|---|---|---|
-| 14 questions | 14 | 14 |
-| 8 *multi-session* | 7 | 7 |
-| 15 unseen, 3 types | 14 | **15** |
+Measured on [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (*cleaned* version), with Claude Sonnet 5.5 as the judge. Conditions: `agent_checked` is the memory (as in `llm-memory ask`); `flat_dated` brings all extracted memories, dated and without a tree; `compacted` brings the raw history summarized; `raw_truncated` brings the most recent sessions that fit in 150k *tokens*; `rag` is classic retrieval (BM25 and embeddings fused by RRF, 20k *tokens*, no *rerank*).
 
 ### Large history (170 sessions, ≈ 600k *tokens* per question)
 
@@ -146,15 +135,29 @@ Measured on [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval
 | *Tokens* read per answer | 13k to 34k | 65k to 69k | 13k to 105k | ≈ 150k |
 | Cost per answer (US$) | **0.047** | 0.136 | 0.093 | 0.301 |
 
-### Cost
+### Memory versus `rag` (170 sessions, 43 unseen questions)
 
-| Item | Estimate (US$) |
-|---|---|
-| Recording one Claude Code session (extraction and `consolidation`) | ≈ 0.011, growing with the number of `head`s |
-| `consolidation` per session, with 601 to 900 `head`s | ≈ 0.011 (up to 60 `head`s: 0.004) |
-| Building the memory of 170 sessions | ≈ 1.8 (one time) |
-| Answering one question with the memory | ≈ 0.047 |
-| Reading through the `memoria` subagent in Claude Code | 0 (runs on the Claude Code plan) |
+Same reader and judge for all; extraction and `consolidation` in Haiku. Details: [PRD-E11-rag-comparacao.md](docs/PRDs/PRD-E11-rag-comparacao.md), section 2.4.
+
+| Condition | Correct (of 43) | Wilson 95% | *Tokens* read | Cost per answer (US$) | Total, without / with build (US$) | Latency, median |
+|---|---|---|---|---|---|---|
+| memory (`agent_checked`) | **39** | 78.4 to 96.3% | 27,580 | 0.059 | 2.55 / 15.76 | reading 6.0 s |
+| `rag` | 33 | 62.3 to 86.8% | 20,670 | 0.042 | 1.81 / 1.81 | retrieval 68.4 s*, reading 1.4 s |
+| `flat_dated` | 32 | 59.8 to 85.1% | 68,383 | 0.137 | 5.90 / 19.11 | reading 1.7 s |
+
+\* Almost all of it is embedding the sessions: the `eval` rebuilds the index for each question.
+
+Memory × `rag`: 6 discordant pairs, all in favor of the memory (exact McNemar p = 0.031, no correction for multiple comparisons). `rag` × `flat_dated`: tie. Descriptive result: 43 questions detect differences of about 15 points, and the Sonnet `consolidation` round was not done.
+
+**Lifecycle estimate** (170 sessions, 500 questions; calculation, not measurement):
+
+| Total (US$) | Memory | `rag` | `flat_dated` |
+|---|---|---|---|
+| Build | ≈ 0.31 | ≈ 0.005 | ≈ 0.31 |
+| 500 answers | 29.5 | 21 | 68.5 |
+| **Total** | **≈ 30** | **≈ 21** | **≈ 69** |
+
+The cost of `flat_dated` grows with the history. **Not measured:** time to build the memory, time of an incremental `rag`, and comparison with `compacted` in this round.
 
 ## Requirements
 
@@ -184,7 +187,7 @@ Expected output:
 | `LLM_MEMORY_HOME` | yes, except for `eval` | — | Absolute path of the data folder (`memory.db`), outside the repository. |
 | `ANTHROPIC_API_KEY` | yes, to call the API | — | Read from the environment or from the `.env` at the repository root (`ANTHROPIC_API_KEY=...`); the environment wins. The value never appears in any message. |
 | `LLM_MEMORY_EXTRACTION_MODEL` | no | `claude-haiku-5-5` | Extraction model. |
-| `LLM_MEMORY_CONSOLIDATION_MODEL` | no | `claude-sonnet-5-5` | `consolidation` model. |
+| `LLM_MEMORY_CONSOLIDATION_MODEL` | no | `claude-haiku-5-5` | `consolidation` model. |
 | `LLM_MEMORY_ANSWER_MODEL` | no | `claude-sonnet-5-5` | Model that answers in `ask`. |
 | `OPENROUTER_API_KEY` | only for `eval --conditions rag` | — | Embeddings of the `rag` condition. Same rule as `ANTHROPIC_API_KEY` (environment, or the `.env` at the repository root; the environment wins). Without it the `rag` run is refused at the start, before any paid call. The value never appears in any message, result, report or cache. |
 
@@ -299,22 +302,6 @@ uv run llm-memory check
 ```
 
 The `serve` server comes already registered by the plugin; without an API key, only `ingest_event` fails. It does not perform the `ask` verification.
-
-Evaluation, with the LongMemEval files downloaded outside the repository (options in `--help`):
-
-```bash
-uv run llm-memory eval longmemeval_oracle.json --out <folder-outside-the-repository> \
-    --max-cost-usd 1 --limit 5 --haystack longmemeval_s_cleaned.json --distractors 4
-```
-
-The `rag` condition is the classic retrieval (BM25 and embeddings fused by RRF, up to 20 thousand *tokens* of context), to compare with the memory. It is never in the default conditions: it gets the same sessions, the same reader and the same judge as the others, and only the context changes. It needs the optional extra (`uv sync --extra rag`) and `OPENROUTER_API_KEY`. The vectors are cached in `<--out>/rag_cache`, and with `rag` the summary adds the paired comparison: correct answers with the 95% Wilson interval, discordant pairs and the exact McNemar test, cost and latency per stage. Round of E11 (`agent` always goes with `agent_checked`; the *knowledge-update* questions are reported apart):
-
-```bash
-uv sync --extra rag
-uv run llm-memory eval longmemeval_m_cleaned.json --out <folder-outside-the-repository> \
-    --full-sessions --sample-sessions 170 --question-id <id> --question-id <id> \
-    --conditions rag,agent,agent_checked,flat_dated --max-cost-usd <limit>
-```
 
 Exit codes:
 
