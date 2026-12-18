@@ -66,12 +66,15 @@ def entry(label, cost, tokens, reader, *, status=ANSWERED, retrieval=None, embed
     return data
 
 
-def make_result(question_id, question_type, labels, rag_embeddings, retrieval, reader):
+def make_result(
+    question_id, question_type, labels, rag_embeddings, retrieval, reader, *, abstention=False
+):
     """`labels` = (agent_checked, flat_dated, rag); `None` no `flat_dated` é `not_run`."""
     checked, flat, rag = labels
     return {
         "question_id": question_id,
         "question_type": question_type,
+        "is_abstention": abstention,
         "stages": {
             "extraction": {"cost_usd": 3e-5},
             "consolidation": {"cost_usd": 6e-4},
@@ -188,6 +191,30 @@ def test_cost_per_answer_per_correct_answer_and_the_totals_with_and_without_the_
     assert flat["total"]["with_construction"] == pytest.approx(0.0012 + 4 * 6.3e-4)
     assert flat["cost_per_correct"]["with_construction"] == pytest.approx(0.00372)
     assert comparison["main"]["judge_cost"] == pytest.approx(5 * 1.5e-5)
+
+
+def test_an_abstention_question_answered_with_abstained_counts_as_correct():
+    A = "abstained"
+    results = [  # rótulos: (agent_checked, flat_dated, rag)
+        make_result("a1_abs", TEMPORAL, (A, W, A), 0.001, 1.0, 1.0, abstention=True),
+        make_result("a2_abs", TEMPORAL, (W, A, W), 0.001, 1.0, 1.0, abstention=True),  # errada
+        make_result("r1", TEMPORAL, (A, C, A), 0.001, 1.0, 1.0),  # respondível: abstenção é erro
+    ]
+    main = build(results, CONDITIONS)["main"]
+    conditions = main["conditions"]
+
+    # rag: a1_abs certa, a2_abs "wrong", r1 "abstained" sem ser de abstenção
+    assert conditions[RAG]["correct"] == 1
+    assert conditions[RAG]["wilson"] == pytest.approx(wilson(1, 3))
+    assert conditions[RAG]["cost_per_correct"]["without_construction"] == pytest.approx(
+        conditions[RAG]["total"]["without_construction"]
+    )
+    assert conditions[AGENT_CHECKED]["correct"] == 1  # a1_abs; r1 "abstained" não conta
+    assert conditions[FLAT_DATED]["correct"] == 2  # a2_abs "abstained" e r1 "correct"
+    assert main["by_type"][TEMPORAL][RAG] == {"answered": 3, "correct": 1}
+    # rag × flat_dated: só o rag a1_abs; só o flat a2_abs e r1; nenhuma das duas, nenhuma
+    pair = main["pairs"]["rag_vs_flat_dated"]
+    assert (pair["both"], pair["only_first"], pair["only_second"], pair["neither"]) == (0, 1, 2, 0)
 
 
 def test_latency_has_median_and_p90_per_stage_and_leaves_the_cached_retrieval_out(comparison):

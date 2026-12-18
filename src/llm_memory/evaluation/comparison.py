@@ -25,6 +25,7 @@ from llm_memory.evaluation.dataset import KNOWLEDGE_UPDATE
 
 ANSWERED = "answered"
 CORRECT = "correct"
+ABSTAINED = "abstained"
 Z_95 = 1.96
 # Condições que usam a memória construída por pergunta (extração e `consolidation`); só elas têm
 # custo de construção. A `compacted` tem o dos resumos; `raw_truncated` e `rag` não têm.
@@ -71,6 +72,12 @@ def _mean(values: Sequence[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
+def _is_correct(result: Mapping, condition: str) -> bool:
+    """Acerto: rótulo `correct` ou, na pergunta de abstenção, `abstained` (a resposta certa)."""
+    label = result["conditions"][condition]["label"]
+    return label == CORRECT or (result["is_abstention"] and label == ABSTAINED)
+
+
 def _answer_cost(entry: Mapping) -> float:
     """Custo da resposta: o do leitor e, no `rag`, os *embeddings* da recuperação. O juiz é uma
     chamada só por pergunta, de todas as condições: fica à parte (`judge`)."""
@@ -114,7 +121,7 @@ def _condition(results: Sequence[Mapping], condition: str) -> dict:
         if result["conditions"][condition]["status"] == ANSWERED
     ]
     entries = [entry for _, entry in ran]
-    correct = sum(entry["label"] == CORRECT for entry in entries)
+    correct = sum(_is_correct(result, condition) for result, _ in ran)
     costs = [_answer_cost(entry) for entry in entries]
     built = sum(_construction_cost(result, condition) for result, _ in ran)
     totals = {"without_construction": sum(costs), "with_construction": sum(costs) + built}
@@ -151,7 +158,7 @@ def _pair(results: Sequence[Mapping], first: str, second: str) -> dict:
         a, b = result["conditions"][first], result["conditions"][second]
         if a["status"] != ANSWERED or b["status"] != ANSWERED:
             continue
-        a_correct, b_correct = a["label"] == CORRECT, b["label"] == CORRECT
+        a_correct, b_correct = _is_correct(result, first), _is_correct(result, second)
         both += a_correct and b_correct
         only_first += a_correct and not b_correct
         only_second += b_correct and not a_correct
@@ -176,9 +183,7 @@ def _stratum(results: Sequence[Mapping], conditions: Sequence[str]) -> dict:
                     "answered": sum(
                         result["conditions"][condition]["status"] == ANSWERED for result in of_type
                     ),
-                    "correct": sum(
-                        result["conditions"][condition]["label"] == CORRECT for result in of_type
-                    ),
+                    "correct": sum(_is_correct(result, condition) for result in of_type),
                 }
                 for condition in conditions
             }
