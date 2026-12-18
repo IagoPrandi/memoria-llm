@@ -4,6 +4,29 @@ Registro das tarefas concluídas no projeto, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11 concluída: M11.6 aprovada, merge e tag `e11-rag-comparacao`
+
+**Branch:** `e11/rag-comparacao` → `feat/memoria-llm`.
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§7 M11.6, §8), `PRD_memoria-llm.md` (cabeçalho, §13.4), `modelo-worklog.md` (§5).
+
+O responsável: “sim” (assina a Definition of Done, depois do pedido de aprovação da M11.6).
+
+Entradas da E11: [docs/worklog/WORKLOG-E11-rag-comparacao.md](docs/worklog/WORKLOG-E11-rag-comparacao.md).
+
+| Item | Registro |
+|---|---|
+| M11.6 | Aprovada com a M11.6.1 e a M11.6.2 pendentes, sem autorização (rodada em Sonnet, D-E11-12) |
+| Definition of Done | Assinada; suíte completa 1.533 aprovados (87 s, cobertura 99,62%); busca literal das duas chaves no `git log --all -p`, no repositório e nas pastas da rodada: 0 |
+| Resultado | 43 perguntas inéditas do `longmemeval_m` (170 sessões, `consolidation` em Haiku): memória (`agent_checked`) 39 × `rag` 33 (6 pares discordantes, todos a favor da memória, p = 0,031), `flat_dated` 32 |
+| PRDs | Status do PRD da E11 (“E11 concluída”); cabeçalho, situação das etapas, desvios e histórico v1.80 do PRD mãe |
+| Merge e tag | Merge `--no-ff` `ea7a394` em `feat/memoria-llm`; tag anotada `e11-rag-comparacao` no merge; `e11/rag-comparacao` avançada até `feat/memoria-llm`; sem push (não pedido) |
+| CI | Não há (D23) |
+
+Pendente da E11: rodada em Sonnet (D-E11-12); sessão sem fato do usuário derruba a pergunta no `eval` (achado 23); `eval` sem espera do `retry-after` (achado 24); busca do agente e regra da conferência (`gpt4_8279ba03`, `71017277`).
+
+---
+
 ## 16/12/2026 — E10: defeito das janelas de console corrigido (`fix`)
 
 **Branch:** `e10/uso-local`. Commit `46d19cb` (`fix(e10)`), por subagente novo (Sonnet, esforço medium: defeito com causa medida).
