@@ -4,6 +4,53 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 17/12/2026 — E11: D-E11-11 decidida (ampliação a 50); M11.7 incluída
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.5 entregue; D-E11-11 decidida e M11.7 incluída`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `summary.json` da rodada 1 (`comparison`).
+
+O responsável: “o que é p=.25?”; “amplie para 50”.
+
+| Item | Registro |
+|---|---|
+| Leitura da rodada 1 | `rag` × `agent_checked`: 3 pares discordantes, todos a favor da memória, p = 0,25; com 3 pares o menor p possível é 0,25 (achado 9) |
+| D-E11-11 | Ampliar as 30 perguntas restantes em Haiku, na mesma pasta; ≈ US$ 18, teto de US$ 20 |
+| D-E11-12 | Rodada 2 em Sonnet não autorizada (recalculada em ≈ US$ 49 a 54) |
+| M11.7 | Milestone novo da ampliação, antes do encerramento (M11.6) |
+| M11.5 | Continua aguardando aprovação: gasto total a fechar pelo painel da Anthropic |
+
+---
+
+## 17/12/2026 — E11: M11.5 (rodada 1, 20 perguntas, Haiku na consolidação) — entregue
+
+**Branch:** `e11/rag-comparacao`, sem commit (não pedido).
+
+**Documentos abertos:** `docs/PRDs/PRD-E11-rag-comparacao.md` (M11.5, §5.5, D-E11-8, D-E11-16, D-E11-18); `src/llm_memory/evaluation/run.py` (`_answer_rag`), `embeddings.py`, `comparison.py`.
+
+**Implementação:** subagente Sonnet, esforço medium. Código, testes e configuração intactos.
+
+| Fase | Registro |
+|---|---|
+| 1, *embeddings* (1ª execução, sem falha) | 17 perguntas, 2 em paralelo; 24.594 vetores da API, 0 do cache, 392 pedidos, 7,49 milhões de *tokens*, US$ 0,0749 (API informou 0,0826). Latência do `rag` (API + local): mediana 71,6 s, p90 85,9 s (cálculo local até 0,22 s) |
+| 2, 1ª (interrompida) | 7 grupos de 90 s (18:28:53 a 18:37:54); a partir de 18:58 *rate limit* (rampa) em todos; 10 saídas 1, retomadas sem pausa; 3 concluídas; parada às 19:04:25 |
+| 2, relançamento | 7 grupos com 7 min entre as partidas (19:24:02 a 20:06:03), pausa de 5 min nas retomadas; fim 20:58:51, todas as saídas 0 |
+| Repetições do relançamento | H3: 3 tentativas (extração falhou em `1b9b7252`, depois *rate limit* em `gpt4_4cd9eba1`); H6: 2 (*rate limit* em `gpt4_7bc6cf22`); H1, H2, H4, H5, H7a, H7b: 1 |
+| Falhas de extração | `gpt4_8279ba03` e `0862e8bf_abs` falharam na 1ª fase 2 e passaram no relançamento (1 tentativa cada); `1b9b7252` falhou 1 vez (10 descartadas, trechos não literais) e passou |
+| 3, resumo das 20 | 20:59:14 a 20:59:52, saída 0, 20 de 20 “already complete, skipped”, `--max-cost-usd 13.5` |
+
+**Gasto.** Gravado no `summary.json`: US$ 11,0867 (piloto 1,6224 + 17 inéditas 9,4643; os *embeddings* da fase 1 já entram aí, por *tokens*). Perdido, estimado: piloto interrompido até 0,3; 1ª fase 2 de 0,5 a 2 (pedido do orquestrador); 3 tentativas do relançamento caídas no meio (0,3 a 0,8). Total estimado US$ 12,2 a 14,2 contra o teto de 13,50: o limite superior estoura, só o painel da Anthropic fecha o número.
+
+**Resultado (§2.4).** 17 inéditas: `rag` 11, `agent_checked` 14, `flat_dated` 11, `agent` 14; `rag` × `agent_checked` 0 a 3 (p = 0,25), `rag` × `flat_dated` 2 a 2 (p = 1,0). *Knowledge-update*: 3 de 3 em todas. Mediana de custo por resposta: `rag` 0,042, `agent_checked` 0,068, `flat_dated` 0,137. Recuperação do `rag` nas 20: mediana 71,6 s, p90 85,0 s (2 pedidos simultâneos).
+
+**Anomalias.** 9 das 20 perguntas com razão de crescimento da consolidação acima de 1,5 (de 1,51 a 1,72; maior: `gpt4_7bc6cf22`). Nenhuma pergunta sem resposta; limite do *harness* 0 de 20.
+
+**Evidências.** M11.5.1 e M11.5.2: `summary.json` e §2.4; custo: `summary.json` (estimativa total aberta); latência: `fase1_latencia.json`; chaves: busca literal dos dois valores em 105.675 arquivos (rodada e rascunho), 0 com chave.
+
+**Pendências.** Aprovação da M11.5; confirmar o gasto no painel da Anthropic (janela 18:28 a 21:00); M11.5.3 (proposta para a M11.6) é do orquestrador.
+
+---
+
 ## 17/12/2026 — E11: M11.5 interrompida por limite de rampa; orçamento da rodada 1 ampliado
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): D-E11-8 alterada (rodada 1 até US$ 13,50)`, sem push (não pedido).

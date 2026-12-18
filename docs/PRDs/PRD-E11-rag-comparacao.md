@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.5 em execução** (17/12/2026): rodada 1 em três fases (D-E11-18). Antes: **M11.4 concluída e aprovada por critérios** (17/12/2026): piloto de 3 perguntas, US$ 1,62. Antes do Antes: **M11.3 concluída e aprovada por critérios** (17/12/2026). |
+| Status | **M11.7 (ampliação a 50) em execução** (17/12/2026), D-E11-11 decidida; **M11.5 entregue, aguardando aprovação** (gasto a fechar pelo painel da Anthropic): 20 perguntas respondidas e julgadas; nas 17 inéditas, `rag` 11, `agent_checked` 14 e `flat_dated` 11 acertos (`agent` 14), 3 *knowledge-update* 3 de 3 em todas; gasto gravado US$ 11,09 e total estimado US$ 12,2 a 14,2 contra o teto de US$ 13,50 (tentativas perdidas só estimadas). Antes: **M11.4 concluída e aprovada por critérios** (17/12/2026). |
 
 ---
 
@@ -86,6 +86,19 @@ Fonte: as 20 primeiras da lista, 170 sessões, só BM25 (sem custo), com as fun�
 | 22 | **Rodada com recursivo acima de 2.000: 29 de 31** | Mesma medição do achado 21: 1.454 chunks por pergunta (mediana); evidência no contexto 29 de 31 com D-E11-15 (29 com o preenchimento; 29 só com a densa), contra 30 do atual e 28 da rodada acima de 4.000; recupera `77eafa52` e mantém 3 de 4 em `gpt4_2ba83207`; falta `gpt4_8279ba03` (o atual a acha só pela densa). Custo US$ 0,0662 (6,3 milhões de *tokens* novos); total dos *embeddings* de D-E11-4 ≈ US$ 0,26 | Confirma que o tamanho do chunk pesa nas perguntas *multi-session*; a rodada até 2.000 fica a 1 evidência do atual, dentro do ruído (D-E11-4) |
 
 **Lista das 50 perguntas** (tipo entre parênteses: TR *temporal-reasoning*, MS *multi-session*, KU *knowledge-update* já visto, SSU, SSA e SSP *single-session* de usuário, assistente e preferência, ABS abstenção). As 20 primeiras, na ordem de execução: gpt4_2ba83207 (MS), b01defab (KU), 618f13b2 (KU), 37f165cf (MS), b0479f84 (SSP), a06e4cfe (SSU), 2133c1b5 (KU), 91b15a6e (MS), cc6d1ec1 (TR), gpt4_8279ba03 (TR), gpt4_4cd9eba1 (TR), 5809eb10 (SSA), 1b9b7252 (SSA), 75499fd8 (SSU), 5e1b23de (TR), 77eafa52 (MS), 0862e8bf_abs (ABS), a3332713 (MS), e01b8e2f (SSU), gpt4_7bc6cf22 (TR). As 30 seguintes (D-E11-11): gpt4_2f584639 (TR), 67e0d0f2 (MS), dc439ea3 (SSA), 993da5e2 (TR), 71017277 (TR), 18bc8abd (KU), gpt4_8c8961ae (TR), 58470ed2 (SSA), 2318644b (MS), 51b23612 (SSA), cf22b7bf (KU), c8090214 (TR), 0100672e (MS), dcfa8644 (TR), a08a253f (MS), faba32e5 (SSU), b86304ba (SSU), 603deb26 (KU), bc8a6e93_abs (ABS), d3ab962e (MS), e3038f8c (MS), 19b5f2b3_abs (ABS), 9ea5eabc (KU), b46e15ee (TR), a89d7624 (SSP), 8a137a7f (SSU), 0e5e2d1a (SSA), 06878be2 (SSP), gpt4_b5700ca0 (TR), gpt4_372c3eed (MS).
+
+### 2.4 Resultado da rodada 1 (consolidation em Haiku, 17/12/2026)
+
+Rodada 1 com `consolidation` e extração em Haiku, leitor e juiz em Sonnet, 20 perguntas, todas respondidas e julgadas nas quatro condições. Descritivo (D-E11-9). As 17 inéditas incluem `gpt4_2ba83207` e excluem as 3 *knowledge-update* já vistas (D-E11-13).
+
+| Condição (17 inéditas) | Acertos | Wilson 95% | Custo por resposta | Custo por acerto | Total sem / com construção (US$) | Latência da resposta: mediana / p90 (s) |
+|---|---|---|---|---|---|---|
+| `rag` | 11 | 41,3 a 82,7% | 0,042 | 0,065 | 0,72 / 0,72 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
+| `agent_checked` | 14 | 59,0 a 93,8% | 0,068 | 0,082 (com construção 0,458) | 1,15 / 6,41 | leitor 6,04 / 14,97 |
+| `flat_dated` | 11 | 41,3 a 82,7% | 0,137 | 0,211 (com construção 0,690) | 2,32 / 7,59 | leitor 1,76 / 3,43 |
+| `agent` (fora da comparação, D-E11-16) | 14 | 59,0 a 93,8% | 0,035 | 0,042 (com construção 0,418) | 0,59 / 5,85 | dentro do `agent_checked` |
+
+Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 11, só `rag` 0, só `agent_checked` 3, nenhum 3, p = 0,25. `rag` × `flat_dated`: ambos 9, só `rag` 2, só `flat_dated` 2, nenhum 4, p = 1,0. *Knowledge-update* (3, vistas): 3 de 3 nas quatro condições. A recuperação do `rag` é a da fase 1 (16 inéditas) e do piloto (`gpt4_2ba83207`), D-E11-18; nas 20, mediana 71,6 s e p90 85,0 s, com 2 pedidos simultâneos. Leitura permitida por 20 perguntas (achado 9): só diferenças de cerca de 30 pontos são detectáveis; aqui a de 3 acertos entre `agent_checked` e `rag` (p = 0,25) não se distingue de acaso. *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json`*
 
 ## 3. Escopo
 
@@ -245,15 +258,32 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 **Submilestones**
 
-- [ ] **M11.5.1** — `eval` real nas 17 perguntas restantes das 20, retomável, mesma configuração da M11.4, com o teto de D-E11-8
-- [ ] **M11.5.2** — Resultado da rodada em §2.4: acertos, pares discordantes, custo e latência por condição (§5.5), com a leitura permitida por 20 perguntas (achado 9)
+- [ ] **M11.5.1** — `eval` real nas 17 perguntas restantes das 20, retomável, mesma configuração da M11.4, com o teto de D-E11-8 *`summary.json` da rodada1_haiku (20 `result.json`); saídas `m11_5_*` do rascunho*
+- [ ] **M11.5.2** — Resultado da rodada em §2.4: acertos, pares discordantes, custo e latência por condição (§5.5), com a leitura permitida por 20 perguntas (achado 9) *§2.4 deste PRD*
 - [ ] **M11.5.3** — Proposta ao responsável para a M11.6: rodar a rodada em Sonnet (custo recalculado pela rodada 1) ou encerrar só com a rodada 1 (D-E11-12), e a ampliação a 50 (D-E11-11)
 
 **Critérios de aprovação**
 
-- [ ] 20 perguntas com as 3 condições respondidas e julgadas, ou o motivo de cada falta registrado.
-- [ ] Gasto da rodada 1, piloto incluído, dentro do teto de D-E11-8.
-- [ ] Tabela de custo e de latência por condição preenchida nas 20 perguntas, com a mediana e o p90.
+- [ ] 20 perguntas com as 3 condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json`: 20 perguntas, "Not run: none"*
+- [ ] Gasto da rodada 1, piloto incluído, dentro do teto de D-E11-8. *`summary.json` (US$ 11,0867 gravado, embeddings incluídos); estimativa total no WORKLOG da E11*
+- [ ] Tabela de custo e de latência por condição preenchida nas 20 perguntas, com a mediana e o p90. *§2.4; `summary.json`; `fase1_latencia.json`*
+- [ ] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas: 105.675 arquivos, 0 com chave*
+
+### M11.7 — Ampliação a 50 perguntas (Haiku)
+
+Incluída em 17/12/2026 a pedido do responsável (D-E11-11): as 30 perguntas seguintes da lista (§2.3), com a configuração da rodada 1 e em vez da rodada 2 em Sonnet (D-E11-12, não autorizada). Execução como D-E11-18: *embeddings* antes, `eval` em processos escalonados (7 min entre as partidas, 5 min antes de cada retomada), resumo das 50 sem custo.
+
+- [ ] **M11.7 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+
+**Submilestones**
+
+- [ ] **M11.7.1** — `eval` real nas 30 perguntas, na pasta da rodada 1, com o teto de D-E11-11
+- [ ] **M11.7.2** — Resultado das 50 em §2.4 (43 inéditas e 7 *knowledge-update* à parte): acertos, pares discordantes, custo e latência por condição
+
+**Critérios de aprovação**
+
+- [ ] 50 perguntas com as condições respondidas e julgadas, ou o motivo de cada falta registrado.
+- [ ] Gasto da ampliação dentro do teto de D-E11-11.
 - [ ] Nenhuma chave em log, relatório ou cache.
 
 ### M11.6 — Rodada 2: Sonnet e encerramento
@@ -284,7 +314,8 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | M11.3 Condição `rag` no `eval` | M11.2 | 1 d |
 | M11.4 Piloto (Haiku) | M11.3 | 0,25 d |
 | M11.5 Rodada 1 (Haiku) | M11.4 | 0,25 d (≈ 20 min de execução) |
-| M11.6 Rodada 2 (Sonnet) e encerramento | M11.5; autorização (D-E11-12) | 0,5 d (≈ 30 min de execução) |
+| M11.7 Ampliação a 50 (Haiku) | M11.5; D-E11-11 | 0,25 d (≈ 2,5 h de execução) |
+| M11.6 Rodada 2 (Sonnet) e encerramento | M11.7; autorização (D-E11-12) | 0,5 d (≈ 30 min de execução) |
 | **Total** | | **≈ 3,5 dias úteis** |
 
 ## 8. Definition of Done da E11
@@ -312,7 +343,7 @@ Só com autorização do responsável depois da M11.5 (D-E11-12). Sem ela, a M11
 | D-E11-9 | Que conclusão 20 perguntas permitem? (achado 9) | M11.1 | **Proposta**: resultado descritivo, sem meta de acertos: tabela pareada, pares discordantes, Wilson de 95% e McNemar exato, dito junto que 20 perguntas só enxergam diferenças de ≈ 30 pontos e 50, de ≈ 15. Qualquer “a memória vence” fica como indício **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-12 | Em que ordem entram a `consolidation` em Haiku e em Sonnet? (achado 11) | M11.5 | **Decidido em 17/12/2026** (responsável: “primeiro vem o teste com haiku”): a rodada com a `consolidation` em Haiku vem **primeiro** (M11.4 e M11.5), por custar ≈ 20 vezes menos. **Proposta** para a rodada seguinte: em Sonnet (M11.6), a configuração medida em todas as etapas anteriores, **só com autorização** do responsável depois de ver a rodada 1, com custo recalculado; sem ela, a E11 encerra com a rodada 1 e dito que a memória foi medida só com Haiku na `consolidation`. Leitor e juiz ficam em Sonnet nas duas rodadas (o juiz já foi medido pior em Haiku, achado 11); resultados em pastas separadas, sem misturar. Compara-se Haiku × Sonnet por pares discordantes, custo e latência (§5.5) |
 | D-E11-13 | Como tratar o *knowledge-update*, que não tem pergunta inédita? (achado 13) | M11.1 | **Proposta**: **fora** da lista, como na D-E9-14: nenhuma pergunta desse tipo é inédita, e as instruções e a extração da memória foram ajustadas sobre elas, o que favoreceria a memória. Alternativa: incluir os já vistos num estrato à parte, reportado separado e marcado como visto **Decidido em 17/12/2026 com a alternativa** (responsável: “inclua também o 72 knowledge-update”): entram 3 *knowledge-update* nas 20 e 7 nas 50, sorteados entre os 72 vistos, marcados KU. Como são vistos, o resultado deles **não entra** no total geral nem na comparação principal: é reportado à parte, lido como favorável à memória (§5.5) |
-| D-E11-11 | Ampliar de 20 para 50 ao final? (achados 8 e 9) | M11.5 | **Proposta**: não rodar agora; deixar pronto. Fixam-se a lista das 50 e a execução retomável (resultados por pergunta já gravados, sem refazer as 20), e a M11.5 propõe a ampliação com o custo recalculado (≈ US$ 63 pelas 30, medido nas 20) e a leitura do poder (≈ 15 pontos). Rodar exige nova autorização do orçamento, como mudança de escopo **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
+| D-E11-11 | Ampliar de 20 para 50 ao final? (achados 8 e 9) | M11.5 | **Proposta**: não rodar agora; deixar pronto. Fixam-se a lista das 50 e a execução retomável (resultados por pergunta já gravados, sem refazer as 20), e a M11.5 propõe a ampliação com o custo recalculado (≈ US$ 63 pelas 30, medido nas 20) e a leitura do poder (≈ 15 pontos). Rodar exige nova autorização do orçamento, como mudança de escopo **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”). **Ampliação decidida em 17/12/2026** (“amplie para 50”), depois da rodada 1, em Haiku, no lugar da rodada 2 em Sonnet: custo medido ≈ US$ 0,59 por pergunta ⇒ ≈ US$ 18 nas 30, teto de US$ 20 com as tentativas perdidas; milestone M11.7 |
 | D-E11-10 | Como comparar custo e latência? (achados 7 e 8) | M11.3 | **Proposta**: custo por resposta, custo por acerto e dois totais (com e sem a construção da memória, que o `rag` não tem); latência por resposta em mediana e p90, por etapa, sem a construção e sem acerto de cache; resultado descritivo, sem meta. Latência depende de rede, limite de taxa e hora do dia: lida como ordem de grandeza **Decidido em 17/12/2026** (responsável aprovou o PRD v1.0: “aprovado”) |
 | D-E11-14 | Qual texto se embute para a pergunta? (questão da M11.2) | M11.3 | **Proposta**: manter o formato de instrução do notebook (o `qwen3-embedding-8b` é treinado com `Instruct: <tarefa>\nQuery: <pergunta>` na consulta e os trechos sem prefixo), trocando só a descrição da tarefa, que no notebook fala de documentos internos de empresa, por uma de conversas: `Instruct: Given a question about a user's past conversations with an assistant, retrieve the conversation passages that answer it\nQuery: <pergunta>`. Chunks continuam sem prefixo. Alternativa: o texto do notebook literal (fiel, mas descreve outro corpus) **Decidido em 17/12/2026** (responsável confirmou a proposta: “aprovo d14”) |
 | D-E11-15 | Chunks sem nenhum termo da pergunta (score 0 no BM25) entram nos 300? (questão da M11.2) | M11.3 | **Proposta**: **não**: a lista BM25 fica só com score > 0. No notebook o caso não ocorria (o *pool* tinha sempre mais de 300 chunks com termo); aqui, com ≈ 1.850 chunks por pergunta (achado 15) e perguntas curtas sem *stop words*, os chunks de score 0 completariam os 300 na ordem do arquivo (sessões mais antigas primeiro) e votariam no RRF com peso 2, um viés sem relação com a pergunta. A M11.2 seguiu o notebook literal; se aceita, a mudança entra na M11.3 com teste e mutação. Alternativa: manter como no notebook. Proposta **recusada pelo responsável em 17/12/2026** (“paleativa e fraca, o problema é a regra de chuncking”). **Nova proposta** (achado 17): a medição mostrou que o score 0 não vem do *chunking*: com qualquer unidade, 11 a 14 das 20 perguntas têm menos de 300 chunks com termo, e uma não tem nenhum. A regra proposta é a de todo motor lexical: o BM25 devolve só os chunks que casam com algum termo da pergunta (até 300); com nenhum, o sinal BM25 fica vazio e o RRF usa só a densa. Preencher a lista com chunks de score 0 é um artefato do `argsort` do notebook, que lá nunca aparecia. Alternativas: manter o preenchimento do notebook; ou expandir a pergunta (sinônimos, *stop words* mantidas), o que muda o BM25 medido no notebook. **Decidido em 17/12/2026** (responsável confirmou a nova proposta: “aprovo rodada inteira com recursivo acima de 4000, d15 e o gasto”); na medição, recupera 1 evidência no corte atual (achado 21); implementação na M11.2 reaberta |
