@@ -4,6 +4,25 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11: M11.6 aprovada; Definition of Done assinada
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.6 aprovada; Definition of Done assinada`.
+
+**Documentos abertos antes da tarefa:** `PRD-E11-rag-comparacao.md` (§7 M11.6, §8), `result.json` das 7 perguntas em que a memória não acertou.
+
+O responsável: “na sua avaliação, se fosse utilizado o sonnet no lugar, a memoria teria tido um desempenho melhor? justifique”; “prossiga”; “sim” (assina a Definition of Done).
+
+| Item | Registro |
+|---|---|
+| Avaliação Haiku × Sonnet | Dos 4 erros reais da memória nas 43 inéditas: 2 com a informação na memória (o `flat_dated` acertou: falha de busca e leitura), 1 resposta certa trocada pela conferência (`71017277`), 1 difícil para todas (`37f165cf`); ganho esperado do Sonnet na `consolidation`: 0 a 1 pergunta, sem medida direta |
+| Defeito achado | Abstenção correta contava como erro no resumo pareado; corrigido (`fix(e11)` `49894ed`), números de §2.4 refeitos |
+| M11.6 | Aprovada com a M11.6.1 e a M11.6.2 não feitas (rodada em Sonnet não autorizada) |
+| Definition of Done | Assinada; itens marcados com evidência |
+
+Pendente da E11 (para depois): achados 23 e 24; busca do agente (`gpt4_8279ba03`) e regra da conferência (`71017277`).
+
+---
+
 ## 18/12/2026 — E11: correção da contagem de abstenção (fix) — entregue
 
 **Branch:** `e11/rag-comparacao`, sem commit (o orquestrador faz o `fix(e11)`).
