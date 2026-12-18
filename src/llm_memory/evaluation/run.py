@@ -1,13 +1,15 @@
-"""Execução e relatório da E5a/E5b/E6/E7/E8/E9 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4;
-PRD E7, §5.4; PRD E8, §5.5; PRD E9, §5.5, M9.4): uma pergunta por vez, sem paralelismo.
+"""Execução e relatório da E5a/E5b/E6/E7/E8/E9/E11 (PRD E5b, §5.7; PRD E5a, D-E5a-9; PRD E6, M6.4;
+PRD E7, §5.4; PRD E8, §5.5; PRD E9, §5.5, M9.4; PRD E11, M11.3): uma pergunta por vez; só os
+pedidos de *embeddings* da condição `rag` correm em paralelo (`Embedder.concurrency`).
 
 Por pergunta, em `<out>/<question_id>/`: um `memory.db` novo, os `event`s ingeridos em ordem (com a
 consolidação da E3 depois de cada um; com `--distractors`, junto das sessões distratoras do `_s`,
 em ordem de data), as respostas das quatro condições e o julgamento, tudo
 gravado em `result.json` por último e de uma vez. Pergunta com `result.json` completo é pulada;
 sem ele, a pasta é apagada e a pergunta é refeita do zero. O teto de custo é conferido antes de cada
-pergunta, pelos *tokens* devolvidos pela API (`pricing.py`). Nenhuma mensagem traz conteúdo de
-`event`, `title`, `excerpt` ou resposta: só `id`s, contagens e valores.
+pergunta, pelos *tokens* devolvidos pela API (`pricing.py`); na `rag`, o custo dos *embeddings*
+entra no da pergunta. Nenhuma mensagem traz conteúdo de `event`, `title`, `excerpt` ou resposta:
+só `id`s, contagens e valores.
 """
 
 import json
@@ -15,14 +17,17 @@ import math
 import os
 import re
 import shutil
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, Protocol
 
 from llm_memory.consolidation.candidates import SEARCH_THRESHOLD
 from llm_memory.consolidation.decide import OUTCOMES
 from llm_memory.consolidation.run import consolidate_event
+from llm_memory.evaluation import comparison as paired
 from llm_memory.evaluation.answer import (
     AGENT,
     AGENT_CHECKED,
@@ -32,9 +37,12 @@ from llm_memory.evaluation.answer import (
     CONDITIONS,
     FLAT_DATED,
     FLAT_LIMIT,
+    RAG,
+    RAG_HEADER,
     RAW_TRUNCATED,
     SCALE_CONDITIONS,
     SYSTEM_FLAT_DATED,
+    SYSTEM_RAG,
     answer_question,
     build_context,
     build_message,
@@ -49,6 +57,7 @@ from llm_memory.evaluation.compaction import (
     history_context,
     truncate,
 )
+from llm_memory.evaluation.comparison import ANSWERED, CORRECT
 from llm_memory.evaluation.dataset import (
     SOURCE_PREFIX,
     Dataset,
@@ -116,11 +125,24 @@ GROWTH_LIMIT = 1.5
 GROWTH_WINDOW = 50
 # Faixas de `heads_before` do custo por `event` (M9.7.3): os limites superiores; a última é aberta.
 BAND_LIMITS = (SEARCH_THRESHOLD, 300, 600, 900)
-ANSWERED = "answered"
 NOT_RUN = "not_run"  # `flat_dated` acima de `FLAT_LIMIT`: sem chamada e sem ir ao juiz
 GROUPS = ("current", "previous", "abstention")
-CORRECT = "correct"
+# D-E11-14: o texto embutido para a pergunta leva a instrução; os chunks vão sem prefixo.
+QUERY_INSTRUCTION = (
+    "Instruct: Given a question about a user's past conversations with an assistant, retrieve "
+    "the conversation passages that answer it\nQuery: "
+)
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # o `question_id` vira nome de pasta
+
+
+class EmbedderLike(Protocol):
+    """O que o `eval` pede ao cliente de *embeddings* (`embeddings.Embedder`); o módulo só é
+    importado quando a `rag` roda, porque exige o extra `rag`."""
+
+    model: str
+    concurrency: int
+
+    def embed(self, texts: Sequence[str]) -> Any: ...
 
 
 class EvalError(Exception):
@@ -153,6 +175,8 @@ def run_eval(
     flat_limit: int = FLAT_LIMIT,
     conditions: Sequence[str] = CONDITIONS,
     compact_at: int = COMPACT_AT,
+    embedder: EmbedderLike | None = None,
+    clock: Callable[[], float] = time.perf_counter,
     progress: Callable[[str], None] = lambda message: None,
     now: datetime | None = None,
 ) -> dict:
@@ -171,6 +195,8 @@ def run_eval(
     (sem ela, o resumo não traz a mudança `agent_plain` para `agent` nem o objetivo O1).
     `compacted` e `raw_truncated` (M9.5) usam a janela `compact_at`; a `compacted` resume com o
     cliente e o modelo da `consolidation`, e cada resumo confere o teto de custo antes da chamada.
+    A `rag` (M11.3) exige `embedder` e usa o mesmo leitor e o mesmo juiz: só o contexto muda; o
+    custo dos *embeddings* entra no da pergunta e no teto. `clock` mede as latências (segundos).
     """
     if distractors < 0:
         raise EvalError("--distractors must be zero or a positive number")
@@ -191,6 +217,10 @@ def run_eval(
     if AGENT not in conditions or AGENT_CHECKED not in conditions:
         raise EvalError(f"--conditions must include {AGENT} and {AGENT_CHECKED}")
     selected = tuple(c for c in ALL_CONDITIONS if c in conditions)
+    if RAG in selected:
+        if embedder is None:
+            raise EvalError(f"the {RAG} condition needs an embeddings client (OPENROUTER_API_KEY)")
+        cost_usd(embedder.model, 0, 0)  # `PricingError` se o modelo não tem preço
     if compact_at < 1:
         raise EvalError("the compaction window must be at least 1 token")
     if not 0 < max_cost_usd < math.inf:
@@ -250,6 +280,8 @@ def run_eval(
             compact_at=compact_at,
             spent=spent,
             max_cost_usd=max_cost_usd,
+            embedder=embedder,
+            clock=clock,
         )
         results[question.question_id] = result
         spent += result["cost_usd"]
@@ -302,7 +334,7 @@ def _in_date_order(
 
 def _read_complete(path: Path, question_id: str) -> dict | None:
     """O `result.json` se está inteiro e é da pergunta; `None` se falta ou é inválido. `EvalError`
-    é do formato da E7 (sem `agent_plain` ou com `succession`), anterior à M8.9 (sem as marcas de
+    é do formato da E7 (com `succession`), anterior à M8.9 (sem as marcas de
     paráfrase) ou anterior à E9 (sem `SCALE_KEYS`): o formato não se mistura nem se migra."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -316,10 +348,12 @@ def _read_complete(path: Path, question_id: str) -> dict | None:
         or not isinstance(data["conditions"], dict)
     ):
         return None
-    if AGENT_PLAIN not in data["conditions"] or "succession" in data["conditions"]:
+    # M11.3: o formato da E7 se reconhece pela `succession`; sem `agent_plain` (condição opcional
+    # desde a E9, D-E9-16) o `result.json` é válido e a pergunta se retoma.
+    if "succession" in data["conditions"]:
         raise EvalError(
-            f"question {question_id} in --out has a {RESULT_NAME} in the E7 format (without the "
-            f"{AGENT_PLAIN} condition or with succession): use another --out"
+            f"question {question_id} in --out has a {RESULT_NAME} in the E7 format (with "
+            "succession): use another --out"
         )
     if not data.keys() >= set(PARAPHRASE_KEYS):
         raise EvalError(
@@ -369,6 +403,8 @@ def _run_question(
     compact_at: int = COMPACT_AT,
     spent: float = 0.0,
     max_cost_usd: float = math.inf,
+    embedder: EmbedderLike | None = None,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> dict:
     if folder.exists():
         shutil.rmtree(folder)
@@ -473,15 +509,20 @@ def _run_question(
                     # Uma só chamada ao *harness* dá as duas condições (§5.4): `agent` é a
                     # resposta inicial, com o uso só da fase de leitura (informativo, ver o
                     # comentário de `STAGES`); `agent_checked` é a conferida, com as duas fases.
+                    began = clock()
                     harness = answer_with_harness(
                         clients["answer"], store, question.question, question.question_date
                     )
+                    harness_seconds = clock() - began
                     read = harness.read
                     conditions[AGENT] = {
                         "answer": harness.initial,
                         **_usage(read.turns, read.input_tokens, read.output_tokens, answer_model),
                     }
                     conditions[AGENT_CHECKED] = _checked(harness, answer_model)
+                    # Sem etapa de recuperação própria: a busca na memória (`search_heads`, os
+                    # `open_*`) faz parte do leitor, que é a chamada inteira ao *harness*.
+                    conditions[AGENT_CHECKED]["latency_seconds"] = _latency(harness_seconds)
                 elif condition == FLAT_DATED:
                     context = build_context(store, condition, not_heads)
                     estimated = estimate_tokens(build_message(question, context))
@@ -493,6 +534,7 @@ def _run_question(
                             **_usage(0, 0, 0, answer_model),
                         }
                         continue
+                    began = clock()
                     answer = answer_question(
                         clients["answer"], question, context, SYSTEM_FLAT_DATED
                     )
@@ -500,6 +542,7 @@ def _run_question(
                         "answer": answer.text,
                         "estimated_tokens": estimated,
                         **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
+                        "latency_seconds": _latency(clock() - began),
                     }
             for condition in (c for c in SCALE_CONDITIONS if c in selected):
                 if condition == COMPACTED:
@@ -538,19 +581,28 @@ def _run_question(
                     **extras,
                     **_usage(1, answer.input_tokens, answer.output_tokens, answer_model),
                 }
+            if RAG in selected:
+                assert embedder is not None  # conferido no `run_eval`
+                conditions[RAG] = _answer_rag(
+                    question, clients["answer"], embedder, answer_model, clock
+                )
             for entry in conditions.values():
                 entry.setdefault("status", ANSWERED)
+            began = clock()
             verdict = judge_question(
                 clients["judge"],
                 question,
                 {c: e["answer"] for c, e in conditions.items() if e["status"] == ANSWERED},
             )
+            judge_seconds = clock() - began
             _count(stages["judge"], 1, verdict.input_tokens, verdict.output_tokens)
     except (LLMError, IngestionError, StorageError, CompactionError) as error:
         raise EvalError(f"question {question.question_id}: {error}") from error
 
     for condition in selected:
         conditions[condition]["label"] = verdict.labels.get(condition)  # `None` se `not_run`
+        if "latency_seconds" in conditions[condition]:  # um só juiz para todas as condições
+            conditions[condition]["latency_seconds"]["judge"] = judge_seconds
         if condition != AGENT:  # a leitura do `agent` já está em `agent_checked`: conta uma vez
             _count(
                 stages["answer"],
@@ -565,6 +617,7 @@ def _run_question(
     )
     result = {
         "question_id": question.question_id,
+        "question_type": question.question_type,
         "is_abstention": question.abstention,
         "distractors": distractors,
         "full_sessions": dataset.full_sessions,
@@ -584,10 +637,80 @@ def _run_question(
         "asks_for": verdict.asks_for,
         "stages": stages,
         "compaction": compaction,
-        "cost_usd": sum(usage["cost_usd"] for usage in stages.values()) + compaction["cost_usd"],
+        "judge_seconds": judge_seconds,
+        "cost_usd": sum(usage["cost_usd"] for usage in stages.values())
+        + compaction["cost_usd"]
+        + _embeddings_cost(conditions),
     }
     _write_json(folder / RESULT_NAME, result)
     return result
+
+
+def _latency(reader: float, retrieval: float | None = None) -> dict:
+    """Latência por etapa, em segundos (§5.5): o `judge` é preenchido depois da chamada dele, que é
+    uma só por pergunta e vale para todas as condições."""
+    return {"retrieval": retrieval, "reader": reader, "judge": None}
+
+
+def _embeddings_cost(conditions: Mapping[str, dict]) -> float:
+    """Custo dos *embeddings* da `rag` (tabela de preços), que o teto de custo também conta."""
+    return sum(entry.get("embeddings", {}).get("cost_usd", 0.0) for entry in conditions.values())
+
+
+def _answer_rag(
+    question: Question,
+    client: LLMClient,
+    embedder: EmbedderLike,
+    model: str,
+    clock: Callable[[], float],
+) -> dict:
+    """Condição `rag` (PRD E11, §5.2): chunks das sessões da pergunta, *embeddings* dos chunks e da
+    pergunta (com a instrução de D-E11-14, numa só chamada), BM25 + densa por RRF, contexto de até
+    20 mil *tokens* e o mesmo leitor das outras condições. Falha de *embeddings* interrompe a
+    pergunta (`EvalError`): nunca BM25 puro em silêncio. A latência de recuperação é a dos pedidos
+    à API mais o cálculo local, sem a leitura do cache; com vetor do cache ela é `None`."""
+    from llm_memory.evaluation import rag  # exige o extra `rag`: só se importa quando a `rag` roda
+    from llm_memory.evaluation.embeddings import EmbeddingError
+
+    try:
+        began = clock()
+        chunks = rag.chunk_events(question.events)
+        local = clock() - began
+        embedded = embedder.embed(
+            [*(c.text for c in chunks), QUERY_INSTRUCTION + question.question]
+        )
+        began = clock()
+        ranking = rag.rank_chunks(
+            question.question, chunks, embedded.vectors[:-1], embedded.vectors[-1]
+        )
+        context = rag.build_context(ranking, chunks)
+        local += clock() - began
+    except (EmbeddingError, rag.RagError) as error:
+        raise EvalError(f"question {question.question_id}: {error}") from error
+    began = clock()
+    answer = answer_question(client, question, context.text, SYSTEM_RAG, RAG_HEADER)
+    reader = clock() - began
+    return {
+        "answer": answer.text,
+        "estimated_tokens": context.tokens,
+        "chunks_total": len(chunks),
+        "chunks": [[chunk.session, chunk.position] for chunk in context.chunks],
+        **_usage(1, answer.input_tokens, answer.output_tokens, model),
+        "embeddings": {
+            "model": embedder.model,
+            "prompt_tokens": embedded.prompt_tokens,
+            "cost_usd": cost_usd(embedder.model, embedded.prompt_tokens, 0),
+            "api_cost_usd": embedded.cost_usd,
+            "cached_vectors": embedded.cached_vectors,
+            "api_vectors": embedded.api_vectors,
+            "api_requests": embedded.api_requests,
+            "api_seconds": embedded.api_seconds,
+            "concurrency": embedder.concurrency,
+        },
+        "latency_seconds": _latency(
+            reader, None if embedded.cached_vectors else local + embedded.api_seconds
+        ),
+    }
 
 
 def _spent_in_question(
@@ -679,6 +802,9 @@ def _summarize(
         "cost_usd": sum(result["compaction"]["cost_usd"] for result in results),
     }
     total = sum(by_stage.values()) + compaction["cost_usd"]
+    with_rag = RAG in conditions
+    embeddings_cost = sum(_embeddings_cost(result["conditions"]) for result in results)
+    total += embeddings_cost
     with_plain = AGENT_PLAIN in conditions  # sem ela não há mudança nem objetivo O1 a medir
     changes = {
         "agent_plain_to_agent": _changes(results, AGENT_PLAIN, AGENT) if with_plain else None,
@@ -700,7 +826,7 @@ def _summarize(
             "parts": parts,
             "met": all(parts.values()),
         }
-    return {
+    summary = {
         "dataset_sha256": sha256,
         "date": date,
         "distractors": distractors,
@@ -773,6 +899,10 @@ def _summarize(
         },
         "objective": objective,
     }
+    if with_rag:  # sem `rag` o resumo é o de antes da E11
+        summary["cost"]["embeddings"] = embeddings_cost
+        summary["comparison"] = paired.build(results, conditions)
+    return summary
 
 
 def _growth(result: dict) -> dict:
@@ -938,6 +1068,11 @@ def format_summary(summary: dict) -> str:
         + f" ({AGENT_PLAIN} is its own call; agent is the read phase, already inside "
         f"{AGENT_CHECKED}: do not add those two)",
         *(
+            [f"Embeddings cost (rag, already in the total): {_money(cost['embeddings'])}"]
+            if "embeddings" in cost
+            else []
+        ),
+        *(
             [
                 f"Objective O1: {'met' if objective['met'] else 'not met'} "
                 f"(a: agent correct {objective['agent_correct']} vs agent_plain correct "
@@ -949,6 +1084,8 @@ def format_summary(summary: dict) -> str:
             else [f"Objective O1: not measured ({AGENT_PLAIN} did not run)"]
         ),
     ]
+    if "comparison" in summary:
+        lines += paired.comparison_lines(summary["comparison"])
     return "\n".join(lines)
 
 

@@ -8,6 +8,13 @@ dependencies = [
     "mcp>=2.3,<3",
 ]
 
+[project.optional-dependencies]
+# D-E11-7 (PRD E11): só a condição `rag` do `eval` precisa destas; ficam fora do plugin.
+rag = [
+    "numpy>=2.0",
+    "scikit-learn>=1.5",
+]
+
 [project.scripts]
 llm-memory = "llm_memory.cli:main"
 llm-memory-hook = "llm_memory.claude_code.hooks:main"
@@ -18,6 +25,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "llm-memory[rag]",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",

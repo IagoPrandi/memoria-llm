@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -719,4 +720,171 @@ def test_the_help_of_eval_and_of_the_cli_cite_conditions_search_heads_and_the_th
             cli.main(argv)
     text = capsys.readouterr().out
     for term in ("--conditions", "compacted", "search_heads", "--sample-sessions 170", "150"):
+        assert term in text
+
+
+# --- M11.3: a condição `rag` ---------------------------------------------------------------
+
+OPENROUTER_VAR = "OPENROUTER_API_KEY"
+OPENROUTER_KEY = "sk-or-fake-key-must-not-appear"
+RAG_CONDITIONS = "rag,agent,agent_checked,flat_dated"
+
+
+@pytest.fixture
+def rag_environment(monkeypatch):
+    monkeypatch.delenv(OPENROUTER_VAR, raising=False)
+
+
+def rag_dataset(tmp_path) -> Path:
+    """Os mesmos registros, com `answer_session_ids` (que `--full-sessions` exige)."""
+    ids = [f"q{n:02d}" for n in range(1, 19)] + ["q19_abs", "q20_abs"]
+    records = []
+    for question_id in ids:
+        item = record(question_id)
+        item["answer_session_ids"] = item["haystack_session_ids"]
+        records.append(item)
+    path = tmp_path / "dataset_rag.json"
+    path.write_text(json.dumps(records), encoding="utf-8")
+    return path
+
+
+def rag_replies(question_id: str) -> list:
+    selected = ("agent", "agent_checked", "flat_dated", "rag")  # a ordem de `ALL_CONDITIONS`
+    labels = {
+        "agent": "correct",
+        "agent_checked": "correct",
+        "flat_dated": "wrong",
+        "rag": "correct",
+    }
+    letters = "abcd"
+    judge = {
+        f"label_{letters[i]}": labels[condition]
+        for i, condition in enumerate(assignment(question_id, selected))
+    }
+    return [
+        {"memories": [OLD]},
+        {"memories": [NEW]},
+        {"links": [{"memory": "2", "related": ["1"]}]},
+        {"decisions": [{"memory": "2", "outcome": "supersede", "target": "1"}]},
+        scripted_turn("40 laps."),  # `agent`, leitura
+        scripted_turn("40 laps."),  # `agent_checked`, conferência
+        {"answer": "20 laps."},  # flat_dated
+        {"answer": "40 laps."},  # rag
+        {**judge, "asks_for": "current"},
+    ]
+
+
+def test_rag_without_the_openrouter_key_is_refused_at_the_start_without_any_call(
+    tmp_path, out, repo, capsys, rag_environment
+):
+    client = FakeClient(rag_replies("q01"))
+    created: list = []
+
+    code = cli.main(
+        eval_argv(rag_dataset(tmp_path), out, "--conditions", RAG_CONDITIONS),
+        client_factory=factory_of(client),
+        repo_root=repo,  # sem `.env`
+        embedder_factory=lambda key, cache: created.append((key, cache)),
+    )
+
+    error = capsys.readouterr().err
+    assert code == 1
+    assert "rag condition needs OPENROUTER_API_KEY" in error
+    assert client.calls == [] and created == []  # nenhuma chamada, nenhum cliente de embeddings
+    assert not out.exists()
+
+
+def test_rag_runs_with_the_key_from_the_dotenv_and_the_key_stays_out_of_every_output(
+    tmp_path, out, repo, capsys, rag_environment, fake_embedder, monkeypatch
+):
+    (repo / ".env").write_text(f"{OPENROUTER_VAR}={OPENROUTER_KEY}\n", encoding="utf-8")
+    client = FakeClient(rag_replies("q01"))
+    created: list = []
+    embedder = fake_embedder(prompt_tokens=(200_000,))
+
+    def make_embedder(key, cache):
+        created.append((key, cache))
+        return embedder
+
+    argv = eval_argv(
+        rag_dataset(tmp_path), out, "--question-id", "q01", "--full-sessions",
+        "--conditions", RAG_CONDITIONS,
+    )  # fmt: skip
+    code = cli.main(
+        argv, client_factory=factory_of(client), repo_root=repo, embedder_factory=make_embedder
+    )
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert created == [(OPENROUTER_KEY, out / "rag_cache")]  # a pasta do cache vai com o `--out`
+    assert "Paired comparison with rag" in captured.out
+    assert "Embeddings cost (rag, already in the total): US$ 0.0020" in captured.out
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["comparison"]["main"]["conditions"]["rag"]["correct"] == 0  # q01 é KU: à parte
+    assert summary["comparison"]["seen"]["conditions"]["rag"]["correct"] == 1
+    assert OPENROUTER_KEY not in captured.out + captured.err
+    for path in (p for p in out.rglob("*") if p.is_file()):
+        assert OPENROUTER_KEY.encode() not in path.read_bytes(), path.name
+
+
+def test_the_default_conditions_do_not_include_rag_and_never_build_an_embeddings_client(
+    dataset_file, out, repo, rag_environment
+):
+    args = cli.build_parser().parse_args(eval_argv(dataset_file, out))
+    assert args.conditions == cli.CONDITIONS and "rag" not in args.conditions
+    client = FakeClient(replies_for("q01"))
+
+    def never(key, cache):
+        raise AssertionError("the embeddings client is only for the rag condition")
+
+    code = cli.main(
+        eval_argv(dataset_file, out, "--limit", "1"),
+        client_factory=factory_of(client),
+        repo_root=repo,
+        embedder_factory=never,
+    )
+
+    assert code == 0
+
+
+def test_rag_without_the_optional_extra_says_how_to_install_it_before_any_call(
+    tmp_path, out, repo, capsys, rag_environment, monkeypatch
+):
+    monkeypatch.setenv(OPENROUTER_VAR, OPENROUTER_KEY)
+    monkeypatch.delitem(sys.modules, "llm_memory.evaluation.embeddings")
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    client = FakeClient(rag_replies("q01"))
+
+    code = run_cli(
+        eval_argv(rag_dataset(tmp_path), out, "--conditions", RAG_CONDITIONS), client, repo
+    )
+
+    assert code == 1
+    assert "uv sync --extra rag" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_the_default_embeddings_client_gets_the_key_the_cache_folder_and_two_requests(tmp_path):
+    embedder = cli._default_embedder(OPENROUTER_KEY, tmp_path / "rag_cache")
+
+    assert embedder.cache_dir == tmp_path / "rag_cache"
+    assert embedder.concurrency == 2
+    assert OPENROUTER_KEY not in repr(embedder)
+
+
+def test_the_help_of_eval_documents_the_rag_condition_its_key_cache_and_the_round_command(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["eval", "--help"])
+
+    text = " ".join(capsys.readouterr().out.split())
+    for term in (
+        "rag is the classic retrieval",
+        "raw_truncated, rag (default",  # `rag` é uma das condições possíveis de `--conditions`
+        "OPENROUTER_API_KEY",
+        "uv sync --extra rag",
+        "<--out>/rag_cache",
+        "refused before any paid call",
+        "--conditions rag,agent,agent_checked,flat_dated",
+        "--full-sessions --sample-sessions 170",
+    ):
         assert term in text

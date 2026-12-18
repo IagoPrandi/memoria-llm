@@ -19,6 +19,7 @@ from llm_memory.claude_code import registry
 from llm_memory.claude_code.record import RecordOutcome, record_transcript, recover
 from llm_memory.config import (
     DEFAULT_ANSWER_MODEL,
+    OPENROUTER_KEY_VAR,
     Config,
     ConfigError,
     find_repo_root,
@@ -29,12 +30,13 @@ from llm_memory.config import (
     within_repository,
 )
 from llm_memory.consolidation.run import PendingResult, consolidate_pending
-from llm_memory.evaluation.answer import ALL_CONDITIONS, CONDITIONS
+from llm_memory.evaluation.answer import ALL_CONDITIONS, CONDITIONS, RAG
 from llm_memory.evaluation.dataset import DatasetError, load_dataset
 from llm_memory.evaluation.pricing import PricingError
 from llm_memory.evaluation.run import (
     DEFAULT_JUDGE_MODEL,
     CostCeilingError,
+    EmbedderLike,
     EvalError,
     format_summary,
     run_eval,
@@ -68,7 +70,8 @@ COMMANDS = {
         "measure the conditions agent_plain (checked answer, list_heads without triggers), "
         "agent, agent_checked (the checked answer, with the synthesis of the triggers) and "
         "flat_dated on LongMemEval questions; compacted and raw_truncated are for the large "
-        "histories of longmemeval_m"
+        "histories of longmemeval_m; rag is the classic retrieval (BM25 + embeddings + RRF) "
+        "to compare with the memory"
     ),
     "serve": (
         "start the MCP server (stdio): list_heads, search_heads (for a large memory), "
@@ -82,6 +85,17 @@ RECORD_EVENTS = ("pre-compact", "session-end", "record")
 
 
 ClientFactory = Callable[[str], LLMClient]
+EmbedderFactory = Callable[[str, Path], EmbedderLike]  # (chave, pasta do cache de vetores)
+
+
+def _default_embedder(api_key: str, cache_dir: Path) -> EmbedderLike:
+    """O cliente de *embeddings* da `rag`; só se importa aqui, porque exige o extra `rag`."""
+    try:
+        from llm_memory.evaluation.embeddings import Embedder
+    except ImportError as error:
+        raise ConfigError(str(error)) from error
+    return Embedder(api_key=api_key, cache_dir=cache_dir)
+
 
 SERVE_EPILOG = """\
 Tools: list_heads lists every head (up to 150 heads in the ask harness); search_heads(query, limit)
@@ -131,6 +145,19 @@ Limits that keep every call small: the consolidation searches the heads above 60
 (20 candidates per node); the ask harness lists up to 150 heads and gives search_heads beyond
 that; flat_dated is not run above 200 thousand estimated tokens (characters / 3); compacted
 summarizes at 150 thousand tokens (summaries of at most 10 thousand).
+
+The rag condition (the classic retrieval, to compare with the memory) is never in the default
+conditions. It gets the same sessions, the same reader and the same judge as the others; only the
+context changes (BM25 and embeddings fused by RRF, up to 20 thousand tokens). It needs the optional
+extra (uv sync --extra rag, or pip install 'llm-memory[rag]') and OPENROUTER_API_KEY in the
+environment or in the .env at the repository root; without the key the run is refused before any
+paid call, and the other conditions are not touched. The embeddings are cached in <--out>/rag_cache
+and the summary adds the paired comparison (discordant pairs, Wilson interval, exact McNemar, cost
+and latency per stage). The E11 round:
+
+  llm-memory eval longmemeval_m_cleaned.json --out <folder outside the repository> \\
+      --full-sessions --sample-sessions 170 --question-id <id> [--question-id <id> ...] \\
+      --conditions rag,agent,agent_checked,flat_dated --max-cost-usd <X>
 """
 
 
@@ -287,6 +314,7 @@ def main(
     *,
     client_factory: ClientFactory = AnthropicClient,
     repo_root: Path | None = None,
+    embedder_factory: EmbedderFactory = _default_embedder,
     today: Callable[[], datetime.date] = datetime.date.today,
 ) -> int:
     """`client_factory(model)`, `repo_root` e `today` existem para os testes (sem rede, `.env` real
@@ -302,7 +330,7 @@ def main(
         return EXIT_NO_COMMAND
     if args.command == "eval":
         # O `eval` guarda tudo em `--out` (PRD E5a, §5.2): `LLM_MEMORY_HOME` não é lida nem exigida.
-        return run_eval_command(args, client_factory, repo_root)
+        return run_eval_command(args, client_factory, repo_root, embedder_factory)
     try:
         config = load()
     except ConfigError as error:
@@ -567,9 +595,14 @@ def _report(result: IngestResult) -> None:
 
 
 def run_eval_command(
-    args: argparse.Namespace, client_factory: ClientFactory, repo_root: Path | None
+    args: argparse.Namespace,
+    client_factory: ClientFactory,
+    repo_root: Path | None,
+    embedder_factory: EmbedderFactory = _default_embedder,
 ) -> int:
     """`llm-memory eval` (PRD E5a, §5.8): 0 concluído; 1 configuração, entrada ou LLM; 5 teto.
+    A `rag` (PRD E11, §5.3) exige `OPENROUTER_API_KEY`: sem ela a partida é recusada (1), antes de
+    qualquer chamada, e as outras condições não são tocadas.
 
     Extração e consolidação (a da E3, D-E3-9) usam os modelos da configuração, com o `effort` do
     cliente (`low`, D-E5a-6). Nenhuma mensagem traz conteúdo de `event`, `title`, resposta ou chave.
@@ -579,6 +612,16 @@ def run_eval_command(
         out = Path(args.out)
         if within_repository(out, root):
             raise ConfigError(f"--out must be outside the repository ({root}): {out.resolve()}")
+        embedder = None
+        if RAG in args.conditions:
+            load_api_key_from_dotenv(root, os.environ, OPENROUTER_KEY_VAR)
+            api_key = os.environ.get(OPENROUTER_KEY_VAR)
+            if not api_key:
+                raise ConfigError(
+                    f"the {RAG} condition needs {OPENROUTER_KEY_VAR}, in the environment or in "
+                    f"the .env at {root}"
+                )
+            embedder = embedder_factory(api_key, out / "rag_cache")
         extraction_model, consolidation_model = load_models()
         models = {
             "extraction": extraction_model,
@@ -604,6 +647,7 @@ def run_eval_command(
             haystack=Path(args.haystack) if args.haystack is not None else None,
             distractors=args.distractors,
             conditions=args.conditions,
+            embedder=embedder,
             progress=lambda message: print(message, file=sys.stderr),
         )
     except CostCeilingError as error:

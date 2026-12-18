@@ -17,6 +17,7 @@ from llm_memory.evaluation.answer import (
     ALL_CONDITIONS,
     FLAT_DATED,
     FLAT_LIMIT,
+    RAG,
     SYSTEM_FLAT_DATED,
     SYSTEM_HISTORY,
     tokens_for_chars,
@@ -30,6 +31,8 @@ from llm_memory.read.reader import MAX_SEARCH_LIMIT
 
 EVENTS = 210  # > LIST_LIMIT `head`s; cada `event` dá uma `memory` e todas ficam `head`s
 EVENT_CHARS = 3_200  # 210 × 3.200 = 672 mil caracteres: acima de `FLAT_LIMIT` e de `COMPACT_AT`
+# as seis condições da E9: a `rag` (E11) tem testes próprios
+SIX_CONDITIONS = tuple(c for c in ALL_CONDITIONS if c != RAG)
 MODELS = {
     "extraction": "claude-haiku-5-5",
     "consolidation": "claude-sonnet-5-5",
@@ -137,7 +140,7 @@ def rehearsal(tmp_path_factory):
         max_cost_usd=100.0,
         clients=dict.fromkeys(MODELS, client),
         models=MODELS,
-        conditions=ALL_CONDITIONS,
+        conditions=SIX_CONDITIONS,
     )
     return summary, sent, out
 

@@ -8,6 +8,8 @@ preço é inventado.
 PRICES_PER_MILLION: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
+    # *Embeddings* da condição `rag` (PRD E11, achado 16): só há preço de entrada.
+    "qwen/qwen3-embedding-8b": (0.0100, 0.0),
 }
 
 

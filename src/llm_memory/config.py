@@ -20,6 +20,7 @@ DEFAULT_CONSOLIDATION_MODEL = "claude-sonnet-5-5"
 ANSWER_MODEL_VAR = "LLM_MEMORY_ANSWER_MODEL"
 DEFAULT_ANSWER_MODEL = "claude-sonnet-5-5"
 API_KEY_VAR = "ANTHROPIC_API_KEY"
+OPENROUTER_KEY_VAR = "OPENROUTER_API_KEY"  # só da condição `rag` do `eval` (PRD E11, §5.3)
 _ROOT_MARKER = "pyproject.toml"
 _EXTENDED_PREFIX = "\\\\?\\"
 _EXTENDED_UNC_PREFIX = "\\\\?\\UNC\\"
@@ -143,15 +144,18 @@ def _unquote(value: str) -> str:
     return value
 
 
-def load_api_key_from_dotenv(repo_root: Path, environ: MutableMapping[str, str]) -> bool:
-    """Copia `ANTHROPIC_API_KEY` de `<repo_root>/.env` para `environ` se a variável falta.
+def load_api_key_from_dotenv(
+    repo_root: Path, environ: MutableMapping[str, str], variable: str = API_KEY_VAR
+) -> bool:
+    """Copia `variable` (padrão `ANTHROPIC_API_KEY`; a `rag` do `eval` pede também a
+    `OPENROUTER_API_KEY`) de `<repo_root>/.env` para `environ` se a variável falta.
 
     A variável definida vence o arquivo. Arquivo ausente, ou sem a linha (ou com valor vazio), não
     é erro: devolve `False`. Aceita linhas `CHAVE=valor`, ignora vazias e `#`, e tira um par de
-    aspas simples ou duplas em volta do valor. Só essa chave é copiada; o valor nunca aparece em
+    aspas simples ou duplas em volta do valor. Só essa variável é copiada; o valor nunca aparece em
     mensagem. Arquivo ilegível ou que não é UTF-8 é `ConfigError`, sem o conteúdo.
     """
-    if API_KEY_VAR in environ:
+    if variable in environ:
         return False
     path = repo_root / ".env"
     try:
@@ -167,9 +171,9 @@ def load_api_key_from_dotenv(repo_root: Path, environ: MutableMapping[str, str])
         if not line or line.startswith("#"):
             continue
         name, separator, value = line.partition("=")
-        if separator and name.strip() == API_KEY_VAR:
+        if separator and name.strip() == variable:
             value = _unquote(value.strip())
             if value:
-                environ[API_KEY_VAR] = value
+                environ[variable] = value
                 return True
     return False

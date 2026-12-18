@@ -447,6 +447,17 @@ def test_a_defined_variable_wins_over_the_dotenv(tmp_path):
     assert environ[KEY_VAR] == "from-the-environment"
 
 
+def test_another_variable_is_copied_alone_and_the_defined_one_still_wins(tmp_path):
+    root = write_env(tmp_path, f"{KEY_VAR}={FAKE_KEY}\nOPENROUTER_API_KEY='or-key'\n")
+    environ = {}
+
+    assert config.load_api_key_from_dotenv(root, environ, config.OPENROUTER_KEY_VAR) is True
+    assert environ == {"OPENROUTER_API_KEY": "or-key"}  # só a pedida
+    environ["OPENROUTER_API_KEY"] = "from-the-environment"
+    assert config.load_api_key_from_dotenv(root, environ, config.OPENROUTER_KEY_VAR) is False
+    assert environ["OPENROUTER_API_KEY"] == "from-the-environment"
+
+
 def test_a_missing_dotenv_is_not_an_error(tmp_path):
     environ = {}
 
