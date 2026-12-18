@@ -4,6 +4,26 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11: M11.5 e M11.7 aprovadas
+
+**Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.5 e M11.7 aprovadas`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `summary.json` (50 perguntas), `m11_5_tempos.txt` e `m11_7_tempos.txt`, `ingestion/extract.py`, `ingestion/errors.py`, `603deb26/memory.db`.
+
+O responsável: “faça uma estimativa do gasto real, o console da api não fornece quanto foi gasto por horas, apenas por dia”; “e por que foi 49 ao invés de 50 perguntas respondidas?”; “o quão distante ficou a transcrição do real nessa pergunta que falhou?”; “sim” (aceita o excesso estimado e aprova as duas).
+
+| Item | Registro |
+|---|---|
+| Gasto perdido | `estima_perdas.py` (rascunho): tempo da pergunta ativa em cada tentativa interrompida × ritmo das 39 concluídas (25,1 min, US$ 0,548); rodada 1 ≈ US$ 2,81 (19 tentativas), ampliação ≈ US$ 2,64 (29); ±30% |
+| Totais | Rodada 1 ≈ US$ 14,2 (gravado 11,09 + perdido 2,81 + piloto ≤ 0,3) contra 13,50: **risco aceito**; ampliação ≈ US$ 18,6 contra 20 |
+| `603deb26` | Reproduzida (< US$ 0,001): sessão 72 sem fato do usuário, Haiku devolve lista vazia, a regra da E2 a trata como erro (achado 23); não é trecho não literal (correção da explicação anterior) |
+| Achados | 23 (sessão sem fato derruba a pergunta) e 24 (`eval` não espera o `retry-after`): pendências para depois da E11 |
+| Aprovação | M11.5 e M11.7 aprovadas pelo responsável |
+
+Próximo: M11.6 (encerramento: suíte completa, Definition of Done, merge e tag), sem a rodada em Sonnet (D-E11-12 não autorizada).
+
+---
+
 ## 18/12/2026 — E11: M11.7 (ampliação a 50 perguntas, Haiku) — entregue
 
 **Branch:** `e11/rag-comparacao`, sem commit (não pedido).

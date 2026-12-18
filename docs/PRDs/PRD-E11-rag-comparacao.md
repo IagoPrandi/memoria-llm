@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.7 entregue, aguardando aprovação** (18/12/2026): nas 43 inéditas, `agent_checked` 36, `agent` 37, `rag` 30 e `flat_dated` 29 acertos (`rag` × `agent_checked`: 6 pares discordantes, todos a favor da memória, p = 0,031); 49 de 50 perguntas (falta `603deb26`, extração falhou 5 vezes); gasto gravado das 29 novas US$ 15,78 e estimado US$ 17,5 a 19,5 contra o teto de US$ 20. Antes: **M11.5 entregue, aguardando aprovação** (gasto a fechar). |
+| Status | **M11.5 e M11.7 aprovadas pelo responsável** (18/12/2026): 50 perguntas (49 respondidas); nas 43 inéditas, `agent_checked` 36 × `rag` 30 (p = 0,031) e `flat_dated` 29; excesso estimado de ≈ US$ 0,7 na rodada 1 aceito. Próximo: M11.6 (encerramento, sem a rodada em Sonnet). Antes: **M11.7 entregue, aguardando aprovação** (18/12/2026). |
 
 ---
 
@@ -83,6 +83,8 @@ Fonte: as 20 primeiras da lista, 170 sessões, só BM25 (sem custo), com as fun�
 | 19 | **A unidade natural da conversa é a rodada** | O notebook corta por seções e cabeçalhos porque seus documentos têm essa estrutura (achado 4); numa conversa, a estrutura é a pergunta do usuário e a resposta. O empacotamento atual junta rodadas vizinhas sem relação e pode separar a pergunta da resposta; a rodada mantém as duas juntas e deu o maior número de chunks com termo da pergunta (240 contra 183) | Proposta de D-E11-4 revista: chunk = rodada (achado 18 não a desfavorece); a confirmação pela densa custa ≈ US$ 0,2 |
 | 20 | **A rodada tem tamanho natural; estruturado e recursivo empatam no BM25** | 17.607 rodadas nas 20 perguntas: mediana 1.956 caracteres, p90 3.169, p99 4.097, máximo 18.064; 1,2% passam de 4.000 e 48,6% de 2.000. Evidência no contexto (BM25 só): rodada inteira 27 de 31 (883 chunks, 28 no contexto); rodada com recursivo acima de 4.000: 27 (896); acima de 2.000: 28 (1.454); recursivo sobre a sessão (turno, parágrafo, linha, frase) com alvo de 1.200: 28 (1.998) e de 2.000: 29 (1.266); atual 28 (1.980) | Nenhuma estratégia se destaca no BM25; a rodada inteira é a única sem tamanho escolhido, e a guarda recursiva acima de 4.000 muda 1,2% dos chunks. A densa decide (D-E11-4) |
 | 21 | **Com a densa, a rodada põe 2 evidências a menos no contexto** | 20 perguntas, BM25 + `qwen3-embedding-8b` + RRF 2:1, pergunta com o prefixo de D-E11-14; turnos de evidência no contexto de 20 mil *tokens* (de 31): atual 30 com D-E11-15 (29 com o preenchimento do notebook, 31 só com a densa); rodada 28 com D-E11-15 (28; 29). A diferença está em 2 perguntas *multi-session* (`gpt4_2ba83207` 3 de 4, `77eafa52` 1 de 2): com chunks de ≈ 2 mil caracteres cabem 28 no contexto, contra 68 do atual. D-E11-15 recupera `75499fd8` no atual. Custo ≈ US$ 0,19 (≈ 19 milhões de *tokens*; a 1ª execução caiu por HTTP 429 com 5 perguntas em paralelo, e a 2ª, com 2, reaproveitou o cache e custou US$ 0,0038) | Pela regra fixada antes da medição, o atual vence por 2 de 31, em 2 perguntas: diferença dentro do ruído, mas no sentido contrário à rodada. O limite de taxa pede paralelismo baixo na M11.3 |
+| 23 | **Sessão sem fato do usuário derruba a pergunta no `eval`** | `603deb26` (*knowledge-update*), sessão 72 de 170 (2.226 caracteres; peça “no estilo de Mozart para o Purim” e letra genérica): o Haiku devolve lista vazia (10 *tokens* de saída, reproduzido em 18/12/2026 por < US$ 0,001); a regra da E2 trata “nenhuma memória” como erro (“no valid memory was extracted; nothing was saved”), e o `eval` abandona a pergunta; 5 falhas iguais | A falta é do método de avaliação, não da extração; mudar a regra altera a arquitetura testada: pendência para depois da E11 |
+| 24 | **O `eval` não espera o `retry-after` no limite de taxa** | Rodada 1 e ampliação: 18 + 10 quedas por “Anthropic API rate limit reached” com os limites por minuto da conta cheios (limite de rampa); o cliente desiste da pergunta e a retomada a recomeça do zero; perdido estimado pelo tempo das tentativas: ≈ US$ 2,8 na rodada 1 e ≈ 2,6 na ampliação (`estima_perdas.py`) | Total estimado: rodada 1 ≈ US$ 14,2 (teto 13,50, excesso aceito pelo responsável) e ampliação ≈ US$ 18,6 (teto 20); correção do cliente fica como pendência |
 | 22 | **Rodada com recursivo acima de 2.000: 29 de 31** | Mesma medição do achado 21: 1.454 chunks por pergunta (mediana); evidência no contexto 29 de 31 com D-E11-15 (29 com o preenchimento; 29 só com a densa), contra 30 do atual e 28 da rodada acima de 4.000; recupera `77eafa52` e mantém 3 de 4 em `gpt4_2ba83207`; falta `gpt4_8279ba03` (o atual a acha só pela densa). Custo US$ 0,0662 (6,3 milhões de *tokens* novos); total dos *embeddings* de D-E11-4 ≈ US$ 0,26 | Confirma que o tamanho do chunk pesa nas perguntas *multi-session*; a rodada até 2.000 fica a 1 evidência do atual, dentro do ruído (D-E11-4) |
 
 **Lista das 50 perguntas** (tipo entre parênteses: TR *temporal-reasoning*, MS *multi-session*, KU *knowledge-update* já visto, SSU, SSA e SSP *single-session* de usuário, assistente e preferência, ABS abstenção). As 20 primeiras, na ordem de execução: gpt4_2ba83207 (MS), b01defab (KU), 618f13b2 (KU), 37f165cf (MS), b0479f84 (SSP), a06e4cfe (SSU), 2133c1b5 (KU), 91b15a6e (MS), cc6d1ec1 (TR), gpt4_8279ba03 (TR), gpt4_4cd9eba1 (TR), 5809eb10 (SSA), 1b9b7252 (SSA), 75499fd8 (SSU), 5e1b23de (TR), 77eafa52 (MS), 0862e8bf_abs (ABS), a3332713 (MS), e01b8e2f (SSU), gpt4_7bc6cf22 (TR). As 30 seguintes (D-E11-11): gpt4_2f584639 (TR), 67e0d0f2 (MS), dc439ea3 (SSA), 993da5e2 (TR), 71017277 (TR), 18bc8abd (KU), gpt4_8c8961ae (TR), 58470ed2 (SSA), 2318644b (MS), 51b23612 (SSA), cf22b7bf (KU), c8090214 (TR), 0100672e (MS), dcfa8644 (TR), a08a253f (MS), faba32e5 (SSU), b86304ba (SSU), 603deb26 (KU), bc8a6e93_abs (ABS), d3ab962e (MS), e3038f8c (MS), 19b5f2b3_abs (ABS), 9ea5eabc (KU), b46e15ee (TR), a89d7624 (SSP), 8a137a7f (SSU), 0e5e2d1a (SSA), 06878be2 (SSP), gpt4_b5700ca0 (TR), gpt4_372c3eed (MS).
@@ -265,37 +267,37 @@ Objetivo: fechar com dados reais o que a §2.2 não mede. Nenhum código de prod
 
 ### M11.5 — Rodada 1: 20 perguntas com a `consolidation` em Haiku
 
-- [ ] **M11.5 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.5 aprovado** (18/12/2026; gasto estimado ≈ US$ 14,2 contra o teto de US$ 13,50: **risco aceito pelo responsável**, achado 24) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.5.1** — `eval` real nas 17 perguntas restantes das 20, retomável, mesma configuração da M11.4, com o teto de D-E11-8 *`summary.json` da rodada1_haiku (20 `result.json`); saídas `m11_5_*` do rascunho*
-- [ ] **M11.5.2** — Resultado da rodada em §2.4: acertos, pares discordantes, custo e latência por condição (§5.5), com a leitura permitida por 20 perguntas (achado 9) *§2.4 deste PRD*
-- [ ] **M11.5.3** — Proposta ao responsável para a M11.6: rodar a rodada em Sonnet (custo recalculado pela rodada 1) ou encerrar só com a rodada 1 (D-E11-12), e a ampliação a 50 (D-E11-11)
+- [x] **M11.5.1** — `eval` real nas 17 perguntas restantes das 20, retomável, mesma configuração da M11.4, com o teto de D-E11-8 *`summary.json` da rodada1_haiku (20 `result.json`); saídas `m11_5_*` do rascunho*
+- [x] **M11.5.2** — Resultado da rodada em §2.4: acertos, pares discordantes, custo e latência por condição (§5.5), com a leitura permitida por 20 perguntas (achado 9) *§2.4 deste PRD*
+- [x] **M11.5.3** — Proposta ao responsável para a M11.6: rodar a rodada em Sonnet (custo recalculado pela rodada 1) ou encerrar só com a rodada 1 (D-E11-12), e a ampliação a 50 (D-E11-11)
 
 **Critérios de aprovação**
 
-- [ ] 20 perguntas com as 3 condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json`: 20 perguntas, "Not run: none"*
-- [ ] Gasto da rodada 1, piloto incluído, dentro do teto de D-E11-8. *`summary.json` (US$ 11,0867 gravado, embeddings incluídos); estimativa total no WORKLOG da E11*
-- [ ] Tabela de custo e de latência por condição preenchida nas 20 perguntas, com a mediana e o p90. *§2.4; `summary.json`; `fase1_latencia.json`*
-- [ ] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas: 105.675 arquivos, 0 com chave*
+- [x] 20 perguntas com as 3 condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json`: 20 perguntas, "Not run: none"*
+- [x] Gasto da rodada 1, piloto incluído, dentro do teto de D-E11-8. *`summary.json` (US$ 11,0867 gravado, embeddings incluídos); estimativa total no WORKLOG da E11*
+- [x] Tabela de custo e de latência por condição preenchida nas 20 perguntas, com a mediana e o p90. *§2.4; `summary.json`; `fase1_latencia.json`*
+- [x] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas: 105.675 arquivos, 0 com chave*
 
 ### M11.7 — Ampliação a 50 perguntas (Haiku)
 
 Incluída em 17/12/2026 a pedido do responsável (D-E11-11): as 30 perguntas seguintes da lista (§2.3), com a configuração da rodada 1 e em vez da rodada 2 em Sonnet (D-E11-12, não autorizada). Execução como D-E11-18: *embeddings* antes, `eval` em processos escalonados (7 min entre as partidas, 5 min antes de cada retomada), resumo das 50 sem custo.
 
-- [ ] **M11.7 aprovado** — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
+- [x] **M11.7 aprovado** (18/12/2026; 49 de 50, falta `603deb26` com o motivo, achado 23) — todos os submilestones entregues e todos os critérios de aprovação atendidos, com evidência
 
 **Submilestones**
 
-- [ ] **M11.7.1** — `eval` real nas 30 perguntas, na pasta da rodada 1, com o teto de D-E11-11 *29 `result.json` novos na pasta da rodada1_haiku; `603deb26` sem resultado; WORKLOG da E11, entrada M11.7*
-- [ ] **M11.7.2** — Resultado das 50 em §2.4 (43 inéditas e 7 *knowledge-update* à parte): acertos, pares discordantes, custo e latência por condição *§2.4, bloco “Resultado das 50”; `summary.json`*
+- [x] **M11.7.1** — `eval` real nas 30 perguntas, na pasta da rodada 1, com o teto de D-E11-11 *29 `result.json` novos na pasta da rodada1_haiku; `603deb26` sem resultado; WORKLOG da E11, entrada M11.7*
+- [x] **M11.7.2** — Resultado das 50 em §2.4 (43 inéditas e 7 *knowledge-update* à parte): acertos, pares discordantes, custo e latência por condição *§2.4, bloco “Resultado das 50”; `summary.json`*
 
 **Critérios de aprovação**
 
-- [ ] 50 perguntas com as condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json` (49 perguntas, “Not run: none”); falta `603deb26` (extração falhou 5 vezes), motivo no WORKLOG da E11*
-- [ ] Gasto da ampliação dentro do teto de D-E11-11. *`result.json` das 29 novas: US$ 15,78 gravado; estimativa com as tentativas interrompidas US$ 17,5 a 19,5 (WORKLOG da E11); conferir no painel da Anthropic*
-- [ ] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas `m11_7_*`: 72.428 arquivos, 0 com chave*
+- [x] 50 perguntas com as condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json` (49 perguntas, “Not run: none”); falta `603deb26` (extração falhou 5 vezes), motivo no WORKLOG da E11*
+- [x] Gasto da ampliação dentro do teto de D-E11-11. *`result.json` das 29 novas: US$ 15,78 gravado; estimativa com as tentativas interrompidas US$ 17,5 a 19,5 (WORKLOG da E11); conferir no painel da Anthropic*
+- [x] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas `m11_7_*`: 72.428 arquivos, 0 com chave*
 
 ### M11.6 — Rodada 2: Sonnet e encerramento
 
