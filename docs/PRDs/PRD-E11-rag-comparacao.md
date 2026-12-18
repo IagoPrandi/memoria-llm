@@ -8,7 +8,7 @@
 | PRD mãe | [PRD_memoria-llm.md](PRD_memoria-llm.md) — macroetapa **E11** (nova), objetivos O1 e O5 |
 | Pré-requisitos | E0 a E9 concluídas e aprovadas (última: [PRD-E9-escala.md](PRD-E9-escala.md)); E10 em uso real (M10.6), sem relação de código com esta etapa |
 | Branch | `e11/rag-comparacao`, criada a partir de `feat/memoria-llm` (tag `e11-rag-comparacao` no commit de merge) |
-| Status | **M11.7 (ampliação a 50) em execução** (17/12/2026), D-E11-11 decidida; **M11.5 entregue, aguardando aprovação** (gasto a fechar pelo painel da Anthropic): 20 perguntas respondidas e julgadas; nas 17 inéditas, `rag` 11, `agent_checked` 14 e `flat_dated` 11 acertos (`agent` 14), 3 *knowledge-update* 3 de 3 em todas; gasto gravado US$ 11,09 e total estimado US$ 12,2 a 14,2 contra o teto de US$ 13,50 (tentativas perdidas só estimadas). Antes: **M11.4 concluída e aprovada por critérios** (17/12/2026). |
+| Status | **M11.7 entregue, aguardando aprovação** (18/12/2026): nas 43 inéditas, `agent_checked` 36, `agent` 37, `rag` 30 e `flat_dated` 29 acertos (`rag` × `agent_checked`: 6 pares discordantes, todos a favor da memória, p = 0,031); 49 de 50 perguntas (falta `603deb26`, extração falhou 5 vezes); gasto gravado das 29 novas US$ 15,78 e estimado US$ 17,5 a 19,5 contra o teto de US$ 20. Antes: **M11.5 entregue, aguardando aprovação** (gasto a fechar). |
 
 ---
 
@@ -99,6 +99,17 @@ Rodada 1 com `consolidation` e extração em Haiku, leitor e juiz em Sonnet, 20 
 | `agent` (fora da comparação, D-E11-16) | 14 | 59,0 a 93,8% | 0,035 | 0,042 (com construção 0,418) | 0,59 / 5,85 | dentro do `agent_checked` |
 
 Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 11, só `rag` 0, só `agent_checked` 3, nenhum 3, p = 0,25. `rag` × `flat_dated`: ambos 9, só `rag` 2, só `flat_dated` 2, nenhum 4, p = 1,0. *Knowledge-update* (3, vistas): 3 de 3 nas quatro condições. A recuperação do `rag` é a da fase 1 (16 inéditas) e do piloto (`gpt4_2ba83207`), D-E11-18; nas 20, mediana 71,6 s e p90 85,0 s, com 2 pedidos simultâneos. Leitura permitida por 20 perguntas (achado 9): só diferenças de cerca de 30 pontos são detectáveis; aqui a de 3 acertos entre `agent_checked` e `rag` (p = 0,25) não se distingue de acaso. *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json`*
+
+**Resultado das 50 (17/12/2026)** (execução de 17 a 18/12/2026; 49 de 50 respondidas e julgadas: falta `603deb26`, *knowledge-update*, extração falhou 5 vezes com “no valid memory was extracted”). As 43 inéditas são as 17 da rodada 1 e 26 novas; *knowledge-update* à parte (6 de 7).
+
+| Condição (43 inéditas) | Acertos | Wilson 95% | Custo por resposta | Custo por acerto | Total sem / com construção (US$) | Latência: mediana / p90 (s) |
+|---|---|---|---|---|---|---|
+| `rag` | 30 | 54,9 a 81,4% | 0,042 | 0,060 | 1,81 / 1,81 | recuperação 68,4 / 85,9; leitor 1,35 / 2,09 |
+| `agent_checked` | 36 | 70,0 a 91,9% | 0,059 | 0,071 (com construção 0,438) | 2,55 / 15,76 | leitor 6,03 / 10,19 |
+| `flat_dated` | 29 | 52,5 a 79,5% | 0,137 | 0,204 (com construção 0,659) | 5,90 / 19,11 | leitor 1,66 / 3,27 |
+| `agent` (fora da comparação, D-E11-16) | 37 | 72,7 a 93,4% | 0,029 | 0,034 (com construção 0,391) | 1,26 / 14,47 | dentro do `agent_checked` |
+
+Pares discordantes (exato de McNemar): `rag` × `agent_checked`: ambos 30, só `rag` 0, só `agent_checked` 6, nenhum 7, p = 0,031. `rag` × `flat_dated`: ambos 24, só `rag` 6, só `flat_dated` 5, nenhum 8, p = 1,0. *Knowledge-update* (6 de 7, vistas): 5 de 6 nas quatro condições. Latência do `rag` (recuperação = fase 1 + cálculo local, 2 perguntas em paralelo): fase 1 da rodada 2 (30 perguntas, 18 min, 43.331 vetores da API, 0 do cache, 690 pedidos, 13,2 milhões de *tokens*, US$ 0,132) mediana 69,5 s e p90 89,3 s; nas 43 inéditas (fase 1 das duas rodadas e piloto) mediana 68,4 s e p90 85,9 s. Leitura permitida por 50 perguntas (achado 9): detectam-se diferenças de cerca de 15 pontos; a de 6 acertos entre `agent_checked` e `rag` (14 pontos, p = 0,031, sem correção para comparações múltiplas) fica na borda do detectável, e o resultado continua descritivo (D-E11-9). *`summary.json` da rodada1_haiku, seção `comparison`; `fase1_latencia.json` e `m11_7_fase1_latencia.json` do rascunho*
 
 ## 3. Escopo
 
@@ -277,14 +288,14 @@ Incluída em 17/12/2026 a pedido do responsável (D-E11-11): as 30 perguntas seg
 
 **Submilestones**
 
-- [ ] **M11.7.1** — `eval` real nas 30 perguntas, na pasta da rodada 1, com o teto de D-E11-11
-- [ ] **M11.7.2** — Resultado das 50 em §2.4 (43 inéditas e 7 *knowledge-update* à parte): acertos, pares discordantes, custo e latência por condição
+- [ ] **M11.7.1** — `eval` real nas 30 perguntas, na pasta da rodada 1, com o teto de D-E11-11 *29 `result.json` novos na pasta da rodada1_haiku; `603deb26` sem resultado; WORKLOG da E11, entrada M11.7*
+- [ ] **M11.7.2** — Resultado das 50 em §2.4 (43 inéditas e 7 *knowledge-update* à parte): acertos, pares discordantes, custo e latência por condição *§2.4, bloco “Resultado das 50”; `summary.json`*
 
 **Critérios de aprovação**
 
-- [ ] 50 perguntas com as condições respondidas e julgadas, ou o motivo de cada falta registrado.
-- [ ] Gasto da ampliação dentro do teto de D-E11-11.
-- [ ] Nenhuma chave em log, relatório ou cache.
+- [ ] 50 perguntas com as condições respondidas e julgadas, ou o motivo de cada falta registrado. *`summary.json` (49 perguntas, “Not run: none”); falta `603deb26` (extração falhou 5 vezes), motivo no WORKLOG da E11*
+- [ ] Gasto da ampliação dentro do teto de D-E11-11. *`result.json` das 29 novas: US$ 15,78 gravado; estimativa com as tentativas interrompidas US$ 17,5 a 19,5 (WORKLOG da E11); conferir no painel da Anthropic*
+- [ ] Nenhuma chave em log, relatório ou cache. *busca literal dos dois valores na pasta da rodada e nas saídas `m11_7_*`: 72.428 arquivos, 0 com chave*
 
 ### M11.6 — Rodada 2: Sonnet e encerramento
 

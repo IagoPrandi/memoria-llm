@@ -4,6 +4,34 @@ Entradas da E11, da mais recente para a mais antiga.
 
 ---
 
+## 18/12/2026 — E11: M11.7 (ampliação a 50 perguntas, Haiku) — entregue
+
+**Branch:** `e11/rag-comparacao`, sem commit (não pedido).
+
+**Documentos abertos:** `docs/PRDs/PRD-E11-rag-comparacao.md` (M11.7, §2.3, §2.4, D-E11-11, D-E11-18); `summary.json` da rodada 1.
+
+**Implementação:** subagente Sonnet, esforço medium. Código, testes e configuração intactos.
+
+| Fase | Registro |
+|---|---|
+| 1, *embeddings* | 17/12 21:22:58 a 21:41:26 (18 min), 1ª tentativa; 30 perguntas, 2 em paralelo; 43.331 vetores da API, 0 do cache, 690 pedidos, 13,2 milhões de *tokens*, US$ 0,132; latência (API + local) mediana 69,5 s, p90 89,3 s (cálculo local 0,2 s) |
+| 2, partidas | 8 grupos, 7 min entre as partidas (21:43:33 a 22:32:33); fim da última 18/12 01:37:36 (≈ 3 h 54 min) |
+| 2, quedas | 18 saídas 1 por *rate limit* (mesmo com 7 min de espaço, as retomadas simultâneas se somaram à rampa) e 5 por extração em `603deb26`; J1 3 tentativas, J2 2, J6 3, J5 6, J3 4, J4 4, J7 4, J8 4 (contagem de J3, J4, J7 e J8 reiniciada em 4 depois de 3 tentativas extras abortadas, ver abaixo) |
+| Extensão além de 3 tentativas | J3, J4, J7 e J8 esgotaram 3 tentativas por *rate limit* (não por defeito da pergunta); lancei tentativas extras escalonadas em 7 min. As 3 primeiras extras falharam em 1 min com “Could not determine home directory” (processo lançado sem `HOME`; nenhuma chamada, sem custo) e foram refeitas com `HOME` definido. Em 17/12 22:50 as retomadas de J8, J5, J1 e J4 foram também reescalonadas à mão (7 min) |
+| Retomada de J5 | 18/12 00:44, por orientação do coordenador (3 tentativas novas): só `603deb26` pendente; falhou de novo, ao todo 5 vezes em “no valid memory was extracted; nothing was saved” (6 tentativas do grupo; as demais passaram) |
+| Falta | `603deb26` (*knowledge-update*): extração sem memória válida em 5 tentativas; não repetida (a regra manda relançar o grupo sem ela) |
+| 3, resumo | 18/12 01:39:10 a 01:39:57, saída 0, 49 de 49 “already complete, skipped”, `--max-cost-usd 35` |
+
+**Gasto:** fase 1 US$ 0,132; fase 2 gravada (29 `result.json`) US$ 15,78; resumo US$ 0. Tentativas interrompidas não gravam custo; estimativa US$ 1,5 a 3,5 (27 quedas, a maioria na construção, que é retomável); total estimado US$ 17,5 a 19,5 contra o teto de US$ 20; conferir no painel da Anthropic.
+
+**Evidências:** 49 perguntas, “Not run: none”; nas 43 inéditas `agent_checked` 36, `agent` 37, `rag` 30, `flat_dated` 29; `rag` × `agent_checked` só `agent_checked` 6, p = 0,031; `rag` × `flat_dated` 6 e 5, p = 1,0; 6 *knowledge-update* 5 de 6 em todas. Tabela completa em §2.4 do PRD.
+
+**Busca de chaves:** valores lidos do `.env` (2, tamanho > 20) buscados em 72.428 arquivos (pasta da rodada e `m11_7_*`): 0 com chave.
+
+**Pendências:** aprovação do responsável da M11.7; `603deb26` sem resultado (aceitar a falta ou investigar a extração); gasto a fechar no painel da Anthropic.
+
+---
+
 ## 17/12/2026 — E11: D-E11-11 decidida (ampliação a 50); M11.7 incluída
 
 **Branch:** `e11/rag-comparacao`. Commit `docs(e11): M11.5 entregue; D-E11-11 decidida e M11.7 incluída`, sem push (não pedido).
